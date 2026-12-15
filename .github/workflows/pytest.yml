@@ -14,7 +14,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
           cache: pip
 
       - name: Install dependencies
@@ -22,6 +22,17 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
 
-      - name: Run pytest
+      - name: Validate shell scripts and configs
         run: |
-          cd dsign && python3 -m pytest tests/ -v --tb=short
+          bash -n install.sh
+          for f in scripts/dsign-*; do
+            if head -n 1 "$f" | grep -qE '^#!.*(bash|/sh)'; then
+              bash -n "$f"
+            else
+              python3 -m py_compile "$f"
+            fi
+          done
+          python3 -c "import json, pathlib; [json.loads(p.read_text()) for p in pathlib.Path('deploy/config').glob('*.json')]"
+
+      - name: Run pytest
+        run: python -m pytest tests/ -v --tb=short

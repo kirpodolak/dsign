@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dsign"
+version = "1.0.0"
+description = "Digital Signage edge player (Flask + Socket.IO + MPV on Wayland/labwc) for Ubuntu Server x86_64"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "Flask>=3.0.0",
+    "Flask-Bcrypt>=1.0.1",
+    "Flask-Login>=0.6.3",
+    "Flask-SocketIO>=5.3.6",
+    "Flask-SQLAlchemy>=3.1.1",
+    "Flask-WTF>=1.2.1",
+    "WTForms>=3.1.2",
+    "Pillow>=10.2.0",
+    "PyJWT>=2.8.0",
+    "PyYAML>=6.0",
+    "requests>=2.32.0",
+    "SQLAlchemy>=2.0.0",
+    "Werkzeug>=3.0.1",
+    "yt-dlp>=2025.1.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+]
+
+[project.scripts]
+dsign = "dsign.server:run_server"
+
+[tool.setuptools.packages.find]
+include = ["dsign", "dsign.*"]
+exclude = ["tests", "tests.*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-ra"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]

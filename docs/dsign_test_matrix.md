@@ -1,4 +1,3 @@
-[dsign_test_matrix.md](https://github.com/user-attachments/files/29330714/dsign_test_matrix.md)
 
 # Acceptance Criteria — Тест-матрица playback dsign
 # Версия: 1.0 | Приоритет: A (playback reliability)
@@ -9,12 +8,12 @@
 ## Общие правила для всех тестов
 
 ### Окружение
-- **Device**: Raspberry Pi 4/5 (тестовый стенд) или целевое железо
-- **OS**: Raspberry Pi OS Bookworm (Debian 12)
-- **Display**: 1920x1080@60Hz HDMI
+- **Device**: x86_64 mini-PC / ПК (целевое железо приставки)
+- **OS**: Ubuntu Server 24.04 LTS x86_64
+- **Display**: 1920x1080@60Hz HDMI / DisplayPort
 - **Backend**: Wayland (labwc) — единственный поддерживаемый
-- **MPV**: >= 0.38 (проверить `mpv --version`)
-- **Clean state**: `sudo systemctl restart dsign-compositor dsign-logo dsign-mpv-wayland digital-signage`
+- **MPV**: >= 0.37 (проверить `mpv --version`)
+- **Clean state**: `sudo systemctl restart dsign-compositor dsign-logo dsign-cursor dsign-mpv digital-signage`
 
 ### Методика измерения
 - **Визуальная оценка**: Глаз эксперта (playback operator)
@@ -67,7 +66,7 @@
 
 #### Logs to capture
 ```bash
-sudo journalctl -u dsign-compositor -u dsign-logo -u dsign-mpv-wayland -u digital-signage --since "1 minute ago"
+sudo journalctl -u dsign-compositor -u dsign-logo -u dsign-mpv -u digital-signage --since "1 minute ago"
 ```
 
 ---
@@ -358,7 +357,7 @@ sudo journalctl -u dsign-compositor -u dsign-logo -u dsign-mpv-wayland -u digita
 
 #### Variations
 - **RECOVERY-002**: `kill -STOP` (freeze) — test watchdog timeout
-- **RECOVERY-003**: `systemctl restart dsign-mpv-wayland` — test systemd recovery
+- **RECOVERY-003**: `systemctl restart dsign-mpv` — test systemd recovery
 - **RECOVERY-004**: Corrupt MPV socket — test socket-watch
 
 ---

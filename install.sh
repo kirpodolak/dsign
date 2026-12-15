@@ -1,0 +1,314 @@
+#!/usr/bin/env bash
+# DSign installer for Ubuntu Server 24.04 x86_64 (Wayland / labwc + MPV).
+#
+# Usage on a fresh machine:
+#   git clone https://github.com/kirpodolak/dsign.git
+#   cd dsign
+#   sudo ./install.sh
+#
+# Safe to re-run: existing database, media, settings.json and tokens are preserved.
+set -euo pipefail
+
+DSIGN_USER="${DSIGN_USER:-dsign}"
+INSTALL_DIR="${DSIGN_INSTALL_DIR:-/opt/dsign}"
+VENV_DIR="${DSIGN_VENV:-${INSTALL_DIR}/.venv}"
+DATA_DIR="/var/lib/dsign"
+LOG_DIR="/var/log/dsign"
+ETC_DIR="/etc/dsign"
+ADMIN_USER="${DSIGN_ADMIN_USER:-admin}"
+ADMIN_PASSWORD="${DSIGN_ADMIN_PASSWORD:-admin}"
+
+log()  { printf '\033[1;34m[dsign-install]\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m[dsign-install][WARN]\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[1;31m[dsign-install][ERROR]\033[0m %s\n' "$*" >&2; exit 1; }
+
+[ "${EUID:-$(id -u)}" -eq 0 ] || die "Run as root: sudo ./install.sh"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[ -f "${SCRIPT_DIR}/deploy/manifest.yaml" ] || die "deploy/manifest.yaml not found next to install.sh"
+
+ARCH="$(uname -m)"
+if [ "$ARCH" != "x86_64" ]; then
+  warn "Expected x86_64, got ${ARCH}. Continuing, but this installer targets Ubuntu Server x86_64."
+fi
+if [ -r /etc/os-release ]; then
+  # shellcheck disable=SC1091
+  . /etc/os-release
+  log "OS: ${PRETTY_NAME:-unknown} (${ARCH})"
+fi
+
+export DEBIAN_FRONTEND=noninteractive
+
+# ---------------------------------------------------------------------------
+# 1. System packages
+# ---------------------------------------------------------------------------
+log "Installing system packages (Wayland, MPV, VA-API, Python, Nginx)..."
+apt-get update -qq
+apt-get install -y -qq \
+  ca-certificates curl git jq acl util-linux rsync \
+  python3 python3-venv python3-pip \
+  sqlite3 ffmpeg mpv yt-dlp socat \
+  nginx alsa-utils network-manager \
+  labwc imv seatd wayland-protocols \
+  grim foot wtype wlrctl swayidle \
+  mesa-vulkan-drivers vulkan-tools \
+  va-driver-all
+
+# Intel Quick Sync (VA-API) driver — package name differs across Ubuntu releases.
+if apt-cache show intel-media-va-driver >/dev/null 2>&1; then
+  apt-get install -y -qq intel-media-va-driver || warn "intel-media-va-driver install failed (non-Intel GPU?)"
+fi
+
+# ---------------------------------------------------------------------------
+# 2. User, groups, runtime directories
+# ---------------------------------------------------------------------------
+if ! id "$DSIGN_USER" >/dev/null 2>&1; then
+  log "Creating user ${DSIGN_USER} (home=${DATA_DIR})..."
+  mkdir -p "$DATA_DIR"
+  useradd -m -d "$DATA_DIR" -s /bin/bash "$DSIGN_USER"
+fi
+for grp in video audio input render seat; do
+  if getent group "$grp" >/dev/null 2>&1; then
+    usermod -aG "$grp" "$DSIGN_USER"
+  fi
+done
+
+DSIGN_UID="$(id -u "$DSIGN_USER")"
+log "User ${DSIGN_USER}: uid=${DSIGN_UID}"
+loginctl enable-linger "$DSIGN_USER" 2>/dev/null || warn "loginctl enable-linger failed (compositor pre-creates /run/user/${DSIGN_UID})"
+
+mkdir -p \
+  "$DATA_DIR/media/tmp" "$DATA_DIR/media/thumbnails" "$DATA_DIR/media/cache" \
+  "$DATA_DIR/mpv/archive" "$DATA_DIR/config" "$DATA_DIR/labwc" \
+  "$DATA_DIR/mpv-minimal/profiles" "$DATA_DIR/ota" \
+  "$LOG_DIR" "$ETC_DIR"
+
+# ---------------------------------------------------------------------------
+# 3. Application tree (/opt/dsign) + Python venv
+# ---------------------------------------------------------------------------
+if [ "$SCRIPT_DIR" != "$INSTALL_DIR" ]; then
+  log "Syncing repository ${SCRIPT_DIR} -> ${INSTALL_DIR}..."
+  mkdir -p "$INSTALL_DIR"
+  if command -v rsync >/dev/null 2>&1; then
+    rsync -a --delete \
+      --exclude '.venv/' --exclude 'venv/' --exclude '__pycache__/' \
+      --exclude '.pytest_cache/' --exclude '*.egg-info/' \
+      "${SCRIPT_DIR}/" "${INSTALL_DIR}/"
+  else
+    cp -a "${SCRIPT_DIR}/." "${INSTALL_DIR}/"
+  fi
+else
+  log "Installing in-place from ${INSTALL_DIR}"
+fi
+
+mkdir -p "${INSTALL_DIR}/dsign/static/images" "${INSTALL_DIR}/dsign/static/playlists"
+chown -R "$DSIGN_USER:$DSIGN_USER" "$INSTALL_DIR" "$DATA_DIR" "$LOG_DIR"
+
+log "Creating/updating Python venv at ${VENV_DIR}..."
+if [ ! -x "${VENV_DIR}/bin/python" ]; then
+  sudo -u "$DSIGN_USER" python3 -m venv "$VENV_DIR"
+fi
+sudo -u "$DSIGN_USER" "${VENV_DIR}/bin/pip" install --quiet --upgrade pip wheel
+sudo -u "$DSIGN_USER" "${VENV_DIR}/bin/pip" install --quiet -r "${INSTALL_DIR}/requirements.txt"
+
+# ---------------------------------------------------------------------------
+# 4. Secrets & runtime config (never overwrite user secrets on re-run)
+# ---------------------------------------------------------------------------
+if [ ! -s "${DATA_DIR}/config/secret_key" ]; then
+  log "Generating Flask SECRET_KEY..."
+  sudo -u "$DSIGN_USER" python3 -c 'import secrets; print(secrets.token_hex(32))' > "${DATA_DIR}/config/secret_key"
+fi
+chmod 0600 "${DATA_DIR}/config/secret_key"
+chown "$DSIGN_USER:$DSIGN_USER" "${DATA_DIR}/config/secret_key"
+
+[ -f "${ETC_DIR}/dsign.env" ] || cp "${INSTALL_DIR}/deploy/config/dsign.env.example" "${ETC_DIR}/dsign.env"
+[ -f "${ETC_DIR}/ota.env" ] || cp "${INSTALL_DIR}/deploy/config/ota.env.example" "${ETC_DIR}/ota.env"
+
+if [ ! -f "${DATA_DIR}/config/wayland.env" ]; then
+  cp "${INSTALL_DIR}/deploy/config/wayland.env.example" "${DATA_DIR}/config/wayland.env"
+fi
+# Always keep runtime dir aligned with the real uid of dsign (UID 1000 may belong to another user).
+python3 - "$DATA_DIR/config/wayland.env" "$DSIGN_UID" <<'PY'
+import re, sys
+from pathlib import Path
+path, uid = Path(sys.argv[1]), sys.argv[2]
+text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+text = re.sub(r"^XDG_RUNTIME_DIR=.*$", f"XDG_RUNTIME_DIR=/run/user/{uid}", text, flags=re.M)
+text = re.sub(r"^DBUS_SESSION_BUS_ADDRESS=.*$", f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus", text, flags=re.M)
+path.write_text(text, encoding="utf-8")
+PY
+
+[ -f "${DATA_DIR}/config/network-assistant.env" ] || cp "${INSTALL_DIR}/deploy/config/network-assistant.env.example" "${DATA_DIR}/config/network-assistant.env"
+
+if [ -f "${DATA_DIR}/settings.json" ]; then
+  if ! python3 -m json.tool "${DATA_DIR}/settings.json" >/dev/null 2>&1; then
+    warn "Existing settings.json is invalid JSON — backing up to settings.json.install-bak"
+    cp "${DATA_DIR}/settings.json" "${DATA_DIR}/settings.json.install-bak"
+    cp "${INSTALL_DIR}/deploy/config/settings.json.example" "${DATA_DIR}/settings.json"
+  fi
+else
+  cp "${INSTALL_DIR}/deploy/config/settings.json.example" "${DATA_DIR}/settings.json"
+fi
+chown -R "$DSIGN_USER:$DSIGN_USER" "${DATA_DIR}/config" "${DATA_DIR}/settings.json"
+
+# ---------------------------------------------------------------------------
+# 5. Deploy manifest (scripts, systemd, sudoers, mpv, labwc, tmpfiles)
+# ---------------------------------------------------------------------------
+log "Applying deploy manifest..."
+for tool in dsign-deploy-manifest.py dsign-apply-install dsign-verify-install; do
+  install -m 0755 "${INSTALL_DIR}/scripts/${tool}" "/usr/local/bin/${tool}"
+  sed -i 's/\r$//' "/usr/local/bin/${tool}"
+done
+
+if ! id www-data >/dev/null 2>&1; then
+  warn "www-data user missing (nginx not installed properly?)"
+else
+  setfacl -R -m u:www-data:rX "${INSTALL_DIR}/dsign/static" "${DATA_DIR}/media" 2>/dev/null || true
+fi
+
+DSIGN_PROJECT_ROOT="$INSTALL_DIR" \
+DSIGN_VENV="$VENV_DIR" \
+DSIGN_DISPLAY_BACKEND=wayland \
+  dsign-apply-install --project-root "$INSTALL_DIR"
+
+# API Bearer token (created once)
+if [ ! -s "${ETC_DIR}/api.env" ]; then
+  log "Generating API Bearer token (/etc/dsign/api.env)..."
+  /usr/local/bin/dsign-api-token install -q || warn "dsign-api-token install failed"
+fi
+chown root:root "${ETC_DIR}/dsign.env" "${ETC_DIR}/ota.env"
+chmod 0644 "${ETC_DIR}/dsign.env" "${ETC_DIR}/ota.env"
+if [ -f "${ETC_DIR}/api.env" ]; then
+  chown root:root "${ETC_DIR}/api.env"
+  chmod 0600 "${ETC_DIR}/api.env"
+fi
+
+# ---------------------------------------------------------------------------
+# 6. Database schema + default admin (without requiring MPV to be up yet)
+# ---------------------------------------------------------------------------
+log "Initializing SQLite database and admin user (${ADMIN_USER})..."
+sudo -u "$DSIGN_USER" DSIGN_PROJECT_ROOT="$INSTALL_DIR" \
+  "${VENV_DIR}/bin/python" - "$INSTALL_DIR" "$ADMIN_USER" "$ADMIN_PASSWORD" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from flask import Flask
+from dsign.config.config import config
+from dsign.extensions import db, bcrypt
+import dsign.models as models
+
+app = Flask(__name__)
+app.config.from_object(config)
+db.init_app(app)
+bcrypt.init_app(app)
+
+with app.app_context():
+    db.create_all()
+    user = models.User.query.filter_by(username=sys.argv[2]).first()
+    if user is None:
+        user = models.User(username=sys.argv[2], is_admin=True)
+        user.set_password(sys.argv[3])
+        db.session.add(user)
+        db.session.commit()
+        print(f"Created admin user: {sys.argv[2]}")
+    else:
+        print(f"Admin user {sys.argv[2]} already exists (password unchanged)")
+PY
+chown "$DSIGN_USER:$DSIGN_USER" "${DATA_DIR}/database.db"
+
+# ---------------------------------------------------------------------------
+# 7. Nginx reverse proxy (1 GiB uploads + WebSocket upgrade)
+# ---------------------------------------------------------------------------
+log "Configuring Nginx..."
+cat > /etc/nginx/sites-available/dsign <<'NGINX'
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+
+    client_max_body_size 1024m;
+    proxy_read_timeout 300s;
+
+    location / {
+        proxy_pass http://127.0.0.1:5000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /socket.io/ {
+        proxy_pass http://127.0.0.1:5000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    location /static/ {
+        alias /opt/dsign/dsign/static/;
+        expires 7d;
+    }
+
+    location /media/ {
+        alias /var/lib/dsign/media/;
+        expires 1h;
+    }
+}
+NGINX
+ln -sf /etc/nginx/sites-available/dsign /etc/nginx/sites-enabled/dsign
+rm -f /etc/nginx/sites-enabled/default
+nginx -t
+systemctl enable nginx >/dev/null 2>&1 || true
+systemctl restart nginx
+
+# ---------------------------------------------------------------------------
+# 8. Kiosk console (no display manager / getty on tty1)
+# ---------------------------------------------------------------------------
+systemctl set-default multi-user.target >/dev/null 2>&1 || true
+for dm in gdm3.service gdm.service lightdm.service sddm.service; do
+  if systemctl list-unit-files "$dm" >/dev/null 2>&1 && systemctl list-unit-files "$dm" | grep -q "$dm"; then
+    systemctl disable --now "$dm" >/dev/null 2>&1 || true
+  fi
+done
+systemctl mask getty@tty1.service >/dev/null 2>&1 || true
+
+# ---------------------------------------------------------------------------
+# 9. Enable & start services
+# ---------------------------------------------------------------------------
+log "Enabling and starting DSign services..."
+systemctl enable seatd.service \
+  dsign-compositor.service dsign-logo.service dsign-cursor.service \
+  dsign-mpv.service dsign-network-assistant.service \
+  digital-signage.service screenshot.timer >/dev/null
+
+systemctl daemon-reload
+systemctl restart seatd.service
+systemctl restart dsign-compositor.service
+sleep 1
+systemctl restart dsign-logo.service dsign-cursor.service dsign-mpv.service
+systemctl restart dsign-network-assistant.service digital-signage.service
+systemctl start dsign-show-startup-ip.service || true
+
+PRIMARY_IP="$(ip -4 -o addr show scope global 2>/dev/null | awk '{split($4,a,"/"); print a[1]; exit}')"
+PRIMARY_IP="${PRIMARY_IP:-127.0.0.1}"
+
+cat <<EOF
+
+================================================================================
+ DSign installed successfully (Ubuntu Server x86_64 / Wayland + MPV)
+================================================================================
+ Web UI:        http://${PRIMARY_IP}/   (direct: http://${PRIMARY_IP}:5000/)
+ Admin login:   ${ADMIN_USER} / ${ADMIN_PASSWORD}  (change after first login!)
+ API token:     sudo dsign-api-token show
+
+ Service status:
+   systemctl status dsign-compositor dsign-logo dsign-cursor dsign-mpv digital-signage
+
+ Logs & diagnostics:
+   journalctl -u digital-signage -u dsign-mpv -f
+   sudo dsign-diagnose-bundle
+   sudo dsign-verify-install
+================================================================================
+EOF

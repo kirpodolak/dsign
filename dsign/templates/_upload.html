@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Upload Files</h2>
+
+<!-- Форма загрузки файлов -->
+<form action="{{ url_for('upload') }}" method="post" enctype="multipart/form-data">
+    {{ form.hidden_tag() }}  <!-- CSRF-токен -->
+
+    <div>
+        <label for="files">Select files:</label>
+        {{ form.files(class="form-control", multiple=True) }}
+    </div>
+
+    <button type="submit" class="btn btn-primary">Upload</button>
+</form>
+
+<!-- Список загруженных файлов -->
+<h3>Uploaded Files</h3>
+<ul>
+    {% for file in files %}
+        <li>
+            <a href="{{ url_for('media_files', filename=file) }}" target="_blank">{{ file }}</a>
+        </li>
+    {% endfor %}
+</ul>
+
+{% endblock %}

@@ -1,0 +1,27 @@
+# DSign privilege rules for user dsign (validate with: visudo -cf /etc/sudoers.d/dsign)
+
+# Signage stack restarts (UI + MPVManager)
+dsign ALL=(root) NOPASSWD: /usr/bin/systemctl restart digital-signage.service
+dsign ALL=(root) NOPASSWD: /usr/bin/systemctl restart dsign-mpv.service
+dsign ALL=(root) NOPASSWD: /usr/bin/systemctl restart dsign-logo.service
+dsign ALL=(root) NOPASSWD: /usr/bin/systemctl restart dsign-compositor.service
+dsign ALL=(root) NOPASSWD: /usr/bin/systemctl restart dsign-network-assistant.service
+dsign ALL=(root) NOPASSWD: /usr/bin/systemctl restart dsign-show-startup-ip.service
+dsign ALL=(root) NOPASSWD: /usr/bin/systemctl --no-block restart dsign-show-startup-ip.service
+dsign ALL=(root) NOPASSWD: /usr/bin/systemctl start dsign-show-startup-ip.service
+dsign ALL=(root) NOPASSWD: /usr/bin/systemctl --no-block start dsign-show-startup-ip.service
+
+# Screenshots
+dsign ALL=(root) NOPASSWD: /bin/systemctl start screenshot.service
+dsign ALL=(root) NOPASSWD: /usr/bin/systemctl start screenshot.service
+dsign ALL=(root) NOPASSWD: /usr/bin/systemctl restart screenshot.service
+dsign ALL=(root) NOPASSWD: /usr/local/bin/dsign-preview-timer
+
+# Recovery & network helpers
+dsign ALL=(root) NOPASSWD: /usr/local/bin/dsign-mpv-recover
+dsign ALL=(root) NOPASSWD: /usr/local/bin/dsign-wifi-on-display
+dsign ALL=(root) NOPASSWD: /usr/local/bin/dsign-display-apply *
+
+# System maintenance
+dsign ALL=(root) NOPASSWD: /usr/bin/systemctl daemon-reload
+dsign ALL=(root) NOPASSWD: /sbin/reboot, /usr/bin/systemctl reboot

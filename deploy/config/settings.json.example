@@ -1,0 +1,28 @@
+{
+    "resolution": "1920x1080",
+    "aspect_ratio": "16:9",
+    "rotation": 0,
+    "overscan": false,
+    "volume": 80,
+    "mute": false,
+    "timezone": "Europe/Moscow",
+    "ntp_server": "pool.ntp.org",
+    "mpv": {
+        "audio-route": "auto"
+    },
+    "display": {
+        "theme": "light",
+        "refresh_rate": 60,
+        "logo": "default.png",
+        "hdmi_mode_preset": "auto",
+        "preview_auto_interval_sec": 300,
+        "auto_transcode_videos": false,
+        "transcode_target_resolution": "1920x1080",
+        "transcode_target_fps": 25,
+        "idle_logo_rotate": 0
+    },
+    "default_volume": 80,
+    "default_duration": 10,
+    "auto_play": true,
+    "idle_timeout": 300
+}

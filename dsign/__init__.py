@@ -26,7 +26,7 @@ def check_mpv_service(logger: logging.Logger, timeout: int = 5, retries: Optiona
     `dsign` user often cannot query systemd/dbus reliably, while MPV is already running — manual
     `./venv/bin/python .../run.py` then works but digital-signage.service exits immediately.
 
-    Under systemd, `Requires=dsign-mpv` can schedule this unit immediately after mpv's PID is
+    Under systemd, `After=dsign-mpv.service` can schedule this unit immediately after mpv's PID is
     active while the IPC socket path is still absent for a short window — allow more retries via
     DSIGN_MPV_SOCKET_WAIT_ATTEMPTS (default 45, ~45s).
     """

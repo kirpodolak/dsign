@@ -1,0 +1,4 @@
+#!/bin/sh
+# Cursor hiding is managed by dsign-cursor.service (dsign-cursor-idle).
+# Keep this file present so labwc -C has a valid autostart script.
+exit 0

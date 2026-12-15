@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Apply HDMI display preset on Raspberry Pi; safe no-op marker on x86 Ubuntu Server.
+
+On x86_64 Ubuntu Server (GRUB/systemd-boot, no /boot/firmware/config.txt) KMS uses
+monitor EDID directly; there is no config.txt/cmdline.txt to rewrite.
+"""
+import argparse
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Optional, Tuple
+
+BEGIN = "# DSIGN_DISPLAY_BEGIN"
+END = "# DSIGN_DISPLAY_END"
+EDID_DIR = Path("/lib/firmware/edid")
+EDID_FILE = EDID_DIR / "good-monitor.bin"
+
+
+def _find_existing(candidates: Tuple[str, ...]) -> Optional[Path]:
+    for p in candidates:
+        pp = Path(p)
+        if pp.exists():
+            return pp
+    return None
+
+
+def _split_existing(content: str) -> Tuple[str, str, bool]:
+    if BEGIN not in content or END not in content:
+        return content, "", False
+    pre, rest = content.split(BEGIN, 1)
+    _, post = rest.split(END, 1)
+    return pre, post, True
+
+
+def _upsert_config_block(path: Path, preset: str) -> None:
+    notes = {
+        "auto": "# Using EDID (auto)\n",
+        "1080p60": "# Prefer 1080p60 via EDID override (no hdmi_mode force)\n",
+        "4k30": "# Prefer 4K@30 via EDID override if supported (no hdmi_mode force)\n",
+    }
+    block = f"{BEGIN}\n{notes[preset]}{END}\n"
+    content = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+    pre, post, had = _split_existing(content)
+    if had:
+        new_content = pre.rstrip("\n") + "\n" + block.rstrip("\n") + "\n" + post.lstrip("\n")
+    else:
+        new_content = content.rstrip("\n") + "\n\n" + block
+    path.write_text(new_content, encoding="utf-8")
+
+
+def _set_cmdline_edid_override(path: Path, enable: bool) -> None:
+    line = " ".join(path.read_text(encoding="utf-8", errors="replace").split()).strip()
+    parts = [
+        p for p in line.split(" ")
+        if p and not p.startswith("drm.edid_firmware=") and not p.startswith("drm_kms_helper.edid_firmware=")
+    ]
+    if enable:
+        if not EDID_FILE.exists() or EDID_FILE.stat().st_size < 128:
+            raise RuntimeError(f"EDID file missing or empty: {EDID_FILE}")
+        parts.append(f"drm.edid_firmware=HDMI-A-1:edid/{EDID_FILE.name}")
+    path.write_text(" ".join(parts).strip() + "\n", encoding="utf-8")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="dsign-display-apply")
+    parser.add_argument("preset", nargs="?", choices=["auto", "1080p60", "4k30"])
+    parser.add_argument("--no-reboot", action="store_true")
+    parser.add_argument("--print-config-path", action="store_true")
+    parser.add_argument("--print-cmdline-path", action="store_true")
+    parser.add_argument("--print-edid-path", action="store_true")
+    args = parser.parse_args()
+
+    cfg = _find_existing(("/boot/firmware/config.txt", "/boot/config.txt"))
+    cmdline = _find_existing(("/boot/firmware/cmdline.txt", "/boot/cmdline.txt"))
+
+    if args.print_config_path:
+        print(str(cfg or "/boot/firmware/config.txt"))
+        return 0
+    if args.print_cmdline_path:
+        print(str(cmdline or "/boot/cmdline.txt"))
+        return 0
+    if args.print_edid_path:
+        print(str(EDID_FILE))
+        return 0
+
+    if not args.preset:
+        print("ERROR: preset is required (auto|1080p60|4k30)", file=sys.stderr)
+        return 2
+    if os.geteuid() != 0:
+        print("ERROR: must run as root (use sudo)", file=sys.stderr)
+        return 2
+
+    if cfg is None or cmdline is None:
+        print(f"Applied preset {args.preset} (x86/GRUB host: no config.txt/cmdline.txt to modify; EDID is used by KMS)")
+        return 0
+
+    enable_override = args.preset in {"1080p60", "4k30"}
+    _upsert_config_block(cfg, args.preset)
+    _set_cmdline_edid_override(cmdline, enable=enable_override)
+    print(f"Applied preset {args.preset} (edid override: {'enabled' if enable_override else 'disabled'})")
+
+    if not args.no_reboot:
+        subprocess.Popen(["systemctl", "reboot"])
+        print("Rebooting…")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

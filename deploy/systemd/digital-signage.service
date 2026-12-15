@@ -1,0 +1,34 @@
+[Unit]
+Description=DSign Digital Signage Controller
+After=network.target dsign-compositor.service dsign-mpv.service dsign-network-assistant.service
+Wants=dsign-compositor.service dsign-mpv.service dsign-logo.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=dsign
+Group=dsign
+SupplementaryGroups=video audio render
+WorkingDirectory=/opt/dsign
+Environment=DSIGN_PROJECT_ROOT=/opt/dsign
+Environment=DSIGN_DISPLAY_BACKEND=wayland
+Environment=DSIGN_VENV=/opt/dsign/.venv
+EnvironmentFile=-/var/lib/dsign/config/wayland.env
+EnvironmentFile=-/etc/dsign/dsign.env
+EnvironmentFile=-/etc/dsign/api.env
+Environment=TMPDIR=/var/lib/dsign/media/tmp
+Environment=DSIGN_LOG_LEVEL=INFO
+Environment=SOCKETIO_ASYNC_MODE=threading
+Environment=DSIGN_AUTO_TRANSCODE_VIDEOS=false
+ExecStartPre=/bin/mkdir -p /var/lib/dsign/media/tmp /var/log/dsign
+ExecStart=/opt/dsign/.venv/bin/python /opt/dsign/run.py
+Restart=on-failure
+RestartSec=15s
+TimeoutStopSec=30
+TimeoutStartSec=120
+KillMode=mixed
+MemoryMax=2G
+
+[Install]
+WantedBy=multi-user.target

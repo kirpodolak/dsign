@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Long-running cursor hider for labwc (dsign-cursor.service).
+# Must exec swayidle so systemd tracks it as the main PID instead of killing a
+# backgrounded child of ExecStartPost.
+set -euo pipefail
+
+UID_NUM="$(id -u)"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/${UID_NUM}}"
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
+SOCK="${XDG_RUNTIME_DIR}/${WAYLAND_DISPLAY}"
+
+for _ in $(seq 1 90); do
+  [ -S "$SOCK" ] && break
+  sleep 0.5
+done
+
+if [ ! -S "$SOCK" ]; then
+  echo "dsign-cursor-idle: wayland socket missing: $SOCK" >&2
+  exit 1
+fi
+
+hide_cursor() {
+  wtype -M alt -M logo -P h 2>/dev/null || true
+}
+
+if ! command -v wtype >/dev/null 2>&1; then
+  echo "dsign-cursor-idle: wtype not installed" >&2
+  exit 0
+fi
+
+sleep 1
+hide_cursor
+
+if ! command -v swayidle >/dev/null 2>&1; then
+  echo "dsign-cursor-idle: swayidle not installed" >&2
+  exit 0
+fi
+
+exec swayidle -w \
+  timeout 3 'wtype -M alt -M logo -P h' \
+  before-sleep 'wtype -M alt -M logo -P h'

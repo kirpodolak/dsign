@@ -1756,7 +1756,7 @@ def init_api_routes(api_bp, services):
             settings_service.set_display_mode_preset(preset)
 
             helper = "/usr/local/bin/dsign-display-apply"
-            cmd = ["sudo", helper, preset]
+            cmd = ["sudo", "-n", helper, preset]
             if not reboot:
                 cmd.append("--no-reboot")
 
@@ -3617,7 +3617,7 @@ def init_api_routes(api_bp, services):
         
             # Start service
             result = subprocess.run(
-                ['sudo', '/bin/systemctl', 'start', 'screenshot.service'],
+                ['sudo', '-n', '/bin/systemctl', 'start', 'screenshot.service'],
                 check=True,
                 timeout=screenshot_systemctl_timeout_sec,
                 stdout=subprocess.PIPE,

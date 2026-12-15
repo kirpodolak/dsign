@@ -136,12 +136,12 @@ sudo dsign-api-token rotate -y
 
 ## 6. Автотесты (регрессия в CI)
 
-Покрытие Bearer + schedule без CSRF: `dsign/tests/test_api_smoke.py` (backlog **T-API**).
+Покрытие Bearer + schedule без CSRF: `tests/test_api_smoke.py` (backlog **T-API**).
 
-На Pi после sync ветки:
+На приставке после обновления:
 
 ```bash
-cd /home/dsign/dsign && python3 -m pytest tests/test_api_smoke.py -q
+cd /opt/dsign && sudo -u dsign .venv/bin/python -m pytest tests/test_api_smoke.py -q
 ```
 
 ---
@@ -151,4 +151,4 @@ cd /home/dsign/dsign && python3 -m pytest tests/test_api_smoke.py -q
 Галерея, upload, settings UI, Wi‑Fi connect — **session + CSRF**.  
 Bearer предназначен для: health, playback control, **schedule API** (D2.5).
 
-Полная таблица endpoints: [dsign_4phase_checklist.md](./dsign_4phase_checklist.md) §B4.
+Полная таблица endpoints: [archive/dsign_4phase_checklist.md](./archive/dsign_4phase_checklist.md) §B4.

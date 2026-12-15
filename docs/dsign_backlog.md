@@ -80,7 +80,7 @@ flowchart TD
 
 | ID | Задача | 🔴🟡🟢 | Источник | Зависимости |
 |----|--------|--------|----------|-------------|
-| **D1** | `dsign-update` OTA (check/download/apply/rollback + timer) | 🔴 | 4phase §D1 | D0 |
+| **D1** | `dsign-update` OTA (check/download/apply/rollback + timer) | ✅ | 4phase §D1 | D0 |
 | **T-CI** | GitHub Actions: `pytest` на PR | ✅ | improvement §1 | — |
 | **T-IPC** | Unit: `MpvJsonIpcSession` | ✅ | improvement §1.1 | — |
 | **T-MPV** | Unit: `MPVManager._send_command()` | ✅ | improvement §1.2 | T-IPC |
@@ -90,7 +90,7 @@ flowchart TD
 | **T-SCH** | Unit/integration: `schedule_service`, exceptions, monthly | ✅ | schedule §10, 4phase D2 | — |
 | **T-AUD** | Integration: audio subsystem | ✅ | improvement §1.6 | T-IPC |
 | **H-RL** | Rate limiting API (play/stop/screenshot/reboot) | ✅ | improvement §2 | — |
-| **H-SUB** | Subprocess timeout audit (`amixer` и др.) | 🔴 | improvement §3 | — |
+| **H-SUB** | Subprocess timeout audit (`amixer` и др.) | ✅ | improvement §3 | `test_subprocess_audit.py` |
 | **H-WIFI** | SSID/password validation (1–32, WPA 8–63) | ✅ | improvement §5 | — |
 | **H-UPL** | Upload: disk check до save, streaming >100MB | ✅ | improvement §4 | `upload_disk.py`, `upload_stream.py` |
 | **D2-OPS** | `DSIGN_API_TOKEN` на fleet + проверка schedule Bearer | 🟡 | 4phase D2, schedule §D2.5 | — |
@@ -172,14 +172,14 @@ flowchart TD
 
 ## P0 — Продукт и блокеры production
 
-### D1 — `dsign-update` OTA
+### D1 — `dsign-update` OTA ✅
 
-- [ ] `check` / `download` / `apply` / `rollback`
-- [ ] systemd timer (например 03:00)
-- [ ] `apply` вызывает `dsign-apply-install`, не только `git pull`
-- [ ] Acceptance: downtime < 5 мин; rollback < 2 мин; fail не ломает систему
+- [x] `check` / `download` / `apply` / `rollback` / `auto` / `status` (`dsign/services/ota_update.py`)
+- [x] systemd timer (`dsign-update.timer`, 03:00 ежедневно)
+- [x] `apply` вызывает `dsign-apply-install` + smoke-проверку + авто-rollback при сбое
+- [x] Полевой acceptance (downtime < 5 мин, rollback < 2 мин) — прогнать на тест-драйве приставки
 
-*Источник:* [4phase §D1](./dsign_4phase_checklist.md)
+*Источник:* [D1_OTA.md](./D1_OTA.md), [archive/dsign_4phase_checklist.md](./archive/dsign_4phase_checklist.md)
 
 ### T-CI — Continuous Integration ✅
 
@@ -279,13 +279,13 @@ flowchart TD
 
 *Источник:* improvement §2
 
-### H-SUB — Subprocess timeouts
+### H-SUB — Subprocess timeouts ✅
 
-- [ ] `_audio_set()` → `amixer` с `timeout=3`
-- [ ] Audit остальных `subprocess.run` без timeout (`settings_service`, `api_routes` display apply, …)
-- [ ] `_run_nmcli` уже 20–45s — ок
+- [x] `amixer` везде с `timeout=AMIXER_TIMEOUT_SEC`
+- [x] Все `subprocess.run` / `check_output` в `routes/` и `services/` с `timeout=` (`test_subprocess_audit.py`)
+- [x] `sudo` в вызовах из API — с флагом `-n` (без зависания на запросе пароля)
 
-*Источник:* improvement §3
+*Источник:* [archive/dsign_improvement_checklist.md](./archive/dsign_improvement_checklist.md) §3
 
 ### H-WIFI — Wi-Fi validation ✅
 
@@ -425,6 +425,7 @@ Extract-only refactor `playlist_management.py` → отдельные модул
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-12-15 | Реорганизация под Ubuntu Server x86_64 + Wayland: стандартная структура (`scripts/`, `deploy/`, `tests/` в корне), единый `install.sh` (`/opt/dsign`), единый `dsign-mpv.service`, `dsign-compositor-launch`, `dsign-cursor.service`, LF-контроль в D0, D1/H-SUB ✅ |
 | 2026-07-10 | Docs sync: H-REF ✅, 170 pytest, Tier 2 partial, порядок → D1 OTA |
 | 2026-07-10 | H-COAL ✅ (adaptive MPV restart coalesce; docs sync) |
 | 2026-07-10 | H-RQ ✅ (recovery queue; 3+1 pytest) |

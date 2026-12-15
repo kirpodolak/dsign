@@ -1,0 +1,21 @@
+[Unit]
+Description=DSign OTA self-update (git + apply-install)
+Documentation=file:///opt/dsign/docs/D1_OTA.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=-/etc/dsign/ota.env
+Environment=DSIGN_PROJECT_ROOT=/opt/dsign
+Environment=DSIGN_RUNTIME_ROOT=/opt/dsign
+Environment=DSIGN_VENV=/opt/dsign/.venv
+Environment=DSIGN_DISPLAY_BACKEND=wayland
+ExecStart=/usr/local/bin/dsign-update auto --json
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=dsign-update
+
+[Install]
+WantedBy=multi-user.target

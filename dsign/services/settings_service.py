@@ -159,9 +159,20 @@ class SettingsService:
             self._cached_file_settings_ts = now
             return merged
         except json.JSONDecodeError as e:
-            self._log_error(f"Invalid settings file format: {str(e)}", 
-                          extra={'action': 'load_settings'})
-            return self.DEFAULT_SETTINGS
+            backup_path = self.settings_file.with_suffix(self.settings_file.suffix + ".corrupt")
+            backup_created = False
+            try:
+                if self.settings_file.exists() and (
+                    not backup_path.exists()
+                    or backup_path.read_bytes() != self.settings_file.read_bytes()
+                ):
+                    backup_path.write_bytes(self.settings_file.read_bytes())
+                    backup_created = True
+            except OSError:
+                pass
+            self._log_error(f"Invalid settings file format: {str(e)}",
+                          extra={'action': 'load_settings', 'corrupt_backup': str(backup_path) if backup_created else None})
+            return dict(self.DEFAULT_SETTINGS)
         except Exception as e:
             self._log_error(f"Failed to load settings: {str(e)}", 
                           extra={'action': 'load_settings'})

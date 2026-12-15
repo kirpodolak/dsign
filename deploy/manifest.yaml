@@ -1,0 +1,71 @@
+# DSign deploy manifest — repo paths → system paths.
+# Consumed by dsign-verify-install / dsign-apply-install.
+# Target: Ubuntu Server 24.04 x86_64 + Wayland (labwc) + MPV.
+
+version: 2
+
+project_root: /opt/dsign
+
+post_global:
+  - strip_crlf_bins
+  - cleanup-legacy
+  - daemon-reload
+
+entries:
+  # --- Helper scripts → /usr/local/bin (0755, LF enforced) ---
+  - { src: scripts/dsign-api-token, dest: /usr/local/bin/dsign-api-token, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-apply-install, dest: /usr/local/bin/dsign-apply-install, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-verify-install, dest: /usr/local/bin/dsign-verify-install, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-deploy-manifest.py, dest: /usr/local/bin/dsign-deploy-manifest.py, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-compositor-launch, dest: /usr/local/bin/dsign-compositor-launch, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-cursor-idle, dest: /usr/local/bin/dsign-cursor-idle, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-sync-wayland-drm, dest: /usr/local/bin/dsign-sync-wayland-drm, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-mpv-launch, dest: /usr/local/bin/dsign-mpv-launch, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-mpv-recover, dest: /usr/local/bin/dsign-mpv-recover, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-mpv-archive-log, dest: /usr/local/bin/dsign-mpv-archive-log, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-logo-launch, dest: /usr/local/bin/dsign-logo-launch, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-capture, dest: /usr/local/bin/dsign-capture, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-preview-timer, dest: /usr/local/bin/dsign-preview-timer, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-display-apply, dest: /usr/local/bin/dsign-display-apply, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-network-assistant, dest: /usr/local/bin/dsign-network-assistant, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-show-startup-ip, dest: /usr/local/bin/dsign-show-startup-ip, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-wifi-on-display, dest: /usr/local/bin/dsign-wifi-on-display, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-nmtui-wayland, dest: /usr/local/bin/dsign-nmtui-wayland, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-update, dest: /usr/local/bin/dsign-update, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-diagnose-playback, dest: /usr/local/bin/dsign-diagnose-playback, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-diagnose-audio, dest: /usr/local/bin/dsign-diagnose-audio, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-diagnose-compositor, dest: /usr/local/bin/dsign-diagnose-compositor, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-diagnose-bundle, dest: /usr/local/bin/dsign-diagnose-bundle, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-diagnose-wifi-on-display, dest: /usr/local/bin/dsign-diagnose-wifi-on-display, mode: always, perm: "0755", strip_crlf: true }
+
+  # --- systemd units ---
+  - { src: deploy/systemd/digital-signage.service, dest: /etc/systemd/system/digital-signage.service, mode: always, perm: "0644", post: [patch-digital-signage-unit] }
+  - { src: deploy/systemd/dsign-compositor.service, dest: /etc/systemd/system/dsign-compositor.service, mode: always, perm: "0644" }
+  - { src: deploy/systemd/dsign-logo.service, dest: /etc/systemd/system/dsign-logo.service, mode: always, perm: "0644" }
+  - { src: deploy/systemd/dsign-cursor.service, dest: /etc/systemd/system/dsign-cursor.service, mode: always, perm: "0644" }
+  - { src: deploy/systemd/dsign-mpv.service, dest: /etc/systemd/system/dsign-mpv.service, mode: always, perm: "0644" }
+  - { src: deploy/systemd/dsign-network-assistant.service, dest: /etc/systemd/system/dsign-network-assistant.service, mode: always, perm: "0644" }
+  - { src: deploy/systemd/dsign-show-startup-ip.service, dest: /etc/systemd/system/dsign-show-startup-ip.service, mode: always, perm: "0644" }
+  - { src: deploy/systemd/screenshot.service, dest: /etc/systemd/system/screenshot.service, mode: always, perm: "0644" }
+  - { src: deploy/systemd/screenshot.timer, dest: /etc/systemd/system/screenshot.timer, mode: always, perm: "0644" }
+  - { src: deploy/systemd/dsign-update.service, dest: /etc/systemd/system/dsign-update.service, mode: always, perm: "0644" }
+  - { src: deploy/systemd/dsign-update.timer, dest: /etc/systemd/system/dsign-update.timer, mode: always, perm: "0644" }
+
+  # --- sudoers (single consolidated file) ---
+  - { src: deploy/sudoers/dsign, dest: /etc/sudoers.d/dsign, mode: always, perm: "0440", strip_crlf: true, post: [visudo] }
+
+  # --- tmpfiles ---
+  - { src: deploy/tmpfiles/dsign.conf, dest: /etc/tmpfiles.d/dsign.conf, mode: always, perm: "0644", post: [tmpfiles] }
+
+  # --- MPV config ---
+  - { src: deploy/mpv/mpv.conf, dest: /var/lib/dsign/mpv-minimal/mpv.conf, mode: always, perm: "0644", owner: dsign:video }
+  - { src: deploy/mpv/profiles/wayland.conf, dest: /var/lib/dsign/mpv-minimal/profiles/wayland.conf, mode: always, perm: "0644", owner: dsign:video }
+
+  # --- labwc config ---
+  - { src: deploy/labwc/rc.xml, dest: /var/lib/dsign/labwc/rc.xml, mode: always, perm: "0644", owner: dsign:dsign }
+  - { src: deploy/labwc/autostart, dest: /var/lib/dsign/labwc/autostart, mode: always, perm: "0755", owner: dsign:dsign, strip_crlf: true }
+
+  # --- Runtime config templates (never overwrite existing device settings) ---
+  - { src: deploy/config/wayland.env.example, dest: /var/lib/dsign/config/wayland.env, mode: if-missing, perm: "0644", owner: dsign:dsign, post: [patch-wayland-env] }
+  - { src: deploy/config/network-assistant.env.example, dest: /var/lib/dsign/config/network-assistant.env, mode: if-missing, perm: "0644", owner: dsign:dsign }
+  - { src: deploy/config/settings.json.example, dest: /var/lib/dsign/settings.json, mode: if-missing, perm: "0664", owner: dsign:dsign }

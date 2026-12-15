@@ -1,0 +1,17 @@
+[Unit]
+Description=DSign idle cursor hider (swayidle on labwc)
+After=dsign-compositor.service
+Requires=dsign-compositor.service
+PartOf=dsign-compositor.service
+
+[Service]
+Type=simple
+User=dsign
+Group=dsign
+EnvironmentFile=-/var/lib/dsign/config/wayland.env
+ExecStart=/usr/local/bin/dsign-cursor-idle
+Restart=always
+RestartSec=3s
+
+[Install]
+WantedBy=multi-user.target

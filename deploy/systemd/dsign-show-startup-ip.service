@@ -1,0 +1,12 @@
+[Unit]
+Description=DSign Startup IP OSD helper
+After=dsign-compositor.service dsign-mpv.service dsign-network-assistant.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=90
+User=dsign
+Group=dsign
+EnvironmentFile=-/var/lib/dsign/config/wayland.env
+Environment=DSIGN_DISPLAY_BACKEND=wayland
+ExecStart=/usr/local/bin/dsign-show-startup-ip

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Runs as root from dsign-compositor.service.
+# Prepares runtime dir, syncs DRM card/renderer, loads wayland.env AFTER sync,
+# then execs labwc as user dsign (preserving PID for systemd Type=simple).
+set -euo pipefail
+
+DSIGN_USER="${DSIGN_USER:-dsign}"
+WL_ENV="${DSIGN_WAYLAND_ENV:-/var/lib/dsign/config/wayland.env}"
+LABWC_DIR="${DSIGN_LABWC_DIR:-/var/lib/dsign/labwc}"
+
+UID_NUM="$(id -u "$DSIGN_USER")"
+RUNTIME_DIR="/run/user/${UID_NUM}"
+
+mkdir -p "$RUNTIME_DIR" "$LABWC_DIR" /var/lib/dsign/mpv/archive /var/log/dsign
+chown "$DSIGN_USER:$DSIGN_USER" "$RUNTIME_DIR" "$LABWC_DIR" /var/lib/dsign/mpv /var/lib/dsign/mpv/archive /var/log/dsign
+chmod 700 "$RUNTIME_DIR"
+
+if [ -x /usr/local/bin/dsign-sync-wayland-drm ]; then
+  DSIGN_WAYLAND_ENV="$WL_ENV" /usr/local/bin/dsign-sync-wayland-drm || true
+fi
+
+if [ -r "$WL_ENV" ]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$WL_ENV"
+  set +a
+fi
+
+export XDG_RUNTIME_DIR="$RUNTIME_DIR"
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=${RUNTIME_DIR}/bus}"
+export WLR_BACKENDS="${WLR_BACKENDS:-drm}"
+export WLR_RENDERER="${WLR_RENDERER:-vulkan}"
+export LIBSEAT_BACKEND="${LIBSEAT_BACKEND:-seatd}"
+export XKB_DEFAULT_LAYOUT="${XKB_DEFAULT_LAYOUT:-us,ru}"
+export XKB_DEFAULT_OPTIONS="${XKB_DEFAULT_OPTIONS:-grp:alt_shift_toggle}"
+
+chvt 1 2>/dev/null || true
+
+exec setpriv --reuid="$DSIGN_USER" --regid="$DSIGN_USER" --init-groups \
+  /usr/bin/labwc -C "$LABWC_DIR"

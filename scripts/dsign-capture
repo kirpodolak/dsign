@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# Capture the signage display for the web UI "on air" preview (Wayland/labwc).
+# Order: grim (compositor output) -> MPV IPC screenshot -> ffmpeg thumb of current media.
+set -euo pipefail
+
+OUTPUT_DIR="/opt/dsign/dsign/static/images"
+OUTPUT_FILE="on_air_screen.jpg"
+MPV_SOCKET="${DSIGN_MPV_SOCKET:-/var/lib/dsign/mpv/socket}"
+MPV_IPC_LOCK="${MPV_SOCKET%/*}/.json-ipc.lock"
+MPV_WRITE_DIR="$OUTPUT_DIR"
+LOGO_PATH="${DSIGN_LOGO_PATH:-/var/lib/dsign/media/idle_logo.jpg}"
+
+WORK_DIR="$(mktemp -d "${TMPDIR:-/var/tmp}/dsign-capture.XXXXXX")"
+trap 'rm -rf "$WORK_DIR"' EXIT
+
+shot_ok() {
+    local f="$1"
+    [ -f "$f" ] && [ "$(wc -c < "$f" 2>/dev/null | tr -d ' ')" -ge 512 ]
+}
+
+commit_preview() {
+    local src="$1"
+    shot_ok "$src" || return 1
+    chmod 0644 "$src" 2>/dev/null || true
+    mv -f "$src" "$OUTPUT_DIR/$OUTPUT_FILE"
+}
+
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+
+capture_via_grim() {
+    local png="$WORK_DIR/grim.png"
+    local out="$WORK_DIR/grim.jpg"
+    local grim_bin
+    grim_bin="$(command -v grim 2>/dev/null || true)"
+    if [ -z "$grim_bin" ]; then
+        echo "grim not found (apt install grim)" >&2
+        return 1
+    fi
+    if [ ! -S "${XDG_RUNTIME_DIR}/${WAYLAND_DISPLAY}" ]; then
+        echo "grim: wayland socket missing: ${XDG_RUNTIME_DIR}/${WAYLAND_DISPLAY}" >&2
+        return 1
+    fi
+    if ! "$grim_bin" "$png" 2>"$WORK_DIR/grim.err"; then
+        tail -n 5 "$WORK_DIR/grim.err" >&2 || true
+        return 1
+    fi
+    shot_ok "$png" || return 1
+    if ffmpeg -hide_banner -nostdin -loglevel error -y -i "$png" -frames:v 1 -q:v 5 "$out" 2>/dev/null \
+        && shot_ok "$out"; then
+        printf '%s' "$out"
+        return 0
+    fi
+    return 1
+}
+
+_ipc_send() {
+    local payload="$1"
+    [ -S "$MPV_SOCKET" ] || return 1
+    command -v socat >/dev/null 2>&1 || return 1
+    mkdir -p "$(dirname "$MPV_IPC_LOCK")" 2>/dev/null || true
+    touch "$MPV_IPC_LOCK" 2>/dev/null || true
+    DSIGN_MPV_IPC_LINE="$payload" DSIGN_MPV_SOCK="$MPV_SOCKET" \
+        flock -w 15 "$MPV_IPC_LOCK" sh -c 'printf "%s\n" "$DSIGN_MPV_IPC_LINE" | socat - "$DSIGN_MPV_SOCK" 2>/dev/null || true'
+}
+
+_ipc_prop() {
+    _ipc_send "$(printf '{"command":["get_property","%s"]}' "$1")" \
+        | python3 -c 'import json,sys
+try:
+    d = json.load(sys.stdin).get("data")
+    if isinstance(d, bool): print("yes" if d else "no")
+    elif d is not None: print(d)
+except Exception: pass'
+}
+
+wait_for_file() {
+    local f="$1" i
+    for i in $(seq 1 40); do
+        shot_ok "$f" && return 0
+        sleep 0.05
+    done
+    return 1
+}
+
+screenshot_with_mpv() {
+    [ -S "$MPV_SOCKET" ] || return 1
+    mkdir -p "$MPV_WRITE_DIR"
+    local out="$MPV_WRITE_DIR/preview-capture-$$.jpg"
+    local jpath mode
+    jpath="$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().strip()))')"
+    for mode in window video; do
+        rm -f "$out" 2>/dev/null || true
+        _ipc_send "$(printf '{"command":["screenshot-to-file",%s,"%s"]}' "$jpath" "$mode")" >/dev/null || true
+        if wait_for_file "$out"; then
+            printf '%s' "$out"
+            return 0
+        fi
+    done
+    rm -f "$out" 2>/dev/null || true
+    return 1
+}
+
+capture_via_playing_media() {
+    local out="$WORK_DIR/media-thumb.jpg"
+    local idle path
+    idle="$(_ipc_prop idle-active || true)"
+    if [ "$idle" = "yes" ]; then
+        if [ -r "$LOGO_PATH" ] && ffmpeg -hide_banner -nostdin -loglevel error -y -i "$LOGO_PATH" -frames:v 1 -q:v 5 "$out" 2>/dev/null && shot_ok "$out"; then
+            printf '%s' "$out"
+            return 0
+        fi
+        return 1
+    fi
+    path="$(_ipc_prop path || true)"
+    [ -n "$path" ] || return 1
+    if [ -f "$path" ] && [ -r "$path" ]; then
+        local ssargs=()
+        case "${path,,}" in
+            *.mp4|*.mkv|*.webm|*.mov|*.avi|*.m4v) ssargs=(-ss 2) ;;
+        esac
+        if ffmpeg -hide_banner -nostdin -loglevel error -y "${ssargs[@]}" -i "$path" -frames:v 1 -q:v 5 "$out" 2>/dev/null && shot_ok "$out"; then
+            printf '%s' "$out"
+            return 0
+        fi
+    fi
+    return 1
+}
+
+mkdir -p "$OUTPUT_DIR"
+
+if out="$(capture_via_grim)" && commit_preview "$out"; then
+    echo "Screenshot taken via grim (Wayland compositor)."
+    exit 0
+fi
+
+if out="$(screenshot_with_mpv)" && commit_preview "$out"; then
+    rm -f "$MPV_WRITE_DIR"/preview-capture-*.jpg 2>/dev/null || true
+    echo "Screenshot taken from MPV."
+    exit 0
+fi
+
+if out="$(capture_via_playing_media)" && commit_preview "$out"; then
+    echo "Screenshot taken from playing media (ffmpeg thumb)."
+    exit 0
+fi
+
+echo "All capture methods failed." >&2
+exit 1

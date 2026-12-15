@@ -1,0 +1,19 @@
+[Unit]
+Description=DSign idle logo viewer (imv on labwc)
+After=dsign-compositor.service
+Requires=dsign-compositor.service
+BindsTo=dsign-compositor.service
+
+[Service]
+Type=simple
+User=dsign
+Group=video
+SupplementaryGroups=render
+EnvironmentFile=-/var/lib/dsign/config/wayland.env
+Environment=DSIGN_LOGO_PATH=/var/lib/dsign/media/idle_logo.jpg
+ExecStart=/usr/local/bin/dsign-logo-launch
+Restart=always
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

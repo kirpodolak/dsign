@@ -1,7 +1,7 @@
-* text=auto
+* text=auto eol=lf
 
-# Keep shell/service files LF-only for Linux execution.
-*.sh text eol=lf
-*.service text eol=lf
-usr/local/bin/* text eol=lf
-etc/sudoers.d/* text eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.gif binary

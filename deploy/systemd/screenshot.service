@@ -1,0 +1,25 @@
+[Unit]
+Description=DSign Screenshot Service
+After=dsign-compositor.service dsign-mpv.service
+Wants=dsign-compositor.service
+
+[Service]
+Type=oneshot
+User=dsign
+Group=video
+SupplementaryGroups=render
+EnvironmentFile=-/var/lib/dsign/config/wayland.env
+Environment=DSIGN_DISPLAY_BACKEND=wayland
+WorkingDirectory=/opt/dsign/dsign/static/images
+ExecStart=/usr/local/bin/dsign-capture
+TimeoutStopSec=10
+TimeoutStartSec=60
+SuccessExitStatus=0 1
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/opt/dsign/dsign/static/images /var/lib/dsign/mpv /var/tmp
+BindReadOnlyPaths=/var/lib/dsign/media
+
+[Install]
+WantedBy=multi-user.target

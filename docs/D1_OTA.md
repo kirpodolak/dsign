@@ -1,272 +1,75 @@
 # D1 — OTA self-update (`dsign-update`)
 
-**Версия:** 2026-07-13  
-**Backlog:** `D1` · зависит от **D0** (`dsign-apply-install`)
+**Актуализировано:** 2026-12-15 (единое дерево `/opt/dsign`, x86_64 + Wayland).
 
-Fleet-обновление без ручного `git pull`: git fetch/merge → `pip install` → **sync prod runtime** → `dsign-apply-install` → restart systemd.
+Fleet-обновление без ручного `git pull`: `git fetch` → `merge --ff-only` → `pip install` → `dsign-apply-install` → smoke-проверка синтаксиса → перезапуск сервисов с автоматическим rollback при ошибке.
 
 ---
 
-## Две директории на Pi (важно)
+## Схема установки (single-tree)
 
-На плеере часто **два дерева**:
+На приставке используется **одно дерево** репозитория:
 
-| Путь | Роль |
-|------|------|
-| `/home/dsign/dsign-new` | **Git clone** — сюда OTA делает `fetch` / `merge` |
-| `/home/dsign/dsign` | **Prod runtime** — отсюда `digital-signage.service` запускает `run.py` |
+| Путь | Назначение |
+|------|------------|
+| `/opt/dsign` | Git clone репозитория `kirpodolak/dsign` и рабочий каталог `digital-signage.service` |
+| `/opt/dsign/.venv` | Python virtualenv (`DSIGN_VENV`) |
+| `/etc/dsign/ota.env` | Конфигурация OTA |
+| `/var/lib/dsign/ota/state.json` | Состояние последней проверки / обновления |
+| `/var/lib/dsign/ota/rollback.json` | Коммит для отката |
 
 ```mermaid
 flowchart LR
-  subgraph ota [dsign-update apply]
-    A[git merge в dsign-new] --> B[pip install]
-    B --> C[sync-runtime: dsign-new/dsign → dsign]
-    C --> D[dsign-apply-install manifest]
-    D --> E[systemctl restart]
-  end
-  S[digital-signage.service] --> P[/home/dsign/dsign/run.py]
-```
-
-**Почему первая OTA могла «сломать» проект:** раньше `apply` обновлял только clone и venv, а systemd продолжал гонять **старый** код из `/home/dsign/dsign`. С **pi9+** шаг `sync-runtime` копирует `dsign/services/*.py` и `run.py` из clone в prod перед рестартом.
-
-Рекомендуемый `/etc/dsign/ota.env`:
-
-```bash
-DSIGN_PROJECT_ROOT=/home/dsign/dsign-new
-DSIGN_RUNTIME_ROOT=/home/dsign/dsign
-DSIGN_VENV=/home/dsign/venv
-DSIGN_DISPLAY_BACKEND=wayland
-DSIGN_OTA_ENABLED=0    # включить после smoke apply
-```
-
-Проверка перед включением таймера:
-
-```bash
-sudo dsign-update status --json | jq '{project_root, runtime_root, tool_version}'
-sudo dsign-update sync-runtime --json | jq .
-sudo dsign-update apply --json | jq .runtime_sync
-systemctl cat digital-signage.service | grep -E 'WorkingDirectory|ExecStart'
-# Expect: /home/dsign/dsign/run.py
-```
-
-**Альтернатива (одно дерево):** сделать `/home/dsign/dsign` самим git-клоном и убрать `DSIGN_RUNTIME_ROOT` — тогда sync пропускается (`same_tree`).
-
----
-
-## Troubleshooting
-
-### `not a git repository`
-
-OTA needs a **git clone** (not a plain file copy). On the player:
-
-```bash
-ls -la /home/dsign/dsign/.git
-# or
-ls -la /home/dsign/dsign-new/.git
-```
-
-Set in `/etc/dsign/ota.env`:
-
-```bash
-DSIGN_PROJECT_ROOT=/home/dsign/dsign   # path that contains .git/
-```
-
-### `jq: parse error` / `version` unknown
-
-**Symptoms:** `fatal: invalid reference: cursor/d1-ota-8ed1`, `installed from git checkout`, or
-`jq: parse error` while `ota_update.py` is missing under `dsign-new`.
-
-**Common Pi layout bug:** module only under `/home/dsign/dsign/services/ota_update.py` (prod flat path),
-but `DSIGN_PROJECT_ROOT=/home/dsign/dsign-new`. Wrapper must load module from **project root only**.
-
-Cause: **stale** `/tmp/dsign-ota-bootstrap` (old script used `git checkout`, not `git show FETCH_HEAD`).
-Re-download every time — do not reuse an old `/tmp` copy.
-
-```bash
-RAW=https://raw.githubusercontent.com/kirpodolak/dsign/cursor/d1-ota-8ed1
-
-# Option A — bootstrap (recommended; must curl fresh copy)
-sudo curl -fsSL "$RAW/usr/local/bin/dsign-ota-bootstrap" -o /tmp/dsign-ota-bootstrap
-grep -q 'BOOTSTRAP_VERSION=' /tmp/dsign-ota-bootstrap || { echo "stale bootstrap"; exit 1; }
-DSIGN_OTA_BOOTSTRAP_PREFER=curl sudo bash /tmp/dsign-ota-bootstrap
-# expect: version=2026-07-10-fetchhead-v4
-
-# Option B — manual fix (module + git ownership)
-sudo mkdir -p /home/dsign/dsign-new/dsign/services /home/dsign/dsign-new/services
-sudo curl -fsSL "$RAW/dsign/services/ota_update.py" -o /home/dsign/dsign-new/dsign/services/ota_update.py
-sudo curl -fsSL "$RAW/usr/local/bin/dsign-update" -o /usr/local/bin/dsign-update
-sudo chmod 755 /usr/local/bin/dsign-update
-sudo chown -R dsign:dsign /home/dsign/dsign-new/.git /home/dsign/dsign-new
-
-sudo dsign-update version --json | jq .tool_version
-# expect: "2026-07-10-pi6"
-```
-
-### `fatal: could not open '/dev/null' for reading and writing`
-
-Git runs as `dsign` via `sudo`; Python must not pass stdin=DEVNULL (some Pi images restrict `/dev/null` for non-root).
-
-**pi7+** uses `stdin=PIPE` in OTA subprocess. Also verify:
-
-```bash
-ls -la /dev/null          # expect: crw-rw-rw- 1 root root
-sudo chmod 666 /dev/null  # if permissions are wrong
-
-RAW=https://raw.githubusercontent.com/kirpodolak/dsign/cursor/d1-ota-8ed1
-sudo curl -fsSL "$RAW/dsign/services/ota_update.py" -o /home/dsign/dsign-new/dsign/services/ota_update.py
-sudo chown dsign:dsign /home/dsign/dsign-new/dsign/services/ota_update.py
-sudo dsign-update check --json | jq '{success, update_available}'
-```
-
-**systemd:** remove hardcoded `DSIGN_PROJECT_ROOT=/home/dsign/dsign` from `dsign-update.service` — use `/etc/dsign/ota.env` only, then `sudo systemctl daemon-reload`.
-
-### `jq: parse error` with module present in `dsign-new`
-
-If `ota_update.py` exists but `version --json` prints plain `2026-07-10-pi5` (no `{`), update to **pi6+**
-(`--json` was ignored when run via `python ota_update.py` — fixed in pi6).
-
-```bash
-RAW=https://raw.githubusercontent.com/kirpodolak/dsign/cursor/d1-ota-8ed1
-sudo curl -fsSL "$RAW/dsign/services/ota_update.py" -o /home/dsign/dsign-new/dsign/services/ota_update.py
-sudo chown dsign:dsign /home/dsign/dsign-new/dsign/services/ota_update.py
-sudo dsign-update version --json | jq .tool_version   # "2026-07-10-pi6"
-```
-
-### `insufficient permission for adding an object to repository database .git/objects`
-
-OTA runs `git fetch` as user `dsign` (`sudo -u dsign`). If `.git/` was touched by `root` (bootstrap, manual sudo git), fetch fails.
-
-```bash
-sudo chown -R dsign:dsign /home/dsign/dsign-new/.git
-sudo chown -R dsign:dsign /home/dsign/dsign-new
-sudo dsign-update check --json | jq .
-```
-
-### `working tree has local changes`
-
-Bootstrap installs `ota_update.py` into the clone before D1 is on `main`. **pi6+** ignores only those paths for `download`/`auto`; other local edits still block OTA.
-
-```bash
-cd /home/dsign/dsign-new && git status --short
-# ?? dsign/services/ota_update.py  ?? services/ota_update.py  — OK on pi6+
-sudo dsign-update download --json | jq .
-```
-
-`/etc/dsign/ota.env`:
-
-```bash
-DSIGN_PROJECT_ROOT=/home/dsign/dsign-new
+  A[git fetch + merge --ff-only в /opt/dsign] --> B[pip install -r requirements.txt]
+  B --> C[dsign-apply-install: systemd, scripts, mpv, labwc]
+  C --> D[compileall smoke check]
+  D --> E[restart: compositor → logo → mpv → digital-signage]
+  E -->|ошибка| F[git reset --hard + повторный apply]
 ```
 
 ---
 
-```bash
-sudo dsign-update check      # git fetch; exit 1 if update available
-sudo dsign-update download   # ff-only merge + save rollback point
-sudo dsign-update apply      # pip + sync-runtime + manifest + restart
-sudo dsign-update sync-runtime   # только копия clone → prod (без pip/restart)
-sudo dsign-update rollback   # git reset --hard + apply
-sudo dsign-update status     # state.json + rollback.json
-sudo dsign-update auto       # check → download → apply (timer)
+## Команды
 
-sudo dsign-update check --json | jq .    # preferred JSON
-sudo dsign-update --json check | jq .    # JSON flag before subcommand
+```bash
+sudo dsign-update check --json      # проверить наличие обновлений (exit 1, если есть)
+sudo dsign-update download --json   # скачать и сохранить точку отката
+sudo dsign-update apply --json      # применить (pip + manifest + smoke + restart)
+sudo dsign-update auto --json       # check → download → apply (вызывается таймером)
+sudo dsign-update rollback --json   # откатиться на предыдущий коммит
+sudo dsign-update status --json     # текущее состояние и версия инструмента
 ```
 
----
-
-## Что делает `apply`
-
-1. `pip install -r requirements.txt` (или `pip install -e .`) в `DSIGN_VENV`
-2. **`sync-runtime`** — копия `dsign/` (или flat `services/`) из git clone в `DSIGN_RUNTIME_ROOT`, плюс `run.py` и `chown dsign`
-3. **`dsign-apply-install -q`** — systemd, mpv, скрипты по manifest D0 (не Python app)
-4. Очистка `__pycache__` в clone и runtime
-5. `systemctl restart` signage stack:
-   - **drm:** `digital-signage.service`, `dsign-mpv.service`
-   - **wayland:** + `dsign-compositor`, `dsign-logo`, `dsign-mpv-wayland`
-
-Rollback point сохраняется в **`download`** (commit до merge). `rollback` делает `git reset --hard` в clone и снова полный `apply` (включая sync в prod).
-
----
-
-## Конфигурация
-
-| Файл | Назначение |
-|------|------------|
-| `/etc/dsign/ota.env` | Ветка, enable/disable (шаблон: `etc/dsign/ota.env.example`) |
-| `/var/lib/dsign/ota/state.json` | Последний check/apply |
-| `/var/lib/dsign/ota/rollback.json` | Commit для `rollback` |
-
-| Переменная | Default | Описание |
-|------------|---------|----------|
-| `DSIGN_OTA_ENABLED` | `1` | `0` — `auto` no-op |
-| `DSIGN_OTA_BRANCH` | `main` | Ветка для fetch/merge |
-| `DSIGN_OTA_REMOTE` | `origin` | Git remote |
-| `DSIGN_PROJECT_ROOT` | `/home/dsign/dsign-new` | Git repo (clone) |
-| `DSIGN_RUNTIME_ROOT` | `/home/dsign/dsign` | Prod flat tree для signage |
-| `DSIGN_VENV` | `/home/dsign/venv` | venv для pip |
-| `DSIGN_DISPLAY_BACKEND` | `drm` | Какие units рестартить |
-
----
-
-## systemd timer (03:00)
+### Systemd timer (ежедневно в 03:00)
 
 ```bash
 sudo systemctl enable --now dsign-update.timer
 systemctl list-timers dsign-update.timer
-```
-
-Ручной прогон:
-
-```bash
-sudo systemctl start dsign-update.service
 journalctl -u dsign-update.service -b --no-pager
 ```
 
-Отключить OTA на плеере:
+---
 
-```bash
-echo 'DSIGN_OTA_ENABLED=0' | sudo tee /etc/dsign/ota.env
-sudo systemctl disable --now dsign-update.timer
-```
+## Конфигурация `/etc/dsign/ota.env`
+
+| Переменная | Значение по умолчанию | Описание |
+|------------|------------------------|----------|
+| `DSIGN_OTA_ENABLED` | `1` | `0` — отключить автоматическое обновление по таймеру |
+| `DSIGN_OTA_BRANCH` | `main` | Ветка для отслеживания |
+| `DSIGN_OTA_REMOTE` | `origin` | Git remote |
+| `DSIGN_PROJECT_ROOT` | `/opt/dsign` | Корень git-клона |
+| `DSIGN_RUNTIME_ROOT` | `/opt/dsign` | Каталог рантайма (совпадает с clone → sync пропускается) |
+| `DSIGN_VENV` | `/opt/dsign/.venv` | Виртуальное окружение |
+| `DSIGN_DISPLAY_BACKEND` | `wayland` | Стек вывода |
 
 ---
 
-## Acceptance (backlog)
+## Безопасность и откат
 
-| Критерий | Как проверить |
-|----------|----------------|
-| Downtime < 5 мин | `time sudo dsign-update apply` после `download` |
-| Rollback < 2 мин | `time sudo dsign-update rollback` |
-| Fail не ломает систему | прервать apply → `rollback`; signage должен подняться |
+- Git-команды выполняются от пользователя `dsign` (`sudo -n -H -u dsign`), чтобы не ломать владельца `.git/objects`.
+- `download` отказывается работать при наличии локальных незакоммиченных изменений в `/opt/dsign`.
+- Перед `apply` в `rollback.json` записывается текущий `HEAD`. Если `pip install`, `dsign-apply-install` или smoke-проверка падают, выполняется автоматический `git reset --hard` и повторный `apply` предыдущей версии.
 
----
+## Тесты
 
-## Первичная настройка на Pi
-
-```bash
-# После deploy ветки с D1:
-sudo dsign-apply-install -q
-sudo cp /home/dsign/dsign/etc/dsign/ota.env.example /etc/dsign/ota.env
-# отредактировать при необходимости
-sudo systemctl daemon-reload
-sudo systemctl enable --now dsign-update.timer
-
-# smoke:
-sudo dsign-update check --json | jq .
-sudo dsign-update status --json | jq .
-```
-
----
-
-## Автотесты
-
-`dsign/tests/test_ota_update.py` — mock git/pip/systemctl (без сети на CI).
-
----
-
-## См. также
-
-- [deploy-manifest.yaml](./deploy-manifest.yaml) — D0 apply
-- [dsign_backlog.md](./dsign_backlog.md) §D1
-- [ENVIRONMENT.md](./ENVIRONMENT.md)
+`tests/test_ota_update.py` — модульные тесты с mock git/pip/systemctl (без сети).

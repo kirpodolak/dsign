@@ -1,0 +1,26 @@
+[Unit]
+Description=DSign MPV player (Wayland / vo=gpu)
+After=dsign-compositor.service dsign-logo.service network.target
+Requires=dsign-compositor.service
+Wants=dsign-logo.service
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=dsign
+Group=video
+SupplementaryGroups=audio render
+EnvironmentFile=-/var/lib/dsign/config/wayland.env
+Environment=DSIGN_DISPLAY_BACKEND=wayland
+Environment=DSIGN_MPV_PROFILE=wayland
+WorkingDirectory=/var/lib/dsign
+ExecStartPre=/bin/mkdir -p /var/lib/dsign/mpv/archive
+ExecStartPre=/bin/rm -f /var/lib/dsign/mpv/socket
+ExecStart=/usr/local/bin/dsign-mpv-launch
+ExecStopPost=-/usr/local/bin/dsign-mpv-archive-log
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

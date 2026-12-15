@@ -1,7 +1,7 @@
 # DSign — переменные окружения
 
-**Версия:** 2026-07-10  
-**Статус:** справочник для Pi / fleet (backlog **P-DOC**).
+**Версия:** 2026-12-15  
+**Статус:** справочник для Ubuntu Server x86_64 (Wayland / labwc).
 
 Код читает переменные через `os.getenv()` в рантайме. Значения по умолчанию — из кода на ветке `main`; при расхождении с устройством смотрите установленный файл или unit systemd.
 
@@ -11,14 +11,16 @@
 
 | Место | Назначение |
 |-------|------------|
-| `/etc/dsign/api.env` | `DSIGN_API_TOKEN` (Bearer для API / fleet). Шаблон: `etc/dsign/api.env.example`. Runbook: [D2_OPS_FLEET.md](./D2_OPS_FLEET.md) |
-| `/var/lib/dsign/config/wayland.env` | Wayland / DRM / MPV display. Шаблон: `etc/dsign/wayland.env.example` |
+| `/etc/dsign/api.env` | `DSIGN_API_TOKEN` (Bearer для API / fleet, `0600 root:root`). Управление: `sudo dsign-api-token`. Runbook: [D2_OPS_FLEET.md](./D2_OPS_FLEET.md) |
+| `/etc/dsign/dsign.env` | Переменные Flask-приложения (`EnvironmentFile=` в `digital-signage.service`). Шаблон: `deploy/config/dsign.env.example` |
+| `/var/lib/dsign/config/secret_key` | Flask `SECRET_KEY` (`0600 dsign:dsign`, генерируется `install.sh`) |
+| `/var/lib/dsign/config/wayland.env` | Wayland / DRM / MPV display. Шаблон: `deploy/config/wayland.env.example` |
 | `/var/lib/dsign/config/network-assistant.env` | Wi‑Fi assistant на экране (пишет Settings API) |
-| `digital-signage.service` / drop-in | Переменные Flask-приложения (`EnvironmentFile=`) |
-| `dsign-mpv.service` | MPV-specific overrides |
+| `/etc/dsign/ota.env` | Параметры OTA-обновлений. Шаблон: `deploy/config/ota.env.example` |
+| `digital-signage.service` / drop-in | Системные переопределения (`systemctl edit`) |
 | Export в shell | Только для отладки; после reboot не сохраняется |
 
-**Приоритет:** `Environment=` в unit systemd **перекрывает** дубликаты в `wayland.env` (см. комментарий в `wayland.env.example`).
+**Приоритет:** `Environment=` в unit systemd **перекрывает** дубликаты в `wayland.env`.
 
 ---
 
@@ -26,11 +28,15 @@
 
 | Переменная | Default | Описание |
 |------------|---------|----------|
-| `DSIGN_PROJECT_ROOT` | — | Корень проекта ( `server.py` ) |
+| `DSIGN_PROJECT_ROOT` | `/opt/dsign` | Корень репозитория на устройстве |
+| `DSIGN_VENV` | `/opt/dsign/.venv` | Виртуальное окружение Python |
+| `DSIGN_DB_PATH` | `/var/lib/dsign/database.db` | Путь к SQLite БД |
+| `DSIGN_SETTINGS_FILE` | `/var/lib/dsign/settings.json` | Путь к JSON настроек |
+| `DSIGN_SECRET_KEY_FILE` | `/var/lib/dsign/config/secret_key` | Файл с Flask secret key |
 | `UPLOAD_FOLDER` | `/var/lib/dsign/media` | Медиа и upload root |
 | `DSIGN_LOG_DIR` | `/var/log/dsign` | Логи приложения |
-| `DSIGN_LOG_LEVEL` | из кода logger | `DEBUG` / `INFO` / `WARNING` / … |
-| `SECRET_KEY` | *(dev default в config)* | Flask session secret — **обязательно сменить в production** |
+| `DSIGN_LOG_LEVEL` | `INFO` | `DEBUG` / `INFO` / `WARNING` / … |
+| `SECRET_KEY` | *(из `DSIGN_SECRET_KEY_FILE`)* | Flask session secret (приоритет над файлом) |
 | `SESSION_COOKIE_SECURE` | `false` | `true` при HTTPS |
 | `FLASK_ENV` | `production` | `development` → DEBUG |
 | `EXTRA_CORS_ORIGINS` | — | Доп. CORS origins через запятую |
@@ -214,7 +220,7 @@ Rate limits (**H-RL**) заданы константами в `dsign/services/ap
 | `WLR_RENDERER` | `vulkan` | Renderer (vulkan/gles2/pixman) |
 | `LIBSEAT_BACKEND` | `seatd` | seat backend |
 
-См. `etc/dsign/wayland.env.example`, `dsign-sync-wayland-drm`.
+См. `deploy/config/wayland.env.example`, `dsign-compositor-launch` и `dsign-sync-wayland-drm` (выполняется до старта labwc, поэтому изменения применяются с первого запуска).
 
 ---
 
@@ -223,16 +229,16 @@ Rate limits (**H-RL**) заданы константами в `dsign/services/ap
 | Переменная | Default | Описание |
 |------------|---------|----------|
 | `DSIGN_M3U_EXPORT_FALLBACK_DIR` | `/var/lib/dsign/m3u` | Fallback export M3U |
-| `DSIGN_UID` | `1000` | UID для путей runtime |
+| `DSIGN_UID` | `$(id -u dsign)` | UID пользователя `dsign` для путей runtime (fallback, если нет в `pwd`) |
 
 ---
 
 ## Связанные документы
 
+- [INSTALL.md](./INSTALL.md) — установка с нуля и тест-драйв
 - [dsign_backlog.md](./dsign_backlog.md) — ID задач (H-*, P-DOC)
-- [dsign_improvement_checklist.md](./dsign_improvement_checklist.md) — hardening детали
-- [dsign_4phase_checklist.md](./dsign_4phase_checklist.md) — Content cache C1
-- `etc/dsign/api.env.example`, `etc/dsign/wayland.env.example`
+- [archive/dsign_improvement_checklist.md](./archive/dsign_improvement_checklist.md) — hardening детали
+- `deploy/config/dsign.env.example`, `deploy/config/wayland.env.example`, `deploy/config/ota.env.example`
 
 ---
 
@@ -240,4 +246,5 @@ Rate limits (**H-RL**) заданы константами в `dsign/services/ap
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-12-15 | Переход на Ubuntu Server x86_64, единое дерево `/opt/dsign`, `dsign.env`, `secret_key` |
 | 2026-07-10 | P-DOC: первый справочник env vars |

@@ -1,256 +1,126 @@
-# DSign — Digital Signage System
+# DSign — Digital Signage Player (Ubuntu Server x86_64)
 
-Digital signage platform built on Raspberry Pi / Linux, using **Wayland (labwc) + MPV (vo=gpu)** for reliable, flicker-free video playback with idle logo overlay.
+Сетевой медиаплеер для цифровых вывесок (Digital Signage) на **Ubuntu Server 24.04 x86_64**.
+Воспроизведение — **MPV (`vo=gpu`)** поверх композитора **Wayland (labwc)** с постоянным фоновым логотипом **imv** и автоматическим восстановлением после сбоев.
 
 ---
 
-## Architecture
+## Архитектура
 
 ```
-+---------------------------------------------+
-|  Wayland (wayland-1) — labwc compositor   |
-|  +-------------------------------------+    |
-|  |  imv — idle logo (always on, bottom)|    |
-|  |  MPV — video playback (top layer) |    |
-|  |  foot/wofi — Wi-Fi / UI overlay   |    |
-|  +-------------------------------------+    |
-|              ↓ DRM/KMS                      |
-+---------------------------------------------+
++------------------------------------------------------+
+|  Wayland (wayland-0) — labwc compositor              |
+|  +------------------------------------------------+  |
+|  |  imv — idle logo (нижний слой, всегда активен) |  |
+|  |  MPV — видео / слайдшоу / аудио (vo=gpu)       |  |
+|  |  foot + nmtui — настройка Wi-Fi на экране      |  |
+|  +------------------------------------------------+  |
+|  swayidle — автоматическое скрытие курсора           |
++-------------------------↓ DRM/KMS -------------------+
+|  Flask + Socket.IO (digital-signage.service)         |
+|  REST API + Web UI + SQLite + ContentCache + OTA     |
++------------------------------------------------------+
 ```
 
-| Layer | Component | Role |
-|-------|-----------|------|
-| Compositor | **labwc** | Wayland compositor, window management, seamless transitions |
-| Logo viewer | **imv** | Always-on idle logo, independent from MPV |
-| Video player | **MPV (vo=gpu)** | Hardware-accelerated video via Wayland |
-| Controller | **Flask + Socket.IO** | Web UI, API, playlist management |
-| Downloader | **yt-dlp** | VK / Rutube / direct URL fetching |
+| Слой | Сервис systemd | Роль |
+|------|----------------|------|
+| Композитор | `dsign-compositor.service` | labwc на VT1, автовыбор DRM-карты и Vulkan-рендерера |
+| Логотип | `dsign-logo.service` | imv показывает логотип, пока нет активного видео |
+| Курсор | `dsign-cursor.service` | swayidle прячет указатель мыши после 3 с простоя |
+| Плеер | `dsign-mpv.service` | MPV с JSON IPC (`/var/lib/dsign/mpv/socket`) |
+| Контроллер | `digital-signage.service` | Flask + Socket.IO, плейлисты, расписание, API |
+| Превью | `screenshot.service` + `screenshot.timer` | Снимок экрана через grim / MPV IPC для веб-интерфейса |
+| Обновление | `dsign-update.timer` | OTA-обновление из GitHub (03:00 ежедневно, с rollback) |
 
 ---
 
-## Why Wayland + labwc?
+## Быстрый старт (чистая приставка)
 
-| Problem (vo=drm) | Solution (labwc + vo=gpu) |
-|--------------------|---------------------------|
-| Terminal flicker between videos | Compositor handles frame transitions |
-| MPV crash = black screen / terminal | imv logo stays visible underneath |
-| Idle logo via MPV IPC (complex, fragile) | imv runs independently via systemd |
-| No overlay UI possible | Any Wayland app runs on top |
-| TTY1 / getty conflicts | Pure Wayland, no TTY needed |
-
----
-
-## Quick Start
-
-### Requirements
-
-- Raspberry Pi 4/5 (or any Linux with DRM/KMS)
-- Raspberry Pi OS Bookworm (or Debian 12+)
-- User `dsign` in groups: `video`, `audio`, `input`
-
-### Install
+Требования: **x86_64 ПК / mini-PC**, чистая **Ubuntu Server 24.04 LTS**, доступ в интернет на время установки.
 
 ```bash
 git clone https://github.com/kirpodolak/dsign.git
 cd dsign
-sudo bash install_dsign.sh
+sudo ./install.sh
 ```
 
-The installer sets up:
-- `labwc`, `imv`, `seatd`, `mpv`
-- Python venv with dependencies
-- Systemd services (see below)
-- Wi-Fi captive portal (first boot)
+После завершения откройте в браузере `http://<IP-приставки>/`:
+- **Логин / пароль по умолчанию:** `admin` / `admin` (смените после первого входа).
+- **API-токен для внешнего управления:** `sudo dsign-api-token show`.
 
-### Services
-
-| Service | Purpose | Start order |
-|---------|---------|-------------|
-| `dsign-compositor.service` | labwc Wayland compositor | 1st |
-| `dsign-logo.service` | imv idle logo viewer | 2nd |
-| `dsign-mpv.service` | MPV video player (vo=gpu) | 3rd |
-| `digital-signage.service` | Flask controller + API | 4th |
-
-```bash
-sudo systemctl enable --now dsign-compositor dsign-logo dsign-mpv digital-signage
-```
+Подробный сценарий первого запуска и проверки: [docs/INSTALL.md](docs/INSTALL.md).
 
 ---
 
-## Configuration
-
-### Environment Variables
-
-```bash
-# /etc/systemd/system/digital-signage.service.d/override.conf
-[Service]
-Environment="WAYLAND_DISPLAY=wayland-1"
-Environment="XDG_RUNTIME_DIR=/run/user/1000"
-Environment="DSIGN_LOGO_PATH=/var/lib/dsign/media/idle_logo.jpg"
-Environment="DSIGN_MPV_PROFILE=signboard"
-```
-
-### MPV Profiles
-
-Profiles live in `~/.config/mpv/mpv.conf` or `/etc/mpv/mpv.conf`:
-
-```ini
-[signboard]
-vo=gpu
-gpu-context=wayland
-hwdec=auto
-video-sync=display-resample
-fullscreen=yes
-idle=yes
-```
-
-### labwc Config
-
-```xml
-<!-- /var/lib/dsign/labwc/rc.xml -->
-<labwc_config>
-  <core>
-    <decoration>none</decoration>
-    <gap>0</gap>
-  </core>
-  <windowRules>
-    <windowRule identifier="mpv" fullscreen="yes" serverDecoration="no"/>
-    <windowRule identifier="imv" fullscreen="yes" serverDecoration="no"/>
-  </windowRules>
-</labwc_config>
-```
-
----
-
-## Web Interface
-
-After install, open `http://<pi-ip>:5000`:
-
-- **Upload** — drag & drop videos/images
-- **Playlists** — create schedules with start/end times
-- **Live** — start/stop playback, preview status
-- **Settings** — logo, Wi-Fi, display mode
-
-Default login: `admin` / `admin` (change on first boot).
-
----
-
-## API Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/playback/start` | Start playlist by ID |
-| POST | `/api/playback/stop` | Stop, return to idle logo |
-| GET | `/api/playback/status` | Current state, file, progress |
-| POST | `/api/media/upload` | Upload video/image |
-| GET | `/api/media` | List all media |
-| POST | `/api/playlist` | Create playlist |
-
----
-
-## Project Structure
+## Структура репозитория
 
 ```
 dsign/
-├── dsign/                    # Python application
-│   ├── api/                  # Flask routes (REST + Socket.IO)
-│   ├── services/             # Business logic
-│   │   ├── playback_service.py      # Main playback controller
-│   │   ├── playlist_management.py   # Playlist engine
-│   │   ├── logo_management.py      # Idle logo (imv control)
-│   │   ├── mpv_management.py       # MPV IPC wrapper
-│   │   ├── media_downloader.py     # VK/Rutube/URL fetcher
-│   │   └── network_manager.py      # Wi-Fi / connectivity
-│   ├── models/               # SQLAlchemy models
-│   ├── templates/            # Jinja2 web UI
-│   └── static/               # CSS, JS, placeholder images
-├── etc/
-│   └── systemd/system/       # Service units
-│       ├── dsign-compositor.service
-│       ├── dsign-logo.service
-│       ├── dsign-mpv.service
-│       └── digital-signage.service
-├── usr/local/bin/            # Launch scripts
-│   ├── dsign-mpv-launch-wayland
-│   ├── dsign-labwc-autostart
-│   └── dsign-show-startup-ip
-├── var/lib/dsign/labwc/      # labwc config
-│   └── rc.xml
-├── install_dsign.sh          # One-shot installer
-└── README.md                 # This file
+├── install.sh              # Единый идемпотентный установщик Ubuntu Server x86_64
+├── pyproject.toml          # Зависимости Python, entry point, конфигурация pytest
+├── requirements.txt        # Зависимости для pip / venv
+├── run.py                  # Точка входа Flask + Socket.IO
+├── dsign/                  # Python-пакет приложения
+│   ├── config/             # Конфигурация Flask и схема настроек MPV
+│   ├── routes/             # REST API (/api/*) и веб-страницы
+│   ├── services/           # PlaybackService, PlaylistManager, MPV IPC, Schedule, OTA
+│   ├── static/             # JS / CSS / изображения веб-интерфейса
+│   └── templates/          # Jinja2-шаблоны
+├── tests/                  # Автотесты pytest (unit + integration + API smoke)
+├── scripts/                # Служебные утилиты dsign-* → /usr/local/bin/
+├── deploy/
+│   ├── manifest.yaml       # Карта установки «репозиторий → система» (D0)
+│   ├── systemd/            # Unit-файлы сервисов
+│   ├── sudoers/            # Правила sudo для пользователя dsign
+│   ├── tmpfiles/           # Права на /run/dsign
+│   ├── mpv/                # mpv.conf и Wayland-профиль
+│   ├── labwc/              # rc.xml и autostart
+│   └── config/             # Шаблоны .env и settings.json
+└── docs/                   # Документация и тест-матрица
 ```
 
 ---
 
-## Troubleshooting
-
-### Black screen, no logo
+## Управление на устройстве
 
 ```bash
-sudo systemctl status dsign-compositor   # labwc running?
-sudo systemctl status dsign-logo         # imv running?
-ls -la /run/user/1000/wayland-1          # socket exists?
-```
+# Статус всего стека
+systemctl status dsign-compositor dsign-logo dsign-cursor dsign-mpv digital-signage
 
-### MPV not showing video
+# Живые логи контроллера и плеера
+journalctl -u digital-signage -u dsign-mpv -f
 
-```bash
-# Check MPV logs
-sudo journalctl -u dsign-mpv -f
+# Полный диагностический отчёт одной командой
+sudo dsign-diagnose-bundle
 
-# Verify vo=gpu
-grep "VO:" /var/lib/dsign/mpv/mpv.log
-```
+# Проверка расхождений «репозиторий vs система»
+sudo dsign-verify-install
 
-### High CPU on Pi 3B+
-
-Switch labwc to software rendering:
-
-```bash
-sudo systemctl edit dsign-compositor
-# Add:
-[Service]
-Environment="WLR_RENDERER=pixman"
-```
-
-### Wi-Fi captive portal not showing
-
-```bash
-sudo systemctl restart dsign-show-startup-ip
-# Or manually:
-foot --font=monospace:16 nmtui
+# Ручное OTA-обновление (check → download → apply)
+sudo dsign-update status --json
+sudo dsign-update auto --json
 ```
 
 ---
 
-## Development
+## Разработка и тесты
 
 ```bash
-# Setup dev environment
-cd dsign
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-
-# Run tests
+python3 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
 pytest
-
-# Run locally (without systemd)
-WAYLAND_DISPLAY=wayland-1 python run.py
 ```
 
----
-
-## License
-
-MIT License — see [LICENSE](LICENSE).
+CI (GitHub Actions) запускает валидацию скриптов и весь набор pytest на каждый push в `main`.
 
 ---
 
-## Credits
+## Документация
 
-- [MPV](https://mpv.io/) — video player
-- [labwc](https://labwc.github.io/) — Wayland compositor
-- [imv](https://github.com/eXeC64/imv) — image viewer
-- [Flask](https://flask.palletsprojects.com/) — web framework
-- [Socket.IO](https://socket.io/) — real-time communication
+- [docs/INSTALL.md](docs/INSTALL.md) — установка с нуля и приёмочный тест-драйв
+- [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md) — справочник переменных окружения
+- [docs/D1_OTA.md](docs/D1_OTA.md) — OTA-обновления и откат
+- [docs/D2_OPS_FLEET.md](docs/D2_OPS_FLEET.md) — управление расписанием по API
+- [docs/dsign_test_matrix.md](docs/dsign_test_matrix.md) — тест-матрица референсного плеера
+- [docs/dsign_backlog.md](docs/dsign_backlog.md) — план развития

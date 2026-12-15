@@ -14,17 +14,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
-DEFAULT_PROJECT_ROOT = Path("/home/dsign/dsign")
-DEFAULT_RUNTIME_ROOT = Path("/home/dsign/dsign")
-DEFAULT_GIT_CLONE_ROOT = Path("/home/dsign/dsign-new")
-DEFAULT_VENV = Path("/home/dsign/venv")
+DEFAULT_PROJECT_ROOT = Path("/opt/dsign")
+DEFAULT_RUNTIME_ROOT = Path("/opt/dsign")
+DEFAULT_GIT_CLONE_ROOT = Path("/opt/dsign")
+DEFAULT_VENV = Path("/opt/dsign/.venv")
 DEFAULT_OTA_DIR = Path("/var/lib/dsign/ota")
 DEFAULT_OTA_ENV = Path("/etc/dsign/ota.env")
 DEFAULT_BRANCH = "main"
 DEFAULT_REMOTE = "origin"
 DSIGN_USER = "dsign"
 SIGNAGE_UNIT = "digital-signage.service"
-OTA_TOOL_VERSION = "2026-07-13-pi11"
+OTA_TOOL_VERSION = "2026-12-15-x86-wayland-1"
 
 RunFn = Callable[..., subprocess.CompletedProcess]
 
@@ -72,7 +72,6 @@ class OtaConfig:
         if runtime_raw:
             runtime_root = Path(runtime_raw).resolve()
         else:
-            # Single-tree Pi (signage runs from the same clone as git) — do not assume /home/dsign/dsign.
             runtime_root = git_root.resolve()
         return cls(
             project_root=git_root,
@@ -82,7 +81,7 @@ class OtaConfig:
             branch=(merged.get("DSIGN_OTA_BRANCH", DEFAULT_BRANCH) or DEFAULT_BRANCH).strip(),
             remote=(merged.get("DSIGN_OTA_REMOTE", DEFAULT_REMOTE) or DEFAULT_REMOTE).strip(),
             enabled=_env_bool(merged.get("DSIGN_OTA_ENABLED"), default=True),
-            display_backend=(merged.get("DSIGN_DISPLAY_BACKEND", "drm") or "drm").strip().lower(),
+            display_backend=(merged.get("DSIGN_DISPLAY_BACKEND", "wayland") or "wayland").strip().lower(),
             dsign_user=(merged.get("DSIGN_USER", DSIGN_USER) or DSIGN_USER).strip(),
         )
 
@@ -94,18 +93,14 @@ def _env_bool(val: Optional[str], *, default: bool) -> bool:
 
 
 def _resolve_git_root(preferred: Path) -> Path:
-    """
-    Find git repository root on Pi (flat clone, nested dsign/, or dsign-new copy).
-    Falls back to preferred when no .git is found (check will error clearly).
-    """
+    """Find the git repository root starting from preferred and its parent."""
     seen: set[Path] = set()
     candidates: list[Path] = []
     for base in (
         preferred,
         preferred.parent,
         preferred / "dsign",
-        Path("/home/dsign/dsign"),
-        Path("/home/dsign/dsign-new"),
+        DEFAULT_PROJECT_ROOT,
     ):
         try:
             resolved = base.resolve()
@@ -425,8 +420,7 @@ def sync_runtime_from_git(cfg: OtaConfig, *, run_fn: Optional[RunFn] = None) -> 
     """
     Copy Python app from git clone (DSIGN_PROJECT_ROOT) to prod runtime (DSIGN_RUNTIME_ROOT).
 
-    On Pi: git lives in /home/dsign/dsign-new, signage runs from flat /home/dsign/dsign.
-    Without this step OTA only updates the clone while systemd still executes stale prod files.
+    Single-tree installs (/opt/dsign) skip this via same_tree; kept for two-tree upgrades.
     """
     git_root = cfg.project_root.resolve()
     runtime = cfg.runtime_root.resolve()
@@ -481,14 +475,12 @@ def _restart_wait_sec() -> float:
 
 def _units_restart_order(cfg: OtaConfig) -> List[str]:
     """Dependencies first, digital-signage last (matches systemd After=/Wants=)."""
-    if cfg.display_backend == "wayland":
-        return [
-            "dsign-compositor.service",
-            "dsign-mpv-wayland.service",
-            "dsign-logo.service",
-            SIGNAGE_UNIT,
-        ]
-    return ["dsign-mpv.service", SIGNAGE_UNIT]
+    return [
+        "dsign-compositor.service",
+        "dsign-logo.service",
+        "dsign-mpv.service",
+        SIGNAGE_UNIT,
+    ]
 
 
 def _wait_service_active(
