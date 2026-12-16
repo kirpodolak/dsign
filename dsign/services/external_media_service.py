@@ -315,8 +315,24 @@ class ExternalMediaService:
             resp = requests.get(url, timeout=8, stream=True)
             if resp.status_code != 200:
                 return None
-            chunk = next(resp.iter_content(chunk_size=32768), b"")
-            text = chunk.decode(resp.encoding or "utf-8", errors="ignore")
+            raw = b""
+            for chunk in resp.iter_content(chunk_size=16384):
+                raw += chunk
+                if len(raw) >= 65536:
+                    break
+            resp.close()
+
+            ctype = str(resp.headers.get("Content-Type") or "")
+            m_cs = re.search(r"charset=([a-zA-Z0-9._-]+)", ctype, flags=re.IGNORECASE)
+            if not m_cs:
+                m_cs = re.search(rb'<meta[^>]+charset=["\']?([a-zA-Z0-9._-]+)', raw[:8192], flags=re.IGNORECASE)
+            # requests defaults text/html without charset to ISO-8859-1, which breaks UTF-8 titles.
+            encoding = m_cs.group(1).decode("ascii", errors="ignore") if m_cs else "utf-8"
+            try:
+                text = raw.decode(encoding, errors="replace")
+            except (LookupError, UnicodeDecodeError):
+                text = raw.decode("utf-8", errors="replace")
+
             m = re.search(r"<title[^>]*>(.*?)</title>", text, flags=re.IGNORECASE | re.DOTALL)
             if m:
                 title = re.sub(r"\s+", " ", m.group(1)).strip()

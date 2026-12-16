@@ -3664,6 +3664,14 @@ def init_api_routes(api_bp, services):
             if str(filename).startswith("ext-"):
                 svc = getattr(current_app, "external_media_service", None)
                 if svc:
+                    row = svc.get_by_key(str(filename))
+                    if row is not None and str(getattr(row, "provider", "") or "").lower() == "webpage":
+                        return send_from_directory(
+                            str(Path(current_app.static_folder) / "images"),
+                            "web-preview.svg",
+                            mimetype="image/svg+xml",
+                            max_age=86400,
+                        )
                     p = svc.get_cached_thumbnail_path(str(filename))
                     if p and p.exists():
                         return send_from_directory(

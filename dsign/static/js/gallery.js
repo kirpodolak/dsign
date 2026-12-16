@@ -126,6 +126,7 @@ class MediaGallery {
     const provider = file?.external?.provider || '';
     if (provider === 'vkvideo') return { key: 'vkvideo', label: 'VK Video' };
     if (provider === 'rutube') return { key: 'rutube', label: 'Rutube' };
+    if (provider === 'webpage') return { key: 'webpage', label: 'Web' };
     return provider ? { key: provider, label: provider } : null;
   }
 
@@ -147,7 +148,8 @@ class MediaGallery {
            file.size <= MAX_FILE_SIZE;
   }
 
-  async loadMediaFiles() {
+  async loadMediaFiles(options = {}) {
+    const isBackground = Boolean(options?.background);
     try {
       const params = new URLSearchParams();
       if (this.viewMode === 'by_folder') {
@@ -164,7 +166,7 @@ class MediaGallery {
       if (q) params.set('search', q);
 
       const url = `/api/media/files?${params.toString()}`;
-    
+
       const response = await fetch(url, {
         headers: { 'Accept': 'application/json' },
         credentials: 'include'
@@ -180,7 +182,7 @@ class MediaGallery {
       }
 
       const data = await response.json();
-    
+
       if (!data?.success) {
         throw new Error(data?.error || 'Invalid response format');
       }
@@ -201,9 +203,21 @@ class MediaGallery {
         folder_name: file.folder_name ?? null,
       }));
 
+      const signature = JSON.stringify([
+        params.toString(),
+        this.currentFiles.map(f => [
+          f.name, f.size, f.date, f.folder_id, f.external?.title || '', f.included,
+        ]),
+      ]);
+      const unchanged = signature === this._lastGallerySignature;
+      this._lastGallerySignature = signature;
+
       // Merge transcode status (best-effort)
       await this.refreshTranscodeStatus({ startPolling: true });
-      this.renderGallery(this.currentFiles);
+      if (isBackground && unchanged) {
+        return;
+      }
+      this.renderGallery(this.currentFiles, { animate: !isBackground });
     } catch (error) {
       console.error('Failed to load media files:', error);
       if (window.App?.Alerts?.show) {
@@ -243,9 +257,10 @@ class MediaGallery {
     return groups;
   }
 
-  renderGallery(files) {
+  renderGallery(files, options = {}) {
     if (!this.elements.container) return;
-    
+
+    this.elements.container.classList.toggle('file-grid--no-anim', options?.animate === false);
     this.elements.container.innerHTML = '';
     
     if (!Array.isArray(files) || files.length === 0) {
@@ -317,7 +332,7 @@ class MediaGallery {
       if (ALLOWED_IMAGE_TYPES.includes(file.type) && !isExternal) {
         previewContainer.classList.add('file-preview-container');
         const img = document.createElement('img');
-        img.src = `/api/media/${encodeURIComponent(file.name)}?${Date.now()}`;
+        img.src = `/api/media/${encodeURIComponent(file.name)}`;
         img.alt = file.name;
         img.classList.add('file-preview');
         img.loading = 'lazy';
@@ -1098,7 +1113,7 @@ class MediaGallery {
     });
 
     window.addEventListener('visibilitychange', () => {
-      if (!document.hidden) this.loadMediaFiles();
+      if (!document.hidden) this.loadMediaFiles({ background: true });
     });
   }
 

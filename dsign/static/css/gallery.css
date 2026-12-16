@@ -882,6 +882,10 @@ body.page-gallery .page-title {
     animation-delay: 0.1s;
 }
 
+.file-grid--no-anim .file-item {
+    animation: none !important;
+}
+
 /* Адаптивность */
 @media (max-width: 768px) {
     .file-grid {

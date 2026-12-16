@@ -5,7 +5,7 @@ from __future__ import annotations
 import subprocess
 import time
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from flask import Flask
@@ -101,6 +101,20 @@ def test_slideshow_plays_web_item_via_web_viewer(null_logger, tmp_path):
     pm._web_viewer.stop.assert_called()
     pm._safe_loadfile.assert_not_called()
     pm._issue_loadfile.assert_not_called()
+
+
+def test_fetch_page_title_decodes_utf8_without_charset(tmp_path):
+    svc = ExternalMediaService(MagicMock(), str(tmp_path), MagicMock())
+    resp = MagicMock()
+    resp.status_code = 200
+    resp.encoding = "ISO-8859-1"
+    resp.headers = {"Content-Type": "text/html"}
+    html_bytes = "<html><head><title>Реверс · Экраны гимназии</title></head><body></body></html>".encode("utf-8")
+    resp.iter_content.return_value = iter([html_bytes])
+
+    with patch("dsign.services.external_media_service.requests.get", return_value=resp):
+        title = svc._fetch_page_title("https://screens.example/school/")
+    assert title == "Реверс · Экраны гимназии"
 
 
 def test_external_media_get_or_create_webpage_skips_ytdlp(tmp_path):
