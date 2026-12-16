@@ -153,7 +153,7 @@ Rate limits (**H-RL**) заданы константами в `dsign/services/ap
 | `DSIGN_MPV_POST_INIT_SETTLE_SEC` | `3` | Settle после MPV init |
 | `DSIGN_MPV_EOF_USE_EVENTS` | `1` | EOF через MPV events |
 | `DSIGN_MPV_LOG_FILE` | `/var/lib/dsign/mpv/mpv.log` | Путь лога mpv |
-| `DSIGN_MPV_LOG_LEVEL` | `warn` | Уровень лога в файл (`warn`/`error` не пишут на SSD в штатном режиме; `info`/`debug`/`verbose` — для отладки) |
+| `DSIGN_MPV_LOG_LEVEL` | `warn` | Уровень лога MPV (`--msg-level=all=...`; `warn`/`error` не пишут на SSD в штатном режиме; `info`/`debug`/`verbose` — для отладки) |
 
 ## MPV — playlist / network / EOF
 

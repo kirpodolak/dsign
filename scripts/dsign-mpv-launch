@@ -48,7 +48,7 @@ BASE=(
   --demuxer-lavf-o=safe=0
   --script-opts=ytdl_hook-ytdl_path=/usr/bin/yt-dlp
   --log-file="$LOG"
-  --log-level="${DSIGN_MPV_LOG_LEVEL:-warn}"
+  --msg-level="all=${DSIGN_MPV_LOG_LEVEL:-warn}"
   --network-timeout="$NET_TIMEOUT"
   --demuxer-max-bytes="$DEMUXER_MAX"
   --cache=yes
