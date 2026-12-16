@@ -19,6 +19,24 @@ from dsign.services.web_viewer import WebViewer
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_web_viewer_logs_and_tracks_active_process(tmp_path, monkeypatch):
+    monkeypatch.setattr(WebViewer, "PID_FILE", tmp_path / "web.pid")
+    logger = MagicMock()
+    viewer = WebViewer(logger=logger, mpv_manager=MagicMock())
+    viewer._log("info", "hello", {"a": 1})
+    logger.info.assert_called_once_with("hello", extra={"a": 1})
+    assert viewer.is_active() is False
+
+    proc = MagicMock()
+    proc.poll.return_value = None
+    proc.pid = 4242
+    viewer._proc = proc
+    assert viewer.is_active() is True
+
+    proc.poll.return_value = 0
+    assert viewer.is_active() is False
+
+
 def test_web_item_detection_and_url_extraction():
     assert WebViewer.is_web_item({"is_web": True, "path": "https://example.com"})
     assert WebViewer.is_web_item({"provider": "webpage", "path": "https://example.com"})

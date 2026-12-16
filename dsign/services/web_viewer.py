@@ -36,7 +36,20 @@ class WebViewer:
 
     def _log(self, level: str, msg: str, extra: Optional[Dict[str, Any]] = None) -> None:
         if self.logger and hasattr(self.logger, level):
-            getattr(self.logger)(msg, extra=extra or {})
+            getattr(self.logger, level)(msg, extra=extra or {})
+
+    def is_active(self) -> bool:
+        if self._proc is not None and self._proc.poll() is None:
+            return True
+        try:
+            if self.PID_FILE.is_file():
+                pid = int(self.PID_FILE.read_text(encoding="utf-8").strip() or "0")
+                if pid > 1:
+                    os.kill(pid, 0)
+                    return True
+        except (OSError, ValueError):
+            pass
+        return False
 
     def _set_mpv_paused(self, paused: bool) -> None:
         if self._mpv_manager is None:

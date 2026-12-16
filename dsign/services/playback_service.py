@@ -567,6 +567,12 @@ class PlaybackService:
         resume_rule_id = None
         orphan_stop = False
         clear_stale = False
+        try:
+            if self._playlist_manager._web_viewer.is_active():
+                return
+        except Exception:
+            pass
+
         with self._app_context():
             try:
                 snap = self._playlist_manager._remote_playback_snapshot()

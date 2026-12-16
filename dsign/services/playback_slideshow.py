@@ -607,6 +607,10 @@ class PlaybackSlideshowLoop:
 
         finally:
             try:
+                self._pm._web_viewer.stop()
+            except Exception:
+                pass
+            try:
                 self._pm._mpv_manager.set_playback_local_audio_active(False)
             except Exception:
                 pass
