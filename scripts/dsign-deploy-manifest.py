@@ -572,7 +572,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 
 def cmd_apply(args: argparse.Namespace) -> int:
-    if os.geteuid() != 0 and not args.dry_run:
+    if not args.dry_run and hasattr(os, "geteuid") and os.geteuid() != 0:
         print("ERROR: dsign-apply-install must run as root (sudo)", file=sys.stderr)
         return 2
 
@@ -613,19 +613,21 @@ def cmd_apply(args: argparse.Namespace) -> int:
     return 0
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="DSign deploy manifest tool")
-    parser.add_argument("--project-root", help="Override DSIGN_PROJECT_ROOT")
-    parser.add_argument(
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--project-root", default=None, help="Override DSIGN_PROJECT_ROOT")
+    common.add_argument(
         "--group",
         action="append",
         dest="groups",
-        default=[],
+        default=None,
         help="Apply/verify only entries with this group tag (repeatable)",
     )
+
+    parser = argparse.ArgumentParser(description="DSign deploy manifest tool", parents=[common])
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_verify = sub.add_parser("verify", help="Compare repo manifest vs system")
+    p_verify = sub.add_parser("verify", parents=[common], help="Compare repo manifest vs system")
     p_verify.add_argument("--json", action="store_true")
     p_verify.add_argument("-v", "--verbose", action="store_true")
     p_verify.add_argument(
@@ -635,7 +637,7 @@ def main() -> int:
     )
     p_verify.set_defaults(func=cmd_verify)
 
-    p_apply = sub.add_parser("apply", help="Install drifted/missing manifest files")
+    p_apply = sub.add_parser("apply", parents=[common], help="Install drifted/missing manifest files")
     p_apply.add_argument("--only", choices=["all", "drifted"], default="all")
     p_apply.add_argument("--dry-run", action="store_true")
     p_apply.add_argument("--json", action="store_true")
@@ -643,7 +645,8 @@ def main() -> int:
     p_apply.add_argument("-q", "--quiet", action="store_true")
     p_apply.set_defaults(func=cmd_apply)
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    args.groups = list(args.groups or [])
     if not args.groups:
         backend = os.environ.get("DSIGN_DISPLAY_BACKEND", "").strip().lower()
         if backend == "wayland":

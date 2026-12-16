@@ -169,7 +169,7 @@ fi
 DSIGN_PROJECT_ROOT="$INSTALL_DIR" \
 DSIGN_VENV="$VENV_DIR" \
 DSIGN_DISPLAY_BACKEND=wayland \
-  dsign-apply-install --project-root "$INSTALL_DIR"
+  dsign-apply-install
 
 # API Bearer token (created once)
 if [ ! -s "${ETC_DIR}/api.env" ]; then

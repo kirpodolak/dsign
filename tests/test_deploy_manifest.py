@@ -46,3 +46,25 @@ def test_deployed_templates_are_valid():
         assert "[Unit]" in text and "[Service]" in text
         assert "/home/dsign" not in text
         assert "dsign-mpv-wayland" not in text
+
+
+def test_cli_accepts_project_root_before_and_after_subcommand(capsys):
+    import importlib.util
+    import sys
+
+    spec = importlib.util.spec_from_file_location(
+        "dsign_deploy_manifest", _REPO_ROOT / "scripts" / "dsign-deploy-manifest.py"
+    )
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    finally:
+        sys.modules.pop(spec.name, None)
+
+    root = str(_REPO_ROOT)
+    assert mod.main(["apply", "--dry-run", "--project-root", root, "--json"]) == 0
+    assert mod.main(["--project-root", root, "apply", "--dry-run", "--json"]) == 0
+    assert mod.main(["verify", "--project-root", root, "--json"]) == 1
+    capsys.readouterr()
