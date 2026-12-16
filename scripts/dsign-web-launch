@@ -55,17 +55,20 @@ cleanup() {
 trap cleanup TERM INT EXIT
 
 (
-  for _ in $(seq 1 40); do
-    if wlrctl toplevel list 2>/dev/null | grep -q '^org\.gnome\.Epiphany'; then
-      wlrctl toplevel focus "app_id:org.gnome.Epiphany" 2>/dev/null || true
-      wlrctl toplevel fullscreen "app_id:org.gnome.Epiphany" 2>/dev/null || true
+  sleep 2
+  for _ in $(seq 1 30); do
+    wlrctl toplevel focus "app_id:org.gnome.Epiphany" 2>/dev/null || true
+    if wlrctl toplevel fullscreen "app_id:org.gnome.Epiphany" 2>/dev/null; then
       exit 0
+    fi
+    if [ "$_" = "12" ]; then
+      wtype -P F11 2>/dev/null || true
     fi
     sleep 0.25
   done
 ) &
 FULLSCREEN_WATCHER=$!
 
-epiphany "$URL" &
+epiphany --private-instance "$URL" &
 EP_PID=$!
 wait "$EP_PID"
