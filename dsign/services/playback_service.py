@@ -1601,11 +1601,12 @@ class PlaybackService:
                     )
             except Exception as exc:
                 try:
-                    self._playlist_manager.rollback_claimed_play(
-                        pid,
-                        reason=f"play_async:{type(exc).__name__}",
-                        claim_source=str(source),
-                    )
+                    with (app.app_context() if app is not None else nullcontext()):
+                        self._playlist_manager.rollback_claimed_play(
+                            pid,
+                            reason=f"play_async:{type(exc).__name__}",
+                            claim_source=str(source),
+                        )
                 except Exception:
                     pass
                 if str(source) == "schedule":
@@ -1626,11 +1627,12 @@ class PlaybackService:
                 return
             if not ok:
                 try:
-                    self._playlist_manager.rollback_claimed_play(
-                        pid,
-                        reason="play_async_returned_false",
-                        claim_source=str(source),
-                    )
+                    with (app.app_context() if app is not None else nullcontext()):
+                        self._playlist_manager.rollback_claimed_play(
+                            pid,
+                            reason="play_async_returned_false",
+                            claim_source=str(source),
+                        )
                 except Exception:
                     pass
                 if str(source) == "schedule":

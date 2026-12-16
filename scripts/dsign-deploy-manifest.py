@@ -280,6 +280,9 @@ def _check_entry(project_root: Path, entry: Entry, *, strict: bool = False) -> E
     if not dest_path.is_file():
         return EntryStatus(entry, "MISSING", "not installed on system")
 
+    if entry.mode == "if-missing":
+        return EntryStatus(entry, "SKIP", "mode=if-missing (present on system)")
+
     cmp_status, cmp_detail = _compare_files(
         src_path, dest_path, strict=strict, lf_critical=_is_lf_critical(entry)
     )

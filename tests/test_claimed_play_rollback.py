@@ -67,6 +67,37 @@ def test_enqueue_play_rolls_back_when_play_returns_false():
     )
 
 
+def test_enqueue_play_rollback_runs_inside_app_context(tmp_path):
+    from flask import Flask, has_app_context
+
+    app = Flask(__name__)
+    svc = PlaybackService.__new__(PlaybackService)
+    svc.logger = MagicMock()
+    svc._app = app
+    svc._log_error = MagicMock()
+    svc._log_warning = MagicMock()
+    svc._last_desync_recover_ts = 0.0
+    svc._schedule_play_cooldown_until = 0.0
+    svc._playlist_manager = MagicMock()
+    svc._playlist_manager.claim_playback_intent = MagicMock()
+    seen = []
+
+    def _rollback(*args, **kwargs):
+        seen.append(has_app_context())
+
+    svc._playlist_manager.rollback_claimed_play = MagicMock(side_effect=_rollback)
+    svc.play = MagicMock(return_value=False)
+
+    PlaybackService.enqueue_play(svc, 8, source="manual")
+
+    import time
+
+    deadline = time.monotonic() + 2.0
+    while not seen and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert seen == [True]
+
+
 def test_enqueue_play_schedule_skipped_on_cooldown():
     svc = PlaybackService.__new__(PlaybackService)
     svc.logger = MagicMock()

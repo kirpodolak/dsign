@@ -149,3 +149,14 @@ def test_refresh_item_playback_path_skips_local(null_logger, tmp_path):
     pm._resolve_playlist_item_path = MagicMock()
     assert pm._refresh_item_playback_path(item) is True
     pm._resolve_playlist_item_path.assert_not_called()
+
+
+def test_validate_local_m3u_skips_ffprobe(null_logger, tmp_path):
+    pm = _pm(null_logger, tmp_path)
+    m3u = tmp_path / "local-playlist-1.m3u"
+    m3u.write_text("#EXTM3U\n/var/lib/dsign/media/a.mp4\n", encoding="utf-8")
+    pm._probe_local_video_file = MagicMock(return_value=False)
+    ok, reason = pm._validate_local_media_path(str(m3u), is_video=True)
+    assert ok is True
+    assert reason == "playlist"
+    pm._probe_local_video_file.assert_not_called()

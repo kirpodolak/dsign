@@ -1229,6 +1229,8 @@ class PlaylistManager:
         fp = Path(path)
         if not fp.is_file():
             return False, "missing"
+        if fp.suffix.lower() in (".m3u", ".m3u8", ".ffconcat"):
+            return True, "playlist"
         if (is_video or is_audio) and not self._probe_local_video_file(fp):
             return False, "ffprobe"
         return True, "ok"

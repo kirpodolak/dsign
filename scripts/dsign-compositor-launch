@@ -35,6 +35,12 @@ export LIBSEAT_BACKEND="${LIBSEAT_BACKEND:-seatd}"
 export XKB_DEFAULT_LAYOUT="${XKB_DEFAULT_LAYOUT:-us,ru}"
 export XKB_DEFAULT_OPTIONS="${XKB_DEFAULT_OPTIONS:-grp:alt_shift_toggle}"
 
+DSIGN_HOME="$(getent passwd "$DSIGN_USER" | cut -d: -f6)"
+export HOME="${DSIGN_HOME:-/var/lib/dsign}"
+export XDG_CACHE_HOME="${HOME}/.cache"
+mkdir -p "$XDG_CACHE_HOME"
+chown "$DSIGN_USER:$DSIGN_USER" "$XDG_CACHE_HOME"
+
 chvt 1 2>/dev/null || true
 
 exec setpriv --reuid="$DSIGN_USER" --regid="$DSIGN_USER" --init-groups \

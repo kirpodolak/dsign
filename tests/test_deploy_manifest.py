@@ -48,7 +48,7 @@ def test_deployed_templates_are_valid():
         assert "dsign-mpv-wayland" not in text
 
 
-def test_cli_accepts_project_root_before_and_after_subcommand(capsys):
+def _load_deploy_module():
     import importlib.util
     import sys
 
@@ -62,9 +62,30 @@ def test_cli_accepts_project_root_before_and_after_subcommand(capsys):
         spec.loader.exec_module(mod)
     finally:
         sys.modules.pop(spec.name, None)
+    return mod
 
+
+def test_cli_accepts_project_root_before_and_after_subcommand(capsys):
+    mod = _load_deploy_module()
     root = str(_REPO_ROOT)
     assert mod.main(["apply", "--dry-run", "--project-root", root, "--json"]) == 0
     assert mod.main(["--project-root", root, "apply", "--dry-run", "--json"]) == 0
     assert mod.main(["verify", "--project-root", root, "--json"]) == 1
     capsys.readouterr()
+
+
+def test_if_missing_present_is_skipped_not_drift(tmp_path):
+    mod = _load_deploy_module()
+    src = tmp_path / "repo" / "wayland.env.example"
+    dst = tmp_path / "wayland.env"
+    src.parent.mkdir(parents=True)
+    src.write_text("WLR_RENDERER=vulkan\n", encoding="utf-8")
+    dst.write_text("WLR_RENDERER=gles2\n", encoding="utf-8")
+
+    entry = mod.Entry(
+        src="wayland.env.example",
+        dest=str(dst),
+        mode="if-missing",
+    )
+    result = mod._check_entry(tmp_path / "repo", entry)
+    assert result.status == "SKIP"
