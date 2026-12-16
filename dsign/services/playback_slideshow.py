@@ -6,6 +6,8 @@ import os
 import time
 from typing import Any, Dict, List, Optional, TYPE_CHECKING
 
+from .playback_constants import PlaybackConstants
+
 if TYPE_CHECKING:
     from .playlist_management import PlaylistManager
 
@@ -193,6 +195,39 @@ class PlaybackSlideshowLoop:
                             )
                             continue
                         path = item["path"]
+
+                    if item.get("is_web") or str(path).startswith("web://"):
+                        web_url = self._pm._web_viewer.extract_url(item)
+                        dur_web = max(5, int(raw_duration)) if raw_duration else 30
+                        self._pm.logger.info(
+                            "Playing web page item",
+                            extra={
+                                "playlist_id": playlist_id,
+                                "url": web_url[:200],
+                                "duration_sec": dur_web,
+                            },
+                        )
+                        self._pm._set_last_good_playback(
+                            playlist_id, item_index, media_key, len(items)
+                        )
+                        if self._pm._web_viewer.start(web_url):
+                            try:
+                                self._pm._sleep_until(time.monotonic() + dur_web, step=0.5)
+                                skip_start = self._pm._apply_remote_skip_after_item(
+                                    item_index, len(items)
+                                )
+                                if skip_start is not None:
+                                    start_index = skip_start
+                                    break
+                            finally:
+                                self._pm._web_viewer.stop()
+                        else:
+                            self._pm._brief_idle_logo_on_skip()
+                            self._pm._stop_event.wait(timeout=3.0)
+                        if self._pm._stop_event.is_set():
+                            break
+                        continue
+
                     self._pm.logger.debug(
                         "Playlist item",
                         extra={

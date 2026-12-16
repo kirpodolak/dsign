@@ -310,12 +310,45 @@ class ExternalMediaService:
     # -----------------------
     # DB operations
     # -----------------------
-    def get_or_create(self, url: str) -> Tuple["ExternalMedia", bool]:
+    def _fetch_page_title(self, url: str) -> Optional[str]:
+        try:
+            resp = requests.get(url, timeout=8, stream=True)
+            if resp.status_code != 200:
+                return None
+            chunk = next(resp.iter_content(chunk_size=32768), b"")
+            text = chunk.decode(resp.encoding or "utf-8", errors="ignore")
+            m = re.search(r"<title[^>]*>(.*?)</title>", text, flags=re.IGNORECASE | re.DOTALL)
+            if m:
+                title = re.sub(r"\s+", " ", m.group(1)).strip()
+                return title[:250] or None
+        except Exception:
+            pass
+        return None
+
+    def get_or_create(self, url: str, media_type: Optional[str] = None) -> Tuple["ExternalMedia", bool]:
         from dsign.models import ExternalMedia
 
         url = self.normalize_url(url)
         if not url:
             raise ValueError("URL is required")
+
+        if media_type == "webpage":
+            if not url.startswith(("http://", "https://")):
+                raise ValueError("Web page URL must start with http:// or https://")
+            existing = self.db_session.query(ExternalMedia).filter_by(url=url).first()
+            if existing:
+                return existing, False
+            now = int(time.time())
+            title = self._fetch_page_title(url) or urlparse(url).netloc or url
+            row = ExternalMedia(
+                url=url,
+                provider="webpage",
+                title=title,
+                last_checked_at=now,
+            )
+            self.db_session.add(row)
+            self.db_session.commit()
+            return row, True
 
         existing = self.db_session.query(ExternalMedia).filter_by(url=url).first()
         if existing:

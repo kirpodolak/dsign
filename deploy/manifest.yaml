@@ -31,6 +31,7 @@ entries:
   - { src: scripts/dsign-show-startup-ip, dest: /usr/local/bin/dsign-show-startup-ip, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-wifi-on-display, dest: /usr/local/bin/dsign-wifi-on-display, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-nmtui-wayland, dest: /usr/local/bin/dsign-nmtui-wayland, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-web-launch, dest: /usr/local/bin/dsign-web-launch, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-update, dest: /usr/local/bin/dsign-update, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-diagnose-playback, dest: /usr/local/bin/dsign-diagnose-playback, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-diagnose-audio, dest: /usr/local/bin/dsign-diagnose-audio, mode: always, perm: "0755", strip_crlf: true }

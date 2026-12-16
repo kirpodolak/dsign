@@ -35,7 +35,7 @@
 | `DSIGN_SECRET_KEY_FILE` | `/var/lib/dsign/config/secret_key` | Файл с Flask secret key |
 | `UPLOAD_FOLDER` | `/var/lib/dsign/media` | Медиа и upload root |
 | `DSIGN_LOG_DIR` | `/var/log/dsign` | Логи приложения |
-| `DSIGN_LOG_LEVEL` | `INFO` | `DEBUG` / `INFO` / `WARNING` / … |
+| `DSIGN_LOG_LEVEL` | `WARNING` (в unit) | `DEBUG` / `INFO` / `WARNING` / … (`WARNING` бережёт SSD) |
 | `SECRET_KEY` | *(из `DSIGN_SECRET_KEY_FILE`)* | Flask session secret (приоритет над файлом) |
 | `SESSION_COOKIE_SECURE` | `false` | `true` при HTTPS |
 | `FLASK_ENV` | `production` | `development` → DEBUG |
@@ -79,7 +79,7 @@ Rate limits (**H-RL**) заданы константами в `dsign/services/ap
 
 | Переменная | Default | Описание |
 |------------|---------|----------|
-| `DSIGN_CONTENT_CACHE_ENABLED` | `1` | Включить disk cache внешних URL |
+| `DSIGN_CONTENT_CACHE_ENABLED` | `0` | `1` — включить disk cache внешних URL (по умолчанию выключен: поток идёт в RAM-буфер MPV, без записи на SSD) |
 | `DSIGN_CONTENT_CACHE_DIR` | `{upload}/cache` | Каталог кэша (если пусто — рядом с media) |
 | `DSIGN_CONTENT_CACHE_PREFETCH` | `1` | Prefetch следующего item |
 | `DSIGN_CONTENT_CACHE_PREFETCH_WORKERS` | `1` | Потоки prefetch pool (**H-PREF**, max 4) |
@@ -153,6 +153,7 @@ Rate limits (**H-RL**) заданы константами в `dsign/services/ap
 | `DSIGN_MPV_POST_INIT_SETTLE_SEC` | `3` | Settle после MPV init |
 | `DSIGN_MPV_EOF_USE_EVENTS` | `1` | EOF через MPV events |
 | `DSIGN_MPV_LOG_FILE` | `/var/lib/dsign/mpv/mpv.log` | Путь лога mpv |
+| `DSIGN_MPV_LOG_LEVEL` | `warn` | Уровень лога в файл (`warn`/`error` не пишут на SSD в штатном режиме; `info`/`debug`/`verbose` — для отладки) |
 
 ## MPV — playlist / network / EOF
 

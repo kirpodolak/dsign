@@ -198,6 +198,7 @@ class PlaybackPlayRunner:
                 pass
 
             first_path = str(first.get("path") or "")
+            first_is_web = bool(first.get("is_web")) or first_path.startswith("web://")
             first_is_network = first_path.startswith(("http://", "https://", "ytdl://"))
             # Drop the DB checkout before loadfile / ytdl (can block tens of seconds).
             self._pm._release_db_session()
@@ -206,140 +207,145 @@ class PlaybackPlayRunner:
                     self._pm._mpv_manager.set_playback_stream_opening(True)
                 except Exception:
                     pass
-            try:
-                # Show first item immediately for responsiveness
+            if first_is_web:
+                self._pm._preloaded_stream_ready = False
+                self._pm._preloaded_load_cmd = None
+                self._pm._preloaded_load_ipc_ok = True
+            else:
                 try:
-                    # Do NOT loop the file at MPV level; the app controls looping.
-                    self._pm._mpv_manager._send_command(
-                        {"command": ["set_property", "loop-file", "no"]},
-                        timeout=2.0,
-                    )
-                except Exception:
-                    pass
-                _, first_mpv_opts = self._pm._apply_mpv_http_headers(first, stream_url=first_path)
-                self._pm._apply_mpv_ytdl_options(first, stream_url=first_path)
-                first_load_cmd = self._pm._mpv_loadfile_command(
-                    first_path,
-                    "replace",
-                    per_file_opts=first_mpv_opts,
-                )
-                first_load_timeout = (
-                    self._pm._ytdl_loadfile_ipc_timeout_sec()
-                    if first_path.startswith("ytdl://")
-                    else (45.0 if first_is_network else 10.0)
-                )
-                first_media_key = str(first.get("key") or first_path)
-                # Network/ytdl opens in two phases (ytdl_hook resolve, then lavf reapply). Unpausing
-                # here made playback start before lavf headers merged — visible "double start".
-                if first_is_network:
-                    # Conditional prepare: hard-stop only when ytdl/loops/content are on air.
-                    # Unconditional stop on idle Wayland blanks imv and breaks VK/Rutube open.
+                    # Show first item immediately for responsiveness
                     try:
-                        self._pm._prepare_mpv_for_new_play(lock_wait=2.0)
-                    except Exception:
-                        pass
-                    try:
+                        # Do NOT loop the file at MPV level; the app controls looping.
                         self._pm._mpv_manager._send_command(
-                            {"command": ["set_property", "pause", "yes"]},
-                            timeout=3.0,
+                            {"command": ["set_property", "loop-file", "no"]},
+                            timeout=2.0,
                         )
                     except Exception:
                         pass
-                    first_load_resp = self._pm._issue_loadfile(
-                        first_load_cmd,
-                        media_key=first_media_key,
-                        timeout=first_load_timeout,
-                        max_attempts=1,
+                    _, first_mpv_opts = self._pm._apply_mpv_http_headers(first, stream_url=first_path)
+                    self._pm._apply_mpv_ytdl_options(first, stream_url=first_path)
+                    first_load_cmd = self._pm._mpv_loadfile_command(
+                        first_path,
+                        "replace",
+                        per_file_opts=first_mpv_opts,
                     )
-                    first_load_ipc_ok = bool(
-                        first_load_resp and first_load_resp.get("error") == "success"
+                    first_load_timeout = (
+                        self._pm._ytdl_loadfile_ipc_timeout_sec()
+                        if first_path.startswith("ytdl://")
+                        else (45.0 if first_is_network else 10.0)
                     )
-                    # ytdl:// (and busy http) often omit IPC success until the hook finishes —
-                    # same as the slideshow loop. Do not abort Play; ensure() re-issues.
-                    if not first_load_ipc_ok:
-                        self._pm.logger.info(
-                            "Network loadfile IPC quiet at playlist start; deferring to stream ensure",
-                            extra={
-                                "media_key": first_media_key,
-                                "path_preview": first_path[:120],
-                                "mpv_response": first_load_resp,
-                            },
+                    first_media_key = str(first.get("key") or first_path)
+                    # Network/ytdl opens in two phases (ytdl_hook resolve, then lavf reapply). Unpausing
+                    # here made playback start before lavf headers merged — visible "double start".
+                    if first_is_network:
+                        # Conditional prepare: hard-stop only when ytdl/loops/content are on air.
+                        # Unconditional stop on idle Wayland blanks imv and breaks VK/Rutube open.
+                        try:
+                            self._pm._prepare_mpv_for_new_play(lock_wait=2.0)
+                        except Exception:
+                            pass
+                        try:
+                            self._pm._mpv_manager._send_command(
+                                {"command": ["set_property", "pause", "yes"]},
+                                timeout=3.0,
+                            )
+                        except Exception:
+                            pass
+                        first_load_resp = self._pm._issue_loadfile(
+                            first_load_cmd,
+                            media_key=first_media_key,
+                            timeout=first_load_timeout,
+                            max_attempts=1,
                         )
-                        if first_path.startswith("ytdl://"):
-                            self._pm._issue_ytdl_loadfile(
-                                first_load_cmd, media_key=first_media_key
-                            )
-                    self._pm._preloaded_load_cmd = first_load_cmd
-                    self._pm._preloaded_load_ipc_ok = first_load_ipc_ok
-                else:
-                    first_load_resp = None
-                    loaded_local = False
-                    for try_offset in range(len(items)):
-                        try_index = (start_index + try_offset) % len(items)
-                        candidate = items[try_index]
-                        cand_path = str(candidate.get("path") or "")
-                        if self._pm._is_network_stream_path(cand_path):
-                            continue
-                        _, cand_mpv_opts = self._pm._apply_mpv_http_headers(
-                            candidate, stream_url=cand_path
+                        first_load_ipc_ok = bool(
+                            first_load_resp and first_load_resp.get("error") == "success"
                         )
-                        cand_key = str(candidate.get("key") or cand_path)
-                        cand_is_audio = bool(candidate.get("is_audio"))
-                        if cand_is_audio:
-                            self._pm._prepare_mpv_audio_before_loadfile()
-                            try:
-                                audio_opts = self._pm._logo_manager.prepare_audio_playback()
-                            except Exception:
-                                audio_opts = {"vid": "no", "keep-open": "no"}
-                            merged_opts = dict(cand_mpv_opts or {})
-                            merged_opts.update(audio_opts)
-                            loaded_candidate = self._pm._safe_loadfile(
-                                cand_path,
-                                media_key=cand_key,
-                                is_video=False,
-                                is_audio=True,
-                                per_file_opts=merged_opts,
-                                timeout=10.0,
-                                wait_vo=False,
+                        # ytdl:// (and busy http) often omit IPC success until the hook finishes —
+                        # same as the slideshow loop. Do not abort Play; ensure() re-issues.
+                        if not first_load_ipc_ok:
+                            self._pm.logger.info(
+                                "Network loadfile IPC quiet at playlist start; deferring to stream ensure",
+                                extra={
+                                    "media_key": first_media_key,
+                                    "path_preview": first_path[:120],
+                                    "mpv_response": first_load_resp,
+                                },
                             )
-                        else:
-                            self._pm._prepare_mpv_audio_before_loadfile()
-                            loaded_candidate = self._pm._safe_loadfile(
-                                cand_path,
-                                media_key=cand_key,
-                                is_video=bool(candidate.get("is_video")),
-                                per_file_opts=cand_mpv_opts,
-                                timeout=10.0,
+                            if first_path.startswith("ytdl://"):
+                                self._pm._issue_ytdl_loadfile(
+                                    first_load_cmd, media_key=first_media_key
+                                )
+                        self._pm._preloaded_load_cmd = first_load_cmd
+                        self._pm._preloaded_load_ipc_ok = first_load_ipc_ok
+                    else:
+                        first_load_resp = None
+                        loaded_local = False
+                        for try_offset in range(len(items)):
+                            try_index = (start_index + try_offset) % len(items)
+                            candidate = items[try_index]
+                            cand_path = str(candidate.get("path") or "")
+                            if self._pm._is_network_stream_path(cand_path):
+                                continue
+                            _, cand_mpv_opts = self._pm._apply_mpv_http_headers(
+                                candidate, stream_url=cand_path
                             )
-                        if loaded_candidate:
-                            if try_index != start_index:
-                                start_index = try_index
-                                first = candidate
-                                first_path = cand_path
-                                first_media_key = cand_key
-                                self._pm._set_current_media_label(self._pm._item_media_label(first))
-                                self._pm._set_loop_position(start_index, len(items))
-                            loaded_local = True
-                            first_load_resp = {"error": "success"}
-                            break
-                    if not loaded_local:
-                        raise RuntimeError("No playable local media at playlist start")
-                    first_muted = self._pm._effective_playback_muted(
-                        item_muted=bool(first.get("muted", False)),
-                        profile_muted=profile_muted,
-                    )
-                    self._pm._apply_post_loadfile_playback_props(
-                        muted=first_muted,
-                        item_muted=bool(first.get("muted", False)),
-                        profile_muted=profile_muted,
-                    )
-            except Exception:
-                if first_is_network:
-                    try:
-                        self._pm._mpv_manager.set_playback_stream_opening(False)
-                    except Exception:
-                        pass
-                raise
+                            cand_key = str(candidate.get("key") or cand_path)
+                            cand_is_audio = bool(candidate.get("is_audio"))
+                            if cand_is_audio:
+                                self._pm._prepare_mpv_audio_before_loadfile()
+                                try:
+                                    audio_opts = self._pm._logo_manager.prepare_audio_playback()
+                                except Exception:
+                                    audio_opts = {"vid": "no", "keep-open": "no"}
+                                merged_opts = dict(cand_mpv_opts or {})
+                                merged_opts.update(audio_opts)
+                                loaded_candidate = self._pm._safe_loadfile(
+                                    cand_path,
+                                    media_key=cand_key,
+                                    is_video=False,
+                                    is_audio=True,
+                                    per_file_opts=merged_opts,
+                                    timeout=10.0,
+                                    wait_vo=False,
+                                )
+                            else:
+                                self._pm._prepare_mpv_audio_before_loadfile()
+                                loaded_candidate = self._pm._safe_loadfile(
+                                    cand_path,
+                                    media_key=cand_key,
+                                    is_video=bool(candidate.get("is_video")),
+                                    per_file_opts=cand_mpv_opts,
+                                    timeout=10.0,
+                                )
+                            if loaded_candidate:
+                                if try_index != start_index:
+                                    start_index = try_index
+                                    first = candidate
+                                    first_path = cand_path
+                                    first_media_key = cand_key
+                                    self._pm._set_current_media_label(self._pm._item_media_label(first))
+                                    self._pm._set_loop_position(start_index, len(items))
+                                loaded_local = True
+                                first_load_resp = {"error": "success"}
+                                break
+                        if not loaded_local:
+                            raise RuntimeError("No playable local media at playlist start")
+                        first_muted = self._pm._effective_playback_muted(
+                            item_muted=bool(first.get("muted", False)),
+                            profile_muted=profile_muted,
+                        )
+                        self._pm._apply_post_loadfile_playback_props(
+                            muted=first_muted,
+                            item_muted=bool(first.get("muted", False)),
+                            profile_muted=profile_muted,
+                        )
+                except Exception:
+                    if first_is_network:
+                        try:
+                            self._pm._mpv_manager.set_playback_stream_opening(False)
+                        except Exception:
+                            pass
+                    raise
 
             self._pm._preloaded_stream_ready = False
             if not first_is_network:
@@ -383,7 +389,7 @@ class PlaybackPlayRunner:
                     target=self._pm._run_manual_slideshow_loop,
                     args=(playlist_id, items, start_index),
                     kwargs={
-                        "first_item_preloaded": True,
+                        "first_item_preloaded": not first_is_web,
                         "profile_muted": profile_muted,
                         "single_pass": single_pass,
                         "playback_run_id": run_id,

@@ -334,14 +334,16 @@ class ExternalMedia(db.Model):
         Return a dict compatible with existing /api/media/files payload.
         `filename` becomes a stable synthetic key: ext-<id>
         """
+        is_web = str(self.provider or "").lower() == "webpage"
         return {
             "filename": f"ext-{self.id}",
             "path": self.url,
             "size": 0,
             "modified": float(self.created_at or int(time.time())),
-            "type": "external",
-            "mimetype": "video/external",
-            "is_video": True,
+            "type": "webpage" if is_web else "external",
+            "mimetype": "text/html" if is_web else "video/external",
+            "is_video": not is_web,
+            "is_web": is_web,
             "is_external": True,
             "external": {
                 "id": self.id,

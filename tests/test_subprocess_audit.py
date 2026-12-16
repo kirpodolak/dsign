@@ -29,6 +29,7 @@ POPEN_ALLOWLIST_SUFFIXES = frozenset(
     {
         "services/content_cache.py",  # yt-dlp prefetch loop
         "services/file_service.py",  # ffmpeg transcode progress stream
+        "services/web_viewer.py",    # Epiphany kiosk process (wait timeout + killpg)
         "routes/api/api_routes.py",  # dsign-wifi-on-display daemon
     }
 )

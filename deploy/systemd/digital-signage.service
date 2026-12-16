@@ -18,7 +18,7 @@ EnvironmentFile=-/var/lib/dsign/config/wayland.env
 EnvironmentFile=-/etc/dsign/dsign.env
 EnvironmentFile=-/etc/dsign/api.env
 Environment=TMPDIR=/var/lib/dsign/media/tmp
-Environment=DSIGN_LOG_LEVEL=INFO
+Environment=DSIGN_LOG_LEVEL=WARNING
 Environment=SOCKETIO_ASYNC_MODE=threading
 Environment=DSIGN_AUTO_TRANSCODE_VIDEOS=false
 ExecStartPre=/bin/mkdir -p /var/lib/dsign/media/tmp /var/log/dsign

@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Launch a live web page in Epiphany (WebKitGTK) on labwc/Wayland.
+# All profile/cache/temp data lives in tmpfs (/run/dsign/web-profile) — zero SSD writes.
+set -euo pipefail
+
+URL="${1:-}"
+case "$URL" in
+  http://*|https://*) ;;
+  *)
+    echo "dsign-web-launch: URL must start with http:// or https://" >&2
+    exit 2
+    ;;
+esac
+
+if ! command -v epiphany >/dev/null 2>&1; then
+  echo "dsign-web-launch: epiphany not installed (apt install epiphany-browser)" >&2
+  exit 127
+fi
+
+UID_NUM="$(id -u)"
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/${UID_NUM}}"
+export GDK_BACKEND=wayland
+
+WEB_ROOT="${DSIGN_WEB_TMP_ROOT:-/run/dsign/web-profile}"
+mkdir -p "$WEB_ROOT/tmp" "$WEB_ROOT/cache" "$WEB_ROOT/config" "$WEB_ROOT/data"
+chmod 700 "$WEB_ROOT"
+
+export TMPDIR="$WEB_ROOT/tmp"
+export XDG_CACHE_HOME="$WEB_ROOT/cache"
+export XDG_CONFIG_HOME="$WEB_ROOT/config"
+export XDG_DATA_HOME="$WEB_ROOT/data"
+export GSETTINGS_BACKEND=keyfile
+
+# Kiosk defaults: no first-run dialog, no EasyList download stall.
+gsettings set org.gnome.Epiphany ask-for-default false 2>/dev/null || true
+gsettings set org.gnome.Epiphany.web:/org/gnome/epiphany/web/ enable-adblock false 2>/dev/null || true
+
+EP_PID=""
+FULLSCREEN_WATCHER=""
+
+cleanup() {
+  trap - TERM INT EXIT
+  [ -n "$FULLSCREEN_WATCHER" ] && kill "$FULLSCREEN_WATCHER" 2>/dev/null || true
+  if [ -n "$EP_PID" ]; then
+    kill -TERM "$EP_PID" 2>/dev/null || true
+    for _ in 1 2 3 4 5 6; do
+      kill -0 "$EP_PID" 2>/dev/null || break
+      sleep 0.3
+    done
+    kill -KILL "$EP_PID" 2>/dev/null || true
+  fi
+  wait 2>/dev/null || true
+}
+trap cleanup TERM INT EXIT
+
+(
+  for _ in $(seq 1 40); do
+    if wlrctl toplevel list 2>/dev/null | grep -q '^org\.gnome\.Epiphany'; then
+      wlrctl toplevel focus "app_id:org.gnome.Epiphany" 2>/dev/null || true
+      wlrctl toplevel fullscreen "app_id:org.gnome.Epiphany" 2>/dev/null || true
+      exit 0
+    fi
+    sleep 0.25
+  done
+) &
+FULLSCREEN_WATCHER=$!
+
+epiphany "$URL" &
+EP_PID=$!
+wait "$EP_PID"

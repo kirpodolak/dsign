@@ -147,6 +147,7 @@ def test_has_internet_caches_probe(tmp_path, monkeypatch):
 
 
 def test_build_playback_dict_from_cache(tmp_path, monkeypatch):
+    monkeypatch.setenv("DSIGN_CONTENT_CACHE_ENABLED", "1")
     cache = ContentCache(str(tmp_path), _NullLogger())
     key = "ext-play1"
     path = cache._media_path(key)

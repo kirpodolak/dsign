@@ -15,7 +15,7 @@
         "refresh_rate": 60,
         "logo": "default.png",
         "hdmi_mode_preset": "auto",
-        "preview_auto_interval_sec": 300,
+        "preview_auto_interval_sec": 0,
         "auto_transcode_videos": false,
         "transcode_target_resolution": "1920x1080",
         "transcode_target_fps": 25,

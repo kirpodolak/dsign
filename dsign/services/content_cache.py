@@ -37,7 +37,9 @@ class ContentCache:
     # ------------------------------------------------------------------ config
 
     def enabled(self) -> bool:
-        v = (os.getenv("DSIGN_CONTENT_CACHE_ENABLED") or "1").strip().lower()
+        # Default OFF: SSD-friendly RAM-only playback (network streams buffer in MPV RAM).
+        # Set DSIGN_CONTENT_CACHE_ENABLED=1 explicitly to enable on-disk caching.
+        v = (os.getenv("DSIGN_CONTENT_CACHE_ENABLED") or "0").strip().lower()
         return v not in ("0", "false", "no", "off")
 
     def prefetch_enabled(self) -> bool:

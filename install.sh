@@ -50,7 +50,7 @@ apt-get install -y -qq \
   sqlite3 ffmpeg mpv yt-dlp socat \
   nginx alsa-utils network-manager \
   labwc imv seatd wayland-protocols \
-  grim foot wtype wlrctl swayidle \
+  grim foot wtype wlrctl swayidle epiphany-browser \
   mesa-vulkan-drivers vulkan-tools \
   va-driver-all
 
@@ -284,7 +284,13 @@ log "Enabling and starting DSign services..."
 systemctl enable seatd.service \
   dsign-compositor.service dsign-logo.service dsign-cursor.service \
   dsign-mpv.service dsign-network-assistant.service \
-  digital-signage.service screenshot.timer >/dev/null
+  digital-signage.service >/dev/null
+
+if python3 -c 'import json,sys; d=json.load(open("/var/lib/dsign/settings.json")); sys.exit(0 if int((d.get("display") or {}).get("preview_auto_interval_sec") or 0) > 0 else 1)' 2>/dev/null; then
+  systemctl enable --now screenshot.timer >/dev/null 2>&1 || true
+else
+  systemctl disable --now screenshot.timer >/dev/null 2>&1 || true
+fi
 
 systemctl daemon-reload
 systemctl restart seatd.service

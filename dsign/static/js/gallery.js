@@ -1005,7 +1005,10 @@ class MediaGallery {
               'X-CSRFToken': document.querySelector('input[name="csrf_token"]')?.value
             },
             credentials: 'include',
-            body: JSON.stringify({ url }),
+            body: JSON.stringify({
+              url,
+              type: document.querySelector('#external-type')?.value || 'video',
+            }),
           });
           const data = await resp.json().catch(() => ({}));
           if (!resp.ok || !data?.success) {

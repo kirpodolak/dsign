@@ -13,6 +13,7 @@ from .playback_eof import PlaybackEofWaiter, is_external_stream_provider
 from .playback_network import PlaybackNetworkHelper
 from .playback_slideshow import PlaybackSlideshowLoop
 from .playback_play import PlaybackPlayRunner
+from .web_viewer import WebViewer
 
 class PlaylistManager:
     def __init__(self, logger, socketio, upload_folder, db_session, mpv_manager, logo_manager):
@@ -25,6 +26,7 @@ class PlaylistManager:
         self.db_session = getattr(db_session, 'session', db_session)
         self._mpv_manager = mpv_manager
         self._logo_manager = logo_manager
+        self._web_viewer = WebViewer(logger=self.logger, mpv_manager=self._mpv_manager)
         self._last_playback_state = {}
         self.tmp_dir = self.upload_folder / 'tmp'
         self.tmp_dir.mkdir(exist_ok=True)
@@ -969,6 +971,17 @@ class PlaylistManager:
                 return None
             page_url = str(getattr(row, "url", "") or "")
             provider = str(getattr(row, "provider", "") or "")
+            if provider.lower() == "webpage":
+                return {
+                    "key": str(file_name),
+                    "path": f"web://{page_url}",
+                    "page_url": page_url,
+                    "provider": "webpage",
+                    "is_video": False,
+                    "is_audio": False,
+                    "is_web": True,
+                    "http_headers": {},
+                }
             cache = self._content_cache
             if cache is not None:
                 cached = cache.build_playback_dict(
@@ -1015,6 +1028,8 @@ class PlaylistManager:
         item["http_headers"] = resolved.get("http_headers") or {}
         item["page_url"] = resolved.get("page_url")
         item["provider"] = resolved.get("provider")
+        item["is_web"] = bool(resolved.get("is_web"))
+        item["is_video"] = bool(resolved.get("is_video", item.get("is_video")))
         new_path = str(item.get("path") or "")
         if new_path != prev:
             self.logger.debug(
@@ -2820,6 +2835,10 @@ class PlaylistManager:
                     self._stop_event.set()
                 except Exception:
                     pass
+            try:
+                self._web_viewer.stop()
+            except Exception:
+                pass
             self._join_play_threads(join_timeout=join_timeout)
 
             stop_run_id = int(self._playback_run_id)
