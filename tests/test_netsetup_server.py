@@ -170,3 +170,10 @@ def test_launcher_and_ui_contract_for_4k_and_translate():
 
     settings_js = (root / "dsign" / "static" / "js" / "settings.js").read_text(encoding="utf-8")
     assert "/api/system/network/wifi/setup-on-display" in settings_js
+
+    compositor_launch = (root / "scripts" / "dsign-compositor-launch").read_text(encoding="utf-8")
+    assert "WLR_BACKENDS:-drm,libinput" in compositor_launch
+    wayland_example = (root / "deploy" / "config" / "wayland.env.example").read_text(encoding="utf-8")
+    assert "WLR_BACKENDS=drm,libinput" in wayland_example
+    sync_drm = (root / "scripts" / "dsign-sync-wayland-drm").read_text(encoding="utf-8")
+    assert "maybe_fix_backends" in sync_drm

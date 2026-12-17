@@ -217,7 +217,7 @@ Rate limits (**H-RL**) заданы константами в `dsign/services/ap
 | `WAYLAND_DISPLAY` | `wayland-0` | Имя Wayland socket |
 | `XDG_RUNTIME_DIR` | `/run/user/1000` | Runtime dir пользователя dsign |
 | `WLR_DRM_DEVICES` | `/dev/dri/card0` | DRM card для labwc |
-| `WLR_BACKENDS` | `drm` | wlroots backend |
+| `WLR_BACKENDS` | `drm,libinput` | wlroots backend (обязательно `libinput` для физических клавиатуры и мыши) |
 | `WLR_RENDERER` | `vulkan` | Renderer (vulkan/gles2/pixman) |
 | `LIBSEAT_BACKEND` | `seatd` | seat backend |
 

@@ -131,6 +131,21 @@ maybe_fix_renderer() {
   esac
 }
 
+maybe_fix_backends() {
+  local backends
+  backends="$(read_wayland_key WLR_BACKENDS || true)"
+  case ",${backends}," in
+    *,libinput,*) return 0 ;;
+  esac
+  if [ -z "$backends" ]; then
+    backends="drm,libinput"
+  else
+    backends="${backends},libinput"
+  fi
+  write_wayland_key WLR_BACKENDS "$backends"
+  echo "$LOG_TAG: WLR_BACKENDS -> $backends (physical keyboard/mouse input)" >&2
+}
+
 main() {
   local current suggested conns changed=0
   if [ ! -f "$WL_ENV" ]; then
@@ -155,6 +170,7 @@ main() {
   fi
 
   maybe_fix_renderer
+  maybe_fix_backends
 
   exit 0
 }
