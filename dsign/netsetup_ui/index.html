@@ -462,6 +462,46 @@
   .secondary-btn:hover { background: var(--border-light); }
   .footer-actions .primary-btn { align-self: auto; padding: 10px 22px; font-size: 13px; }
 
+  @media (min-width: 1800px) {
+    .modal { width: min(1400px, 88vw); border-radius: 24px; }
+    .modal__header { padding: 28px 36px 22px; }
+    .brand-logo { width: 56px; height: 56px; border-radius: 15px; }
+    h1 { font-size: 30px; }
+    .subtitle { font-size: 16px; }
+    .status-pill { padding: 9px 18px; font-size: 15px; }
+    .icon-btn { width: 44px; height: 44px; font-size: 19px; }
+    .tabs { padding: 18px 36px 0; gap: 8px; }
+    .tab-btn { padding: 12px 24px; font-size: 17px; }
+    .modal__body { padding: 24px 36px 12px; }
+    .wifi-grid { grid-template-columns: 400px 1fr; gap: 34px; }
+    .pane-title { font-size: 14px; }
+    .link-btn { font-size: 14px; }
+    .network-list { max-height: 480px; }
+    .network-item { padding: 15px 18px; gap: 14px; }
+    .network-name { font-size: 17px; }
+    .network-sub { font-size: 13px; }
+    .badge-connected { font-size: 12px; }
+    .empty-state { font-size: 15px; padding: 36px 18px; }
+    .form-col { gap: 18px; }
+    .field label { font-size: 14px; margin-bottom: 8px; }
+    input[type="text"], input[type="password"] { padding: 14px 16px; font-size: 17px; }
+    .input-eye { width: 40px; height: 40px; }
+    .checkbox-row input { width: 22px; height: 22px; }
+    .checkbox-title { font-size: 16px; }
+    .checkbox-desc { font-size: 14px; }
+    .segmented button { padding: 9px 20px; font-size: 15px; }
+    .static-grid { padding: 18px; gap: 16px; }
+    .primary-btn { padding: 14px 28px; font-size: 17px; }
+    .secondary-btn { padding: 13px 24px; font-size: 16px; }
+    .footer-actions .primary-btn { padding: 13px 28px; font-size: 16px; }
+    .modal__footer { padding: 20px 36px; }
+    .hotkey-hint { font-size: 14px; }
+    kbd { font-size: 13px; padding: 3px 9px; }
+    .alert { font-size: 15px; padding: 14px 18px; }
+    .lan-card { padding: 20px 22px; }
+    .lan-meta { font-size: 15px; }
+  }
+
   @media (max-width: 760px) {
     .wifi-grid { grid-template-columns: 1fr; }
     .network-list { max-height: 200px; }
@@ -770,8 +810,8 @@
 
   async function refreshStatus() {
     try {
-      const st = await api('/api/status');
-      renderStatus(st);
+      const data = await api('/api/status');
+      renderStatus(data.status || data);
     } catch (e) {
       showAlert('error', e.message);
     }

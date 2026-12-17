@@ -3,7 +3,8 @@
 set -euo pipefail
 
 if [ "${EUID:-$(id -u)}" -eq 0 ]; then
-  exec /usr/local/bin/dsign-netsetup-launch --toggle
+  setsid /usr/local/bin/dsign-netsetup-launch --toggle >/dev/null 2>&1 </dev/null &
+else
+  setsid sudo -n /usr/local/bin/dsign-netsetup-launch --toggle >/dev/null 2>&1 </dev/null &
 fi
-
-exec sudo -n /usr/local/bin/dsign-netsetup-launch --toggle
+exit 0

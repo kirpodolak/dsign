@@ -135,9 +135,27 @@ if [ -z "$CHROME_BIN" ]; then
 fi
 
 rm -f "$CLOSE_MARKER"
-mkdir -p "$PROFILE_ROOT/home" "$PROFILE_ROOT/chrome"
+mkdir -p "$PROFILE_ROOT/home" "$PROFILE_ROOT/chrome/Default"
 chown -R "$DSIGN_USER:$DSIGN_USER" "$PROFILE_ROOT"
 chmod 700 "$PROFILE_ROOT"
+
+sudo -u "$DSIGN_USER" python3 - "$PROFILE_ROOT/chrome/Default/Preferences" <<'PY' 2>/dev/null || true
+import json, os, sys
+p = sys.argv[1]
+d = {}
+if os.path.exists(p):
+    try:
+        with open(p, encoding="utf-8") as fh:
+            d = json.load(fh)
+    except Exception:
+        d = {}
+d.setdefault("translate", {})["enabled"] = False
+d.setdefault("browser", {})["enable_translate"] = False
+tmp = p + ".tmp"
+with open(tmp, "w", encoding="utf-8") as fh:
+    json.dump(d, fh)
+os.replace(tmp, p)
+PY
 
 mpv_pause "yes"
 

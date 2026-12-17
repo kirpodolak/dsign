@@ -134,3 +134,19 @@ def test_lan_configure_and_done_markers(netsetup_http, monkeypatch):
     assert status == 200
     assert close_marker.is_file()
     assert dismiss_marker.is_file()
+
+
+def test_launcher_and_ui_contract_for_4k_and_translate():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    ui = (root / "dsign" / "netsetup_ui" / "index.html").read_text(encoding="utf-8")
+    launcher = (root / "scripts" / "dsign-netsetup-launch").read_text(encoding="utf-8")
+    toggle = (root / "scripts" / "dsign-netsetup-toggle").read_text(encoding="utf-8")
+
+    assert "renderStatus(data.status || data)" in ui
+    assert "@media (min-width: 1800px)" in ui
+    assert 'd.setdefault("translate", {})["enabled"] = False' in launcher
+    assert "--class=dsign-netsetup" in launcher
+    assert "pkill -x chrome" not in launcher
+    assert "setsid" in toggle
