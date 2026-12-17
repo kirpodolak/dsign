@@ -70,6 +70,16 @@ with open(tmp, "w", encoding="utf-8") as fh:
 os.replace(tmp, p)
 PY
 
+  mkdir -p "$WEB_ROOT/crashes"
+  (
+    for _ in 1 2 3 4; do
+      sleep 2
+      wlrctl toplevel focus "app_id:Google-chrome" 2>/dev/null || \
+        wlrctl toplevel focus "app_id:google-chrome" 2>/dev/null || true
+    done
+  ) &
+  RAISE_PID=$!
+
   "$CHROME_BIN" \
     --kiosk \
     --ozone-platform=wayland \
@@ -77,6 +87,8 @@ PY
     --disk-cache-dir="$WEB_ROOT/chrome-cache" \
     --disk-cache-size=0 \
     --media-cache-size=0 \
+    --crash-dumps-dir="$WEB_ROOT/crashes" \
+    --disable-crash-reporter \
     --no-first-run \
     --no-default-browser-check \
     --disable-session-crashed-bubble \
@@ -85,7 +97,8 @@ PY
     --log-level=3 \
     "$URL" &
   BROWSER_PID=$!
-  wait "$BROWSER_PID"
+  wait "$BROWSER_PID" || true
+  kill "$RAISE_PID" 2>/dev/null || true
   exit 0
 fi
 
