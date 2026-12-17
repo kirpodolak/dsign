@@ -240,8 +240,13 @@ def configure_static_cache(app):
     @app.after_request
     def add_cache_headers(response):
         if request.path.startswith('/static/'):
-            response.cache_control.max_age = 86400  # 1 день
-            response.cache_control.public = True
+            if request.path.endswith(('.js', '.css')):
+                response.cache_control.max_age = 0
+                response.cache_control.public = True
+                response.cache_control.must_revalidate = True
+            else:
+                response.cache_control.max_age = 86400  # 1 день
+                response.cache_control.public = True
         return response
 
 __all__ = [

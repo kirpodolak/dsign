@@ -33,6 +33,7 @@ def _make_recovery_service(null_logger, *, db_source: str = "schedule", db_playl
     svc._playlist_manager = MagicMock()
     # Boot grace must be off for desync-heal unit tests (real method returns bool).
     svc._playlist_manager.in_boot_grace.return_value = False
+    svc._playlist_manager._web_viewer.is_active.return_value = False
     svc._playlist_manager._play_start_mono = 0.0
     svc._mpv_manager = MagicMock()
     svc._app_context = lambda: nullcontext()

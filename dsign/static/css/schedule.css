@@ -383,9 +383,27 @@
 }
 
 .schedule-item.is-planned {
-    background: var(--sched-info-bg);
-    color: var(--sched-info-text);
-    border-left-color: var(--sched-info);
+    background: var(--pl-bg, var(--sched-info-bg));
+    color: var(--pl-text, var(--sched-info-text));
+    border-left-color: var(--pl-accent, var(--sched-info));
+}
+
+.schedule-item.is-live {
+    box-shadow: inset 0 0 0 1px var(--sched-live);
+}
+
+.schedule-item.is-overnight {
+    border-bottom: 2px dashed var(--pl-accent, var(--sched-info));
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.schedule-item.is-continuation {
+    border-top: 2px dashed var(--pl-accent, var(--sched-info));
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+    cursor: pointer;
+    opacity: 0.92;
 }
 
 .schedule-item.is-expired {
@@ -411,9 +429,7 @@
 }
 
 .schedule-item.is-conflicted.is-planned {
-    background-color: var(--sched-warning-bg);
-    color: var(--sched-warning-text);
-    border-left-color: var(--sched-warning);
+    box-shadow: inset 0 0 0 1px var(--sched-warning);
 }
 
 .schedule-item-title {
@@ -900,8 +916,38 @@
 }
 
 .schedule-month-chip.is-planned {
-    background: var(--sched-info-bg);
-    color: var(--sched-info-text);
+    background: var(--pl-bg, var(--sched-info-bg));
+    color: var(--pl-text, var(--sched-info-text));
+    border-left: 3px solid var(--pl-accent, var(--sched-info));
+}
+
+.schedule-month-chip.is-live {
+    border-left: 3px solid var(--sched-live);
+}
+
+.schedule-month-chip.is-continuation {
+    opacity: 0.85;
+    font-style: italic;
+}
+
+.schedule-playlist-picker {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.schedule-playlist-picker select {
+    flex: 1;
+    min-width: 0;
+}
+
+.schedule-playlist-swatch {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 1px var(--sched-border);
 }
 
 .schedule-month-chip.is-disabled {

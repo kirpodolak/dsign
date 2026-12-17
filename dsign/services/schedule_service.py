@@ -57,8 +57,55 @@ def _format_date(value: Optional[date]) -> Optional[str]:
     return value.isoformat()
 
 
-def _time_cutoff(now: datetime, *, same_day: bool) -> dt_time:
-    return now.time() if same_day else dt_time.min
+# Curated (accent, background, text) triples for calendar playlist identity.
+PLAYLIST_PALETTE: Tuple[Tuple[str, str, str], ...] = (
+    ("#4f46e5", "#eef2ff", "#3730a3"),  # indigo
+    ("#0284c7", "#e0f2fe", "#075985"),  # sky
+    ("#7c3aed", "#f3e8ff", "#6b21a8"),  # violet
+    ("#0d9488", "#ccfbf1", "#115e59"),  # teal
+    ("#ea580c", "#ffedd5", "#9a3412"),  # orange
+    ("#db2777", "#fce7f3", "#9d174d"),  # rose
+    ("#0891b2", "#cffafe", "#155e75"),  # cyan
+    ("#b45309", "#fef3c7", "#92400e"),  # amber
+    ("#2563eb", "#dbeafe", "#1e40af"),  # blue
+    ("#c026d3", "#fae8ff", "#86198f"),  # fuchsia
+)
+
+
+def playlist_color(playlist_id: Any) -> Dict[str, str]:
+    """Stable per-playlist color; golden-ratio spread keeps adjacent IDs distinct."""
+    try:
+        pid = int(playlist_id or 0)
+    except (TypeError, ValueError):
+        pid = 0
+    idx = int(((pid * 0.6180339887498949) % 1.0) * len(PLAYLIST_PALETTE)) % len(PLAYLIST_PALETTE)
+    accent, bg, text = PLAYLIST_PALETTE[idx]
+    return {"accent": accent, "bg": bg, "text": text}
+
+
+def _minutes_since_midnight(value: dt_time) -> int:
+    return value.hour * 60 + value.minute
+
+
+def _end_offset_minutes(start: dt_time, end: dt_time) -> int:
+    """Minutes from start of day to slot end; 23:59 means end of day (24:00).
+
+    When end <= start the slot crosses midnight into the next day (00:00 = 24:00).
+    """
+    s = _minutes_since_midnight(start)
+    e = _minutes_since_midnight(end)
+    if e == 23 * 60 + 59:
+        e = 24 * 60
+    if e <= s:
+        e += 24 * 60
+    return e
+
+
+def _rule_window(rule: ScheduleRule, day: date, tz: Any = None) -> Tuple[datetime, datetime]:
+    start_dt = datetime.combine(day, rule.start_time, tzinfo=tz)
+    duration_min = _end_offset_minutes(rule.start_time, rule.end_time) - _minutes_since_midnight(rule.start_time)
+    end_dt = start_dt + timedelta(minutes=duration_min)
+    return start_dt, end_dt
 
 
 class ScheduleService:
@@ -104,8 +151,8 @@ class ScheduleService:
         if "end_time" in data or not partial:
             out["end_time"] = _parse_hhmm(data.get("end_time"), "end_time")
 
-        if "start_time" in out and "end_time" in out and out["start_time"] >= out["end_time"]:
-            raise ScheduleValidationError("start_time must be before end_time")
+        if "start_time" in out and "end_time" in out and out["start_time"] == out["end_time"]:
+            raise ScheduleValidationError("start_time and end_time must differ")
 
         if "repeat_type" in data or not partial:
             repeat = str(data.get("repeat_type", "weekly")).strip().lower()
@@ -212,6 +259,8 @@ class ScheduleService:
             "valid_from": _format_date(rule.valid_from),
             "valid_until": _format_date(rule.valid_until),
             "priority": int(rule.priority or 5),
+            "overnight": _end_offset_minutes(rule.start_time, rule.end_time) > 24 * 60,
+            "color": playlist_color(rule.playlist_id),
             "created_at": rule.created_at.isoformat() if rule.created_at else None,
             "updated_at": rule.updated_at.isoformat() if rule.updated_at else None,
         }
@@ -287,27 +336,25 @@ class ScheduleService:
             return True
         return False
 
-    def _times_overlap(self, a_start: dt_time, a_end: dt_time, b_start: dt_time, b_end: dt_time) -> bool:
-        return a_start < b_end and b_start < a_end
+    def _instance_window_minutes(self, inst: Dict[str, Any]) -> Tuple[int, int]:
+        day = date.fromisoformat(inst["date"])
+        start = _parse_hhmm(inst["start_time"], "start_time")
+        end = _parse_hhmm(inst["end_time"], "end_time")
+        base = day.toordinal() * 24 * 60
+        return base + _minutes_since_midnight(start), base + _end_offset_minutes(start, end)
 
     def _annotate_conflicts(self, instances: List[Dict[str, Any]]) -> None:
-        by_date: Dict[str, List[Dict[str, Any]]] = {}
-        for inst in instances:
-            by_date.setdefault(inst["date"], []).append(inst)
-        for group in by_date.values():
-            for inst in group:
-                count = 0
-                for other in group:
-                    if other["rule_id"] == inst["rule_id"] and other["date"] == inst["date"]:
-                        continue
-                    if self._times_overlap(
-                        _parse_hhmm(inst["start_time"], "start_time"),
-                        _parse_hhmm(inst["end_time"], "end_time"),
-                        _parse_hhmm(other["start_time"], "start_time"),
-                        _parse_hhmm(other["end_time"], "end_time"),
-                    ):
-                        count += 1
-                inst["has_conflict"] = count > 0
+        windows = [(inst, self._instance_window_minutes(inst)) for inst in instances]
+        for inst, (a_start, a_end) in windows:
+            count = 0
+            for other, (b_start, b_end) in windows:
+                if other is inst:
+                    continue
+                if other["rule_id"] == inst["rule_id"] and other["date"] == inst["date"]:
+                    continue
+                if a_start < b_end and b_start < a_end:
+                    count += 1
+            inst["has_conflict"] = count > 0
 
     def _playback_row(self) -> Optional[PlaybackStatus]:
         return self.db_session.query(PlaybackStatus).get(1)
@@ -316,16 +363,12 @@ class ScheduleService:
         self,
         *,
         now: datetime,
-        day: date,
-        start: dt_time,
-        end: dt_time,
+        start_dt: datetime,
+        end_dt: datetime,
         is_playing: bool,
     ) -> int:
         if not is_playing:
             return 0
-        tz = now.tzinfo
-        start_dt = datetime.combine(day, start, tzinfo=tz)
-        end_dt = datetime.combine(day, end, tzinfo=tz)
         total = (end_dt - start_dt).total_seconds()
         if total <= 0:
             return 0
@@ -341,6 +384,8 @@ class ScheduleService:
         playback: Optional[PlaybackStatus],
     ) -> Dict[str, Any]:
         playlist = rule.playlist or self.db_session.query(Playlist).get(rule.playlist_id)
+        start_dt, end_dt = _rule_window(rule, day, tz=now.tzinfo)
+        overnight = _end_offset_minutes(rule.start_time, rule.end_time) > 24 * 60
         is_playing_now = False
         if playback is not None:
             # Require status=playing so idle/stub with ghost source=schedule is not green.
@@ -348,7 +393,7 @@ class ScheduleService:
                 str(playback.status or "").lower() == "playing"
                 and (playback.source or "idle") == "schedule"
                 and playback.rule_id == rule.id
-                and day == now.date()
+                and start_dt <= now < end_dt
             )
         return {
             "id": f"{rule.id}-{day.isoformat()}",
@@ -364,14 +409,15 @@ class ScheduleService:
             "start_time": _format_time(rule.start_time),
             "end_time": _format_time(rule.end_time),
             "priority": int(rule.priority or 5),
+            "color": playlist_color(rule.playlist_id),
+            "overnight": overnight,
             "is_active": bool(rule.enabled),
             "is_expired": self._is_expired(rule, day),
             "is_playing_now": is_playing_now,
             "progress_percent": self._progress_percent(
                 now=now,
-                day=day,
-                start=rule.start_time,
-                end=rule.end_time,
+                start_dt=start_dt,
+                end_dt=end_dt,
                 is_playing=is_playing_now,
             ),
             "has_conflict": False,
@@ -511,15 +557,20 @@ class ScheduleService:
         now: Optional[datetime] = None,
     ) -> List[ScheduleRule]:
         now = now or local_now(self.settings_service)
-        exceptions = self._exceptions_for_range(now.date(), now.date())
+        today = now.date()
+        yesterday = today - timedelta(days=1)
+        exceptions = self._exceptions_for_range(yesterday, today)
         candidates: List[ScheduleRule] = []
         for rule in self.list_rules():
             if not rule.enabled:
                 continue
-            if not self._rule_applies_on_date(rule, now.date(), exceptions=exceptions):
-                continue
-            if rule.start_time <= now.time() < rule.end_time:
-                candidates.append(rule)
+            for day in (yesterday, today):
+                if not self._rule_applies_on_date(rule, day, exceptions=exceptions):
+                    continue
+                start_dt, end_dt = _rule_window(rule, day, tz=now.tzinfo)
+                if start_dt <= now < end_dt:
+                    candidates.append(rule)
+                    break
         candidates.sort(key=lambda r: (int(r.priority or 5), int(r.id)))
         return candidates
 
@@ -532,25 +583,23 @@ class ScheduleService:
         best: Optional[tuple] = None
         horizon_end = now.date() + timedelta(days=60)
         exceptions = self._exceptions_for_range(now.date(), horizon_end)
+        rules = self.list_rules()
         for offset in range(0, 60):
             day = now.date() + timedelta(days=offset)
-            same_day = offset == 0
-            cutoff = _time_cutoff(now, same_day=same_day)
-            for rule in self.list_rules():
+            for rule in rules:
                 if not rule.enabled:
                     continue
                 if not self._rule_applies_on_date(rule, day, exceptions=exceptions):
                     continue
-                if rule.start_time <= cutoff:
+                at_dt = datetime.combine(day, rule.start_time, tzinfo=now.tzinfo)
+                if at_dt <= now:
                     continue
-                key = (day, rule.start_time, int(rule.priority or 5), int(rule.id))
+                key = (at_dt, int(rule.priority or 5), int(rule.id))
                 if best is None or key < best[0]:
-                    best = (key, rule, day)
+                    best = (key, rule, day, at_dt)
         if best is None:
             return None
-        _, rule, day = best
-        tz = now.tzinfo
-        at_dt = datetime.combine(day, rule.start_time, tzinfo=tz)
+        _, rule, day, at_dt = best
         return {
             "rule": self.rule_to_dict(rule),
             "at": at_dt.isoformat(),

@@ -65,19 +65,13 @@ function snapToGrid(px) {
     return Math.round(px / stepPx) * stepPx;
 }
 
-function timeFromPosition(px) {
-    const minutes = (px / SLOT_HEIGHT) * 60;
-    const totalMinutes = minutes + HOUR_START * 60;
-    const h = Math.min(HOUR_END, Math.floor(totalMinutes / 60));
-    const m = Math.round((totalMinutes % 60) / MIN_STEP) * MIN_STEP;
-    const adjH = h + Math.floor(m / 60);
-    const adjM = m % 60;
-    const clampH = Math.min(adjH, 23);
-    const clampM = clampH === 23 ? Math.min(adjM, 45) : adjM;
+function timeFromPosition(px, { isEnd = false } = {}) {
+    const rawMinutes = (px / SLOT_HEIGHT) * 60 + HOUR_START * 60;
+    const maxMinutes = isEnd ? 24 * 60 : 24 * 60 - MIN_STEP;
+    const total = Math.max(0, Math.min(maxMinutes, Math.round(rawMinutes / MIN_STEP) * MIN_STEP));
     return {
-        h: clampH,
-        m: clampM,
-        str: `${String(clampH).padStart(2, '0')}:${String(clampM).padStart(2, '0')}`,
+        minutes: total,
+        str: minutesToTimeStr(total),
     };
 }
 
@@ -96,9 +90,50 @@ function parseTimeToMinutes(timeStr) {
 }
 
 function minutesToTimeStr(total) {
-    const h = Math.floor(total / 60);
-    const m = total % 60;
-    return `${String(Math.min(h, 23)).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    const wrapped = ((Math.round(total) % 1440) + 1440) % 1440;
+    const h = Math.floor(wrapped / 60);
+    const m = wrapped % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function endOffsetMinutes(startStr, endStr) {
+    const s = parseTimeToMinutes(startStr);
+    let e = parseTimeToMinutes(endStr);
+    if (e === 23 * 60 + 59) e = 24 * 60;
+    if (e <= s) e += 24 * 60;
+    return e;
+}
+
+function isOvernight(inst) {
+    return endOffsetMinutes(inst.start_time, inst.end_time) > 24 * 60;
+}
+
+function dayNumber(iso) {
+    const [y, m, d] = String(iso || '').split('-').map(Number);
+    if (!y || !m || !d) return 0;
+    return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+}
+
+function instanceInterval(inst) {
+    const base = dayNumber(inst.date) * 1440;
+    const s = base + parseTimeToMinutes(inst.start_time);
+    return [s, base + endOffsetMinutes(inst.start_time, inst.end_time)];
+}
+
+const FALLBACK_ACCENTS = ['#4f46e5', '#0284c7', '#7c3aed', '#0d9488', '#ea580c', '#db2777', '#0891b2', '#b45309', '#2563eb', '#c026d3'];
+
+function playlistColorOf(playlist) {
+    if (playlist?.color?.accent) return playlist.color;
+    const pid = Number(playlist?.id) || 0;
+    const idx = Math.floor((((pid * 0.6180339887498949) % 1) + 1) % 1 * FALLBACK_ACCENTS.length) % FALLBACK_ACCENTS.length;
+    return { accent: FALLBACK_ACCENTS[idx], bg: '#f1f5f9', text: '#1e293b' };
+}
+
+function applyPlaylistColor(el, color) {
+    if (!color?.accent) return;
+    el.style.setProperty('--pl-accent', color.accent);
+    if (color.bg) el.style.setProperty('--pl-bg', color.bg);
+    if (color.text) el.style.setProperty('--pl-text', color.text);
 }
 
 function collectDaysMask() {
@@ -236,13 +271,14 @@ function renderDayHeaders() {
     updatePeriodLabel();
 }
 
-function slotClasses(inst) {
+function slotClasses(inst, isTail = false) {
     const classes = ['schedule-item'];
     if (inst.is_playing_now) classes.push('is-live');
     else if (inst.is_expired) classes.push('is-expired');
     else classes.push('is-planned');
     if (!inst.is_active) classes.push('is-disabled');
     if (inst.has_conflict) classes.push('is-conflicted');
+    if (isOvernight(inst)) classes.push(isTail ? 'is-continuation' : 'is-overnight');
     return classes.join(' ');
 }
 
@@ -258,6 +294,9 @@ function renderSlots() {
         const date = new Date(weekMonday);
         date.setDate(date.getDate() + col);
         const dateIso = isoDate(date);
+        const prevDate = new Date(date);
+        prevDate.setDate(prevDate.getDate() - 1);
+        const prevIso = isoDate(prevDate);
 
         const colEl = document.createElement('div');
         colEl.className = 'timeline-day-col';
@@ -272,25 +311,40 @@ function renderSlots() {
             colEl.appendChild(line);
         }
 
-        const dayInstances = instances.filter((s) => s.date === dateIso);
-        dayInstances.forEach((inst) => {
+        const renderItems = [];
+        instances.forEach((inst) => {
+            if (inst.date === dateIso) {
+                renderItems.push({ inst, isTail: false });
+            } else if (inst.date === prevIso && !inst.is_expired && isOvernight(inst) && parseTimeToMinutes(inst.end_time) > 0) {
+                renderItems.push({ inst, isTail: true });
+            }
+        });
+
+        renderItems.forEach(({ inst, isTail }) => {
             const slotEl = document.createElement('div');
-            slotEl.className = slotClasses(inst);
+            slotEl.className = slotClasses(inst, isTail);
             slotEl.dataset.instanceId = inst.id;
             slotEl.dataset.ruleId = String(inst.rule_id);
+            applyPlaylistColor(slotEl, inst.color);
 
-            const top = positionFromTime(inst.start_time);
-            const bottom = positionFromTime(inst.end_time);
+            const startMin = parseTimeToMinutes(inst.start_time);
+            const endMin = isTail
+                ? parseTimeToMinutes(inst.end_time)
+                : Math.min(24 * 60, endOffsetMinutes(inst.start_time, inst.end_time));
+            const top = isTail ? 0 : (startMin / 60) * SLOT_HEIGHT;
+            const bottom = (endMin / 60) * SLOT_HEIGHT;
             slotEl.style.top = `${top}px`;
             slotEl.style.height = `${Math.max(snapToGrid((MIN_STEP / 60) * SLOT_HEIGHT), bottom - top)}px`;
 
             const title = document.createElement('div');
             title.className = 'schedule-item-title';
-            title.textContent = inst.playlist_name || `#${inst.playlist_id}`;
+            title.textContent = `${isTail ? '↳ ' : ''}${inst.playlist_name || `#${inst.playlist_id}`}`;
 
             const meta = document.createElement('div');
             meta.className = 'schedule-item-meta';
-            meta.textContent = `${inst.start_time}–${inst.end_time}`;
+            meta.textContent = isTail
+                ? `00:00–${inst.end_time}`
+                : `${inst.start_time}–${inst.end_time}${isOvernight(inst) ? ' →' : ''}`;
 
             slotEl.append(title, meta);
 
@@ -308,18 +362,30 @@ function renderSlots() {
                 slotEl.appendChild(prog);
             }
 
-            const handle = document.createElement('div');
-            handle.className = 'schedule-item-resize-handle';
-            handle.dataset.edge = 'bottom';
-            slotEl.appendChild(handle);
-
-            if (!inst.is_expired) {
-                slotEl.addEventListener('mousedown', (e) => onSlotMouseDown(e, slotEl, inst));
-                handle.addEventListener('mousedown', (e) => onResizeStart(e, slotEl, inst));
+            if (isTail) {
+                slotEl.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    openEditPanel(inst);
+                });
                 slotEl.addEventListener('contextmenu', (e) => {
                     e.preventDefault();
+                    e.stopPropagation();
                     showContextMenu(e, inst);
                 });
+            } else {
+                const handle = document.createElement('div');
+                handle.className = 'schedule-item-resize-handle';
+                handle.dataset.edge = 'bottom';
+                slotEl.appendChild(handle);
+
+                if (!inst.is_expired) {
+                    slotEl.addEventListener('mousedown', (e) => onSlotMouseDown(e, slotEl, inst));
+                    handle.addEventListener('mousedown', (e) => onResizeStart(e, slotEl, inst));
+                    slotEl.addEventListener('contextmenu', (e) => {
+                        e.preventDefault();
+                        showContextMenu(e, inst);
+                    });
+                }
             }
 
             colEl.appendChild(slotEl);
@@ -407,16 +473,31 @@ function renderMonth() {
 
         const slotsWrap = document.createElement('div');
         slotsWrap.className = 'schedule-month-slots';
+        const prevDate = new Date(date);
+        prevDate.setDate(prevDate.getDate() - 1);
+        const prevIso = isoDate(prevDate);
         const dayInstances = instances
-            .filter((s) => s.date === dateIso && !s.is_expired)
-            .sort((a, b) => a.start_time.localeCompare(b.start_time));
+            .filter((s) => !s.is_expired && (
+                s.date === dateIso
+                || (s.date === prevIso && isOvernight(s) && parseTimeToMinutes(s.end_time) > 0)
+            ))
+            .map((s) => ({ ...s, isTail: s.date !== dateIso }))
+            .sort((a, b) => {
+                const am = a.isTail ? -1 : parseTimeToMinutes(a.start_time);
+                const bm = b.isTail ? -1 : parseTimeToMinutes(b.start_time);
+                return am - bm;
+            });
         const maxChips = 3;
         dayInstances.slice(0, maxChips).forEach((inst) => {
             const chip = document.createElement('button');
             chip.type = 'button';
             chip.className = monthChipClass(inst);
+            if (inst.isTail) chip.classList.add('is-continuation');
+            applyPlaylistColor(chip, inst.color);
             chip.title = `${inst.start_time}–${inst.end_time} ${inst.playlist_name || ''}`;
-            chip.textContent = `${inst.start_time} ${inst.playlist_name || `#${inst.playlist_id}`}`;
+            chip.textContent = inst.isTail
+                ? `↳ до ${inst.end_time} ${inst.playlist_name || `#${inst.playlist_id}`}`
+                : `${inst.start_time} ${inst.playlist_name || `#${inst.playlist_id}`}`;
             chip.addEventListener('click', (e) => {
                 e.stopPropagation();
                 openEditPanel(inst);
@@ -500,6 +581,7 @@ function onSlotMouseDown(e, slotEl, inst) {
                 repeatType: inst.repeat_type,
                 startTime: inst.start_time,
                 endTime: inst.end_time,
+                durationMinutes: endOffsetMinutes(inst.start_time, inst.end_time) - parseTimeToMinutes(inst.start_time),
                 playlistId: inst.playlist_id,
                 priority: inst.priority,
                 targetDay: inst.day_of_week,
@@ -565,10 +647,9 @@ async function onDragEnd() {
     document.body.style.cursor = '';
 
     const finalTop = parseFloat(state.slotEl.style.top);
-    const height = parseFloat(state.slotEl.style.height);
     const startTime = timeFromPosition(finalTop);
-    const endMinutes = (finalTop + height) / SLOT_HEIGHT * 60 + HOUR_START * 60;
-    const endTimeStr = minutesToTimeStr(Math.round(endMinutes / MIN_STEP) * MIN_STEP);
+    const duration = state.durationMinutes || MIN_STEP;
+    const endTimeStr = minutesToTimeStr(startTime.minutes + duration);
 
     const dayChanged = state.targetDay !== state.originalDay;
 
@@ -639,9 +720,8 @@ async function onResizeEnd() {
     document.body.style.cursor = '';
 
     const height = parseFloat(slotEl.style.height);
-    const endMinutes = (top + height) / SLOT_HEIGHT * 60 + HOUR_START * 60;
-    const endTimeStr = minutesToTimeStr(Math.round(endMinutes / MIN_STEP) * MIN_STEP);
     const startTime = timeFromPosition(top).str;
+    const endTimeStr = timeFromPosition(top + height, { isEnd: true }).str;
 
     try {
         await updateRuleTimes(ruleId, startTime, endTimeStr);
@@ -666,14 +746,22 @@ function onEmptyClick(col, e) {
     const y = e.clientY - rect.top;
     const snappedY = snapToGrid(y);
     const startTime = timeFromPosition(snappedY);
-    let endMin = parseTimeToMinutes(startTime.str) + MIN_STEP;
-    if (endMin > 24 * 60) endMin = 24 * 60 - MIN_STEP;
+    const endMin = startTime.minutes + MIN_STEP;
     openCreatePanel({
         date: col.dataset.date,
         day: parseInt(col.dataset.day, 10),
         start_time: startTime.str,
         end_time: minutesToTimeStr(endMin),
     });
+}
+
+function updatePlaylistSwatch() {
+    if (!els.slotPlaylistSwatch) return;
+    const pid = parseInt(els.slotPlaylist?.value, 10);
+    const playlist = (getPlaylists() || []).find((p) => Number(p.id) === pid);
+    const color = playlist ? playlistColorOf(playlist) : null;
+    els.slotPlaylistSwatch.style.background = color?.accent || 'transparent';
+    els.slotPlaylistSwatch.hidden = !color;
 }
 
 function populatePlaylistSelect() {
@@ -687,16 +775,18 @@ function populatePlaylistSelect() {
     if (!playlists.length) {
         els.slotPlaylist.innerHTML = `<option value="">${t('schedule_no_playlists', lang)}</option>`;
     }
+    updatePlaylistSwatch();
 }
 
 function detectConflicts(draft) {
+    if (!draft.start_time || !draft.end_time || draft.start_time === draft.end_time) return [];
+    const base = dayNumber(draft.date) * 1440;
+    const s = base + parseTimeToMinutes(draft.start_time);
+    const e = base + endOffsetMinutes(draft.start_time, draft.end_time);
     return instances.filter((other) => {
+        if (other.is_expired) return false;
         if (panelMode === 'edit' && other.rule_id === panelRuleId && other.date === draft.date) return false;
-        if (other.date !== draft.date || other.is_expired) return false;
-        const s = parseTimeToMinutes(draft.start_time);
-        const e = parseTimeToMinutes(draft.end_time);
-        const os = parseTimeToMinutes(other.start_time);
-        const oe = parseTimeToMinutes(other.end_time);
+        const [os, oe] = instanceInterval(other);
         return s < oe && os < e;
     });
 }
@@ -720,6 +810,7 @@ function openEditPanel(inst) {
 
     if (els.panelTitle) els.panelTitle.textContent = t('schedule_panel_edit', getUiLang());
     if (els.slotPlaylist) els.slotPlaylist.value = String(inst.playlist_id);
+    updatePlaylistSwatch();
     if (els.slotStart) els.slotStart.value = inst.start_time;
     if (els.slotEnd) els.slotEnd.value = inst.end_time;
     if (els.slotRepeat) els.slotRepeat.value = inst.repeat_type || 'weekly';
@@ -747,6 +838,7 @@ function openCreatePanel(initial) {
     const playlists = getPlaylists() || [];
     if (els.panelTitle) els.panelTitle.textContent = t('schedule_panel_create', getUiLang());
     if (els.slotPlaylist && playlists.length) els.slotPlaylist.value = String(playlists[0].id);
+    updatePlaylistSwatch();
     if (els.slotStart) els.slotStart.value = initial.start_time;
     if (els.slotEnd) els.slotEnd.value = initial.end_time;
     if (els.slotRepeat) els.slotRepeat.value = 'once';
@@ -788,7 +880,7 @@ function readPanelPayload() {
     if (!mask) throw new Error(t('schedule_err_days', getUiLang()));
     const start = els.slotStart?.value;
     const end = els.slotEnd?.value;
-    if (!start || !end || start >= end) throw new Error(t('schedule_err_time', getUiLang()));
+    if (!start || !end || start === end) throw new Error(t('schedule_err_time', getUiLang()));
 
     const repeat = els.slotRepeat?.value || 'weekly';
     const payload = {
@@ -965,6 +1057,7 @@ function bindPanelInputs() {
     };
     els.slotStart?.addEventListener('change', refreshConflict);
     els.slotEnd?.addEventListener('change', refreshConflict);
+    els.slotPlaylist?.addEventListener('change', updatePlaylistSwatch);
     els.dayToggles?.querySelectorAll('.schedule-day-btn').forEach((btn) => {
         btn.addEventListener('click', () => btn.classList.toggle('is-active'));
     });
@@ -1118,6 +1211,7 @@ function cacheElements() {
     els.panelArchive = document.getElementById('schedule-panel-archive');
     els.archiveBtn = els.panelArchive;
     els.slotPlaylist = document.getElementById('slot-playlist');
+    els.slotPlaylistSwatch = document.getElementById('slot-playlist-swatch');
     els.slotStart = document.getElementById('slot-start');
     els.slotEnd = document.getElementById('slot-end');
     els.slotRepeat = document.getElementById('slot-repeat');

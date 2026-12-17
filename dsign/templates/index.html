@@ -157,7 +157,10 @@
                 <div class="schedule-slide-panel__body">
                     <div class="schedule-form-row">
                         <label for="slot-playlist" data-i18n="schedule_field_playlist">Playlist</label>
-                        <select id="slot-playlist"></select>
+                        <div class="schedule-playlist-picker">
+                            <span class="schedule-playlist-swatch" id="slot-playlist-swatch" aria-hidden="true"></span>
+                            <select id="slot-playlist"></select>
+                        </div>
                     </div>
                     <div class="schedule-form-row">
                         <label data-i18n="schedule_field_days">Days of week</label>
@@ -171,15 +174,18 @@
                             <button type="button" class="schedule-day-btn" data-day="64">Вс</button>
                         </div>
                     </div>
-                    <div class="schedule-form-row schedule-form-row--2col">
-                        <div>
-                            <label for="slot-start" data-i18n="schedule_field_start">Start</label>
-                            <input type="time" id="slot-start" step="900">
+                    <div class="schedule-form-row">
+                        <div class="schedule-form-row--2col">
+                            <div>
+                                <label for="slot-start" data-i18n="schedule_field_start">Start</label>
+                                <input type="time" id="slot-start" step="60">
+                            </div>
+                            <div>
+                                <label for="slot-end" data-i18n="schedule_field_end">End</label>
+                                <input type="time" id="slot-end" step="60">
+                            </div>
                         </div>
-                        <div>
-                            <label for="slot-end" data-i18n="schedule_field_end">End</label>
-                            <input type="time" id="slot-end" step="900">
-                        </div>
+                        <small data-i18n="schedule_end_hint">00:00 or 23:59 — until end of day; earlier than start — until next day</small>
                     </div>
                     <div class="schedule-form-row">
                         <label for="slot-repeat" data-i18n="schedule_field_repeat">Repeat</label>

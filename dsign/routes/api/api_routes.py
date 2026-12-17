@@ -2773,14 +2773,16 @@ def init_api_routes(api_bp, services):
                 .order_by(Playlist.sort_order.asc(), Playlist.id.asc())
                 .all()
             )
-            assignments = {a.playlist_id: a.profile_id 
+            assignments = {a.playlist_id: a.profile_id
                           for a in db.session.query(PlaylistProfileAssignment).all()}
-        
+            from dsign.services.schedule_service import playlist_color
+
             return jsonify({
                 "success": True,
                 "playlists": [{
                     **p.to_dict(),
-                    "profile_id": assignments.get(p.id)
+                    "profile_id": assignments.get(p.id),
+                    "color": playlist_color(p.id),
                 } for p in playlists]
             })
         except Exception as e:
