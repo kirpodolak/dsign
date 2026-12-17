@@ -39,42 +39,20 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 
-IN_CHROOT=0
-if [ ! -d /run/systemd/system ]; then
-  IN_CHROOT=1
-  log "Chroot environment detected (ISO installer) — services will be enabled for first boot"
-fi
-
 # ---------------------------------------------------------------------------
 # 1. System packages
 # ---------------------------------------------------------------------------
-DSIGN_PACKAGES=(
-  ca-certificates curl git jq acl util-linux rsync
-  python3 python3-venv python3-pip
-  sqlite3 ffmpeg mpv yt-dlp socat
-  nginx alsa-utils network-manager wpasupplicant polkitd
-  labwc imv seatd wayland-protocols
-  grim foot wtype wlrctl swayidle epiphany-browser
-  mesa-vulkan-drivers vulkan-tools
-  va-driver-all
-)
-
 log "Installing system packages (Wayland, MPV, VA-API, Python, Nginx)..."
-OFFLINE_OK=0
-if [ -n "${DSIGN_LOCAL_DEBS:-}" ] && ls "${DSIGN_LOCAL_DEBS}"/*.deb >/dev/null 2>&1; then
-  log "Using bundled offline packages from ${DSIGN_LOCAL_DEBS}"
-  cp -f "${DSIGN_LOCAL_DEBS}"/*.deb /var/cache/apt/archives/ 2>/dev/null || true
-  if apt-get install -y -qq --no-download "${DSIGN_PACKAGES[@]}"; then
-    OFFLINE_OK=1
-  else
-    warn "Bundled package cache incomplete; falling back to apt repositories"
-  fi
-fi
-
-if [ "$OFFLINE_OK" -eq 0 ]; then
-  apt-get update -qq
-  apt-get install -y -qq "${DSIGN_PACKAGES[@]}"
-fi
+apt-get update -qq
+apt-get install -y -qq \
+  ca-certificates curl git jq acl util-linux rsync \
+  python3 python3-venv python3-pip \
+  sqlite3 ffmpeg mpv yt-dlp socat \
+  nginx alsa-utils network-manager wpasupplicant polkitd \
+  labwc imv seatd wayland-protocols \
+  grim foot wtype wlrctl swayidle epiphany-browser \
+  mesa-vulkan-drivers vulkan-tools \
+  va-driver-all
 
 # Intel Quick Sync (VA-API) driver — package name differs across Ubuntu releases.
 if apt-cache show intel-media-va-driver >/dev/null 2>&1; then
@@ -84,17 +62,13 @@ fi
 # Google Chrome for live web-page playback (native --kiosk without address bar / autofill popups).
 if ! command -v google-chrome >/dev/null 2>&1 && ! command -v chromium >/dev/null 2>&1; then
   log "Installing Google Chrome (kiosk web playback)..."
-  if [ -n "${DSIGN_LOCAL_DEBS:-}" ] && [ -f "${DSIGN_LOCAL_DEBS}/google-chrome-stable_current_amd64.deb" ]; then
-    apt-get install -y -qq "${DSIGN_LOCAL_DEBS}/google-chrome-stable_current_amd64.deb" || warn "Bundled Google Chrome install failed"
+  CHROME_DEB="$(mktemp /tmp/google-chrome-XXXXXX.deb)"
+  if curl -fsSL --connect-timeout 15 -o "$CHROME_DEB" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb; then
+    apt-get install -y -qq "$CHROME_DEB" || warn "Google Chrome install failed; falling back to Epiphany"
   else
-    CHROME_DEB="$(mktemp /tmp/google-chrome-XXXXXX.deb)"
-    if curl -fsSL --connect-timeout 15 -o "$CHROME_DEB" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb; then
-      apt-get install -y -qq "$CHROME_DEB" || warn "Google Chrome install failed; falling back to Epiphany"
-    else
-      warn "Could not download Google Chrome; falling back to Epiphany"
-    fi
-    rm -f "$CHROME_DEB"
+    warn "Could not download Google Chrome; falling back to Epiphany"
   fi
+  rm -f "$CHROME_DEB"
 fi
 
 # ---------------------------------------------------------------------------
@@ -113,12 +87,7 @@ done
 
 DSIGN_UID="$(id -u "$DSIGN_USER")"
 log "User ${DSIGN_USER}: uid=${DSIGN_UID}"
-if [ "$IN_CHROOT" -eq 1 ]; then
-  install -d -m 0755 /var/lib/systemd/linger
-  touch "/var/lib/systemd/linger/${DSIGN_USER}"
-else
-  loginctl enable-linger "$DSIGN_USER" 2>/dev/null || warn "loginctl enable-linger failed (compositor pre-creates /run/user/${DSIGN_UID})"
-fi
+loginctl enable-linger "$DSIGN_USER" 2>/dev/null || warn "loginctl enable-linger failed (compositor pre-creates /run/user/${DSIGN_UID})"
 
 mkdir -p \
   "$DATA_DIR/media/tmp" "$DATA_DIR/media/thumbnails" "$DATA_DIR/media/cache" \
@@ -234,10 +203,6 @@ fi
 # ---------------------------------------------------------------------------
 # 6. Database schema + default admin (without requiring MPV to be up yet)
 # ---------------------------------------------------------------------------
-if [ -n "${DSIGN_ADMIN_PASSWORD_FILE:-}" ] && [ -f "${DSIGN_ADMIN_PASSWORD_FILE}" ]; then
-  ADMIN_PASSWORD="$(cat "${DSIGN_ADMIN_PASSWORD_FILE}")"
-fi
-
 log "Initializing SQLite database and admin user (${ADMIN_USER})..."
 sudo -u "$DSIGN_USER" DSIGN_PROJECT_ROOT="$INSTALL_DIR" \
   "${VENV_DIR}/bin/python" - "$INSTALL_DIR" "$ADMIN_USER" "$ADMIN_PASSWORD" <<'PY'
@@ -266,9 +231,6 @@ with app.app_context():
     else:
         print(f"Admin user {sys.argv[2]} already exists (password unchanged)")
 PY
-if [ -n "${DSIGN_ADMIN_PASSWORD_FILE:-}" ] && [ -f "${DSIGN_ADMIN_PASSWORD_FILE}" ]; then
-  rm -f "${DSIGN_ADMIN_PASSWORD_FILE}"
-fi
 chown "$DSIGN_USER:$DSIGN_USER" "${DATA_DIR}/database.db"
 
 # ---------------------------------------------------------------------------
@@ -319,9 +281,7 @@ ln -sf /etc/nginx/sites-available/dsign /etc/nginx/sites-enabled/dsign
 rm -f /etc/nginx/sites-enabled/default
 nginx -t
 systemctl enable nginx >/dev/null 2>&1 || true
-if [ "$IN_CHROOT" -eq 0 ]; then
-  systemctl restart nginx
-fi
+systemctl restart nginx
 
 # ---------------------------------------------------------------------------
 # 8. Kiosk console (no display manager / getty on tty1)
@@ -329,11 +289,7 @@ fi
 systemctl set-default multi-user.target >/dev/null 2>&1 || true
 for dm in gdm3.service gdm.service lightdm.service sddm.service; do
   if systemctl list-unit-files "$dm" >/dev/null 2>&1 && systemctl list-unit-files "$dm" | grep -q "$dm"; then
-    if [ "$IN_CHROOT" -eq 1 ]; then
-      systemctl disable "$dm" >/dev/null 2>&1 || true
-    else
-      systemctl disable --now "$dm" >/dev/null 2>&1 || true
-    fi
+    systemctl disable --now "$dm" >/dev/null 2>&1 || true
   fi
 done
 systemctl mask getty@tty1.service >/dev/null 2>&1 || true
@@ -361,27 +317,19 @@ if command -v nmcli >/dev/null 2>&1 \
 fi
 
 if python3 -c 'import json,sys; d=json.load(open("/var/lib/dsign/settings.json")); sys.exit(0 if int((d.get("display") or {}).get("preview_auto_interval_sec") or 0) > 0 else 1)' 2>/dev/null; then
-  if [ "$IN_CHROOT" -eq 1 ]; then
-    systemctl enable screenshot.timer >/dev/null 2>&1 || true
-  else
-    systemctl enable --now screenshot.timer >/dev/null 2>&1 || true
-  fi
+  systemctl enable --now screenshot.timer >/dev/null 2>&1 || true
 else
   systemctl disable --now screenshot.timer >/dev/null 2>&1 || true
 fi
 
-if [ "$IN_CHROOT" -eq 0 ]; then
-  systemctl daemon-reload
-  systemctl restart seatd.service
-  systemctl restart dsign-compositor.service
-  sleep 1
-  systemctl restart dsign-logo.service dsign-cursor.service dsign-mpv.service
-  systemctl restart dsign-network-assistant.service digital-signage.service dsign-netsetup.service
-  systemctl start dsign-show-startup-ip.service || true
-  systemctl start --no-block dsign-netsetup-boot.service || true
-else
-  log "Chroot install complete — DSign services are enabled and will start on first boot"
-fi
+systemctl daemon-reload
+systemctl restart seatd.service
+systemctl restart dsign-compositor.service
+sleep 1
+systemctl restart dsign-logo.service dsign-cursor.service dsign-mpv.service
+systemctl restart dsign-network-assistant.service digital-signage.service dsign-netsetup.service
+systemctl start dsign-show-startup-ip.service || true
+systemctl start --no-block dsign-netsetup-boot.service || true
 
 PRIMARY_IP="$(ip -4 -o addr show scope global 2>/dev/null | awk '{split($4,a,"/"); print a[1]; exit}')"
 PRIMARY_IP="${PRIMARY_IP:-127.0.0.1}"

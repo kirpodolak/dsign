@@ -92,12 +92,6 @@ for arg in sys.argv[1:]:
     p.write_text("\n".join(out) + "\n", encoding="utf-8")
 PY
 
-  if [ ! -d /run/systemd/system ]; then
-    netplan generate
-    log "Chroot detected: netplan configured for NetworkManager (applies on first boot)"
-    exit 0
-  fi
-
   systemctl stop "${ROLLBACK_UNIT}.timer" 2>/dev/null || true
   systemd-run --quiet --unit="$ROLLBACK_UNIT" --on-active=35 --timer-property=AccuracySec=1s \
     /usr/local/bin/dsign-netplan-to-nm --rollback || true
