@@ -82,6 +82,25 @@ def test_connect_wifi_rejects_short_password_without_nmcli(monkeypatch):
     assert "8" in msg
 
 
+def test_find_connection_prefers_active_profile_over_ssid(monkeypatch):
+    def fake_run(args, timeout_sec=20):
+        if args[:3] == ["-t", "-f", "GENERAL.CONNECTION"]:
+            return True, "GENERAL.CONNECTION:netplan-wlp0s20f3-Guest WiFi", ""
+        return True, "", ""
+
+    monkeypatch.setattr(nm, "run_nmcli", fake_run)
+    assert nm._find_connection_for_device("wlp0s20f3", "Guest WiFi") == "netplan-wlp0s20f3-Guest WiFi"
+
+
+def test_connection_wifi_ssid_unescapes_colon(monkeypatch):
+    monkeypatch.setattr(
+        nm,
+        "run_nmcli",
+        lambda args, timeout_sec=20: (True, r"802-11-wireless.ssid:Guest\:WiFi", ""),
+    )
+    assert nm._connection_wifi_ssid("netplan-profile") == "Guest:WiFi"
+
+
 def test_configure_ethernet_creates_profile_when_missing(monkeypatch):
     calls = []
 

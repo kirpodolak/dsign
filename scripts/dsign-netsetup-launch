@@ -159,6 +159,26 @@ PY
 
 mpv_pause "yes"
 
+SCALE_FACTOR="${DSIGN_NETSETUP_SCALE:-}"
+if [ -z "$SCALE_FACTOR" ]; then
+  MAX_W=0
+  for modes in /sys/class/drm/card*-*/modes; do
+    [ -r "$modes" ] || continue
+    first_mode="$(head -n 1 "$modes" 2>/dev/null || true)"
+    w="${first_mode%x*}"
+    if [[ "$w" =~ ^[0-9]+$ ]] && [ "$w" -gt "$MAX_W" ]; then
+      MAX_W="$w"
+    fi
+  done
+  if [ "$MAX_W" -ge 2560 ]; then
+    SCALE_FACTOR="1.5"
+  elif [ "$MAX_W" -ge 1600 ]; then
+    SCALE_FACTOR="1.25"
+  else
+    SCALE_FACTOR="1"
+  fi
+fi
+
 sudo -u "$DSIGN_USER" env \
   HOME="$PROFILE_ROOT/home" \
   XDG_RUNTIME_DIR="$RUNTIME_DIR" \
@@ -170,6 +190,7 @@ sudo -u "$DSIGN_USER" env \
     --app="http://127.0.0.1:${PORT}/" \
     --ozone-platform=wayland \
     --class=dsign-netsetup \
+    --force-device-scale-factor="$SCALE_FACTOR" \
     --user-data-dir="$PROFILE_ROOT/chrome" \
     --disk-cache-dir="$PROFILE_ROOT/cache" \
     --disk-cache-size=0 \

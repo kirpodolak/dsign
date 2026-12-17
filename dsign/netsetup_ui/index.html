@@ -770,8 +770,8 @@
     $('migration-banner').hidden = !st.needs_nm_migration;
 
     const wifi = st.wifi;
-    if (wifi && wifi.connection) {
-      $('wifi-ssid').value = wifi.connection;
+    if (wifi && (wifi.ssid || wifi.connection)) {
+      $('wifi-ssid').value = wifi.ssid || wifi.connection;
       $('wifi-hidden').checked = false;
     }
     if (st.primary_ip && !$('wifi-ip').value) {

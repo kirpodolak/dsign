@@ -194,6 +194,20 @@ def _connection_ipv4_config(conn_name: str) -> Dict[str, Any]:
     return cfg
 
 
+def _connection_wifi_ssid(conn_name: str) -> str:
+    if not conn_name:
+        return ""
+    ok, out, _ = run_nmcli(
+        ["-t", "-f", "802-11-wireless.ssid", "connection", "show", conn_name],
+        timeout_sec=8,
+    )
+    if not ok or not out:
+        return ""
+    parts = split_terse_line(out.splitlines()[0])
+    val = ":".join(parts[1:]).strip() if len(parts) >= 2 else ""
+    return "" if val in ("", "--") else val
+
+
 def get_status() -> Dict[str, Any]:
     devices = list_devices()
     addresses = get_ipv4_addresses()
@@ -210,6 +224,8 @@ def get_status() -> Dict[str, Any]:
         dev["carrier"] = True
         if dev["type"] == "ethernet":
             dev["carrier"] = _ethernet_has_carrier(dev["device"])
+        elif dev["type"] == "wifi":
+            dev["ssid"] = _connection_wifi_ssid(dev["connection"]) or dev["connection"]
     wifi = next((d for d in devices if d["type"] == "wifi"), None)
     eth = next((d for d in devices if d["type"] == "ethernet"), None)
     online = has_internet() if primary else False
@@ -350,14 +366,12 @@ def validate_ipv4_settings(
 
 
 def _find_connection_for_device(device: str, preferred: str = "") -> Optional[str]:
-    if preferred:
-        return preferred
     ok, out, _ = run_nmcli(["-t", "-f", "GENERAL.CONNECTION", "device", "show", device], timeout_sec=8)
     if ok and out:
         val = split_terse_line(out.splitlines()[0])
         if len(val) >= 2 and val[1] not in ("", "--"):
             return val[1]
-    return None
+    return preferred or None
 
 
 def _apply_ipv4_to_connection(conn_name: str, ipv4: Dict[str, Any]) -> Tuple[bool, str]:
