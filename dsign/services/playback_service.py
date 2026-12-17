@@ -220,10 +220,18 @@ class PlaybackService:
         service = self
 
         def _handler(signum, frame):
-            try:
-                service.graceful_shutdown(signal_num=int(signum))
-            except Exception:
-                pass
+            def _do_shutdown() -> None:
+                try:
+                    service.graceful_shutdown(signal_num=int(signum))
+                except Exception:
+                    pass
+                finally:
+                    os._exit(0)
+
+            t = Thread(target=_do_shutdown, name="graceful-shutdown", daemon=True)
+            t.start()
+            t.join(timeout=6.0)
+            os._exit(0)
 
         try:
             signal.signal(signal.SIGTERM, _handler)
