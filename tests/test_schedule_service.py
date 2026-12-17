@@ -167,10 +167,18 @@ def test_overnight_and_end_of_day_validation(schedule_db):
     )
     assert svc.rule_to_dict(until_2359)["end_time"] == "23:59"
 
-    with pytest.raises(ScheduleValidationError, match="must differ"):
-        svc.create_rule(
-            _weekly_rule_payload(playlist.id, start_time="09:00", end_time="09:00")
-        )
+    # Resizing a 00:00–23:00 slot to the bottom of the grid sends 00:00–00:00 (full 24h).
+    full_day = svc.create_rule(
+        _weekly_rule_payload(playlist.id, days_of_week=16, start_time="00:00", end_time="23:00")
+    )
+    updated = svc.update_rule(full_day.id, {"start_time": "00:00", "end_time": "00:00"})
+    assert updated.end_time == dt_time(0, 0)
+    assert svc.find_active_rule(datetime(2026, 7, 10, 0, 0, 0, tzinfo=timezone.utc)).id == full_day.id
+    assert svc.find_active_rule(datetime(2026, 7, 10, 23, 59, 59, tzinfo=timezone.utc)).id == full_day.id
+    assert svc.find_active_rule(datetime(2026, 7, 11, 0, 0, 0, tzinfo=timezone.utc)) is None
+    inst = next(i for i in svc.expand_week("2026-07-06")["instances"] if i["rule_id"] == full_day.id)
+    assert inst["overnight"] is False
+    assert inst["has_conflict"] is False
 
 
 def test_midnight_handoff_and_2359_has_no_dead_minute(schedule_db):

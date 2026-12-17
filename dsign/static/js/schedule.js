@@ -3,7 +3,7 @@
  */
 import { fetchAPI } from './utils/api.js';
 import { showAlert, showError } from './utils/alerts.js';
-import { t, getUiLang, applyI18n } from './i18n.js?v=20261217';
+import { t, getUiLang, applyI18n } from './i18n.js?v=20261217b';
 
 const HOUR_START = 0;
 const HOUR_END = 23;
@@ -240,6 +240,10 @@ function renderHours() {
         hour.style.height = `${SLOT_HEIGHT}px`;
         els.timelineHours.appendChild(hour);
     }
+    const endCap = document.createElement('div');
+    endCap.className = 'timeline-hour timeline-hour--end';
+    endCap.textContent = '24:00';
+    els.timelineHours.appendChild(endCap);
 }
 
 function renderDayHeaders() {
@@ -779,7 +783,7 @@ function populatePlaylistSelect() {
 }
 
 function detectConflicts(draft) {
-    if (!draft.start_time || !draft.end_time || draft.start_time === draft.end_time) return [];
+    if (!draft.start_time || !draft.end_time) return [];
     const base = dayNumber(draft.date) * 1440;
     const s = base + parseTimeToMinutes(draft.start_time);
     const e = base + endOffsetMinutes(draft.start_time, draft.end_time);
@@ -880,7 +884,7 @@ function readPanelPayload() {
     if (!mask) throw new Error(t('schedule_err_days', getUiLang()));
     const start = els.slotStart?.value;
     const end = els.slotEnd?.value;
-    if (!start || !end || start === end) throw new Error(t('schedule_err_time', getUiLang()));
+    if (!start || !end) throw new Error(t('schedule_err_time', getUiLang()));
 
     const repeat = els.slotRepeat?.value || 'weekly';
     const payload = {

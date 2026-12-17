@@ -313,6 +313,19 @@
     border-bottom: 1px solid var(--sched-border-light);
 }
 
+.timeline-hour--end {
+    height: 14px;
+    min-height: 14px;
+    margin-top: -7px;
+    margin-bottom: -7px;
+    border-bottom: none;
+    font-weight: 600;
+    color: var(--sched-text);
+    background: var(--sched-surface-hover);
+    position: relative;
+    z-index: 1;
+}
+
 .timeline-slots {
     display: flex;
     flex: 1;

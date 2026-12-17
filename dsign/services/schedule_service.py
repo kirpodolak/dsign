@@ -90,7 +90,8 @@ def _minutes_since_midnight(value: dt_time) -> int:
 def _end_offset_minutes(start: dt_time, end: dt_time) -> int:
     """Minutes from start of day to slot end; 23:59 means end of day (24:00).
 
-    When end <= start the slot crosses midnight into the next day (00:00 = 24:00).
+    When end <= start the slot ends on the next day (00:00 = 24:00), so
+    00:00–00:00 is a full 24-hour day.
     """
     s = _minutes_since_midnight(start)
     e = _minutes_since_midnight(end)
@@ -150,9 +151,6 @@ class ScheduleService:
             out["start_time"] = _parse_hhmm(data.get("start_time"), "start_time")
         if "end_time" in data or not partial:
             out["end_time"] = _parse_hhmm(data.get("end_time"), "end_time")
-
-        if "start_time" in out and "end_time" in out and out["start_time"] == out["end_time"]:
-            raise ScheduleValidationError("start_time and end_time must differ")
 
         if "repeat_type" in data or not partial:
             repeat = str(data.get("repeat_type", "weekly")).strip().lower()
