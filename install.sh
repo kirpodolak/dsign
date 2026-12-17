@@ -252,6 +252,9 @@ server {
     location /static/ {
         alias /opt/dsign/dsign/static/;
         expires 7d;
+        location ~* \.(?:js|css)$ {
+            add_header Cache-Control "no-cache";
+        }
     }
 
     location /media/ {
