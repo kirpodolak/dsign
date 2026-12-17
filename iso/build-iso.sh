@@ -79,6 +79,9 @@ if [ "$USE_DOCKER" -eq 1 ] && [ "$IN_CONTAINER" -eq 0 ]; then
 
   log "Building ISO inside ubuntu:24.04 Docker container..."
   docker volume create dsign-iso-cache >/dev/null
+  # Prevent Git Bash (MSYS) on Windows from rewriting container paths like /out/... to C:/Program Files/Git/out/...
+  export MSYS_NO_PATHCONV=1
+  export MSYS2_ARG_CONV_EXCL='*'
   docker run --rm \
     -v "${REPO_MOUNT}:/work:ro" \
     -v "${OUT_MOUNT}:/out" \
@@ -135,8 +138,8 @@ if [ -f "$ISO_PATH" ] && [ -n "$EXPECTED_SHA" ]; then
 fi
 
 if [ "$download_ok" -eq 0 ]; then
-  log "Downloading ${ISO_NAME} (~2 GB)..."
-  curl -fL --retry 3 --connect-timeout 20 -o "$ISO_PATH.part" "https://releases.ubuntu.com/24.04/${ISO_NAME}"
+  log "Downloading ${ISO_NAME} (~4 GB)..."
+  curl -fL -sS --retry 3 --connect-timeout 20 -o "$ISO_PATH.part" "https://releases.ubuntu.com/24.04/${ISO_NAME}"
   mv -f "$ISO_PATH.part" "$ISO_PATH"
   if [ -n "$EXPECTED_SHA" ]; then
     log "Verifying SHA256..."
@@ -286,25 +289,15 @@ PY
 # 7. Rebuild bootable ISO preserving original El Torito (UEFI + BIOS) options
 # ---------------------------------------------------------------------------
 log "Rebuilding bootable ISO..."
-BOOT_OPTS_FILE="${WORK_DIR}/boot-opts.txt"
-xorriso -indev "$ISO_PATH" -report_el_torito as_mkisofs 2>/dev/null \
-  | grep -v '^-V ' | grep -v '^-volid ' > "$BOOT_OPTS_FILE" || true
-
-mapfile -t BOOT_ARGS < "$BOOT_OPTS_FILE"
-xorriso -as mkisofs \
-  -V "DSIGN_UBUNTU_24_04" \
-  -volid "DSIGN_UBUNTU_24_04" \
-  -r -J -joliet-long \
-  -isohybrid-gpt-basdat \
-  "${BOOT_ARGS[@]}" \
-  -o "$OUT_ISO" \
-  "$ISO_ROOT" >/dev/null 2>&1 || \
+# The ISO was verified against Ubuntu's SHA256SUMS above; eval decodes shell-quoted
+# values emitted by xorriso -report_el_torito as_mkisofs (dates, local_fs intervals).
+eval "BOOT_ARGS=( $(xorriso -indev "$ISO_PATH" -report_el_torito as_mkisofs 2>/dev/null | grep -v '^-V ' | grep -v '^-volid ') )"
 xorriso -as mkisofs \
   -V "DSIGN_UBUNTU_24_04" \
   -r -J -joliet-long \
   "${BOOT_ARGS[@]}" \
   -o "$OUT_ISO" \
-  "$ISO_ROOT" >/dev/null
+  "$ISO_ROOT" 2>&1 | tail -n 6
 
 chmod 0644 "$OUT_ISO" 2>/dev/null || true
 SIZE_MB="$(du -m "$OUT_ISO" | awk '{print $1}')"
