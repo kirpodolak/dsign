@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Safely switch Ubuntu Server netplan renderer from networkd to NetworkManager.
+# Uses a detached systemd-run rollback timer so an SSH/Wi-Fi drop cannot orphan the rollback.
+set -euo pipefail
+
+NETPLAN_DIR="${DSIGN_NETPLAN_DIR:-/etc/netplan}"
+POLKIT_SRC="${DSIGN_POLKIT_SRC:-/opt/dsign/deploy/polkit/90-dsign-networkmanager.rules}"
+POLKIT_DEST="/etc/polkit-1/rules.d/90-dsign-networkmanager.rules"
+ROLLBACK_UNIT="dsign-netplan-rollback"
+
+log() { logger -t dsign-netplan-to-nm -- "$*"; printf '%s\n' "$*"; }
+
+has_global_ip() {
+  ip -4 -o addr show scope global 2>/dev/null | grep -q 'inet '
+}
+
+install_polkit_rule() {
+  if [ -f "$POLKIT_SRC" ]; then
+    install -d -m 0755 /etc/polkit-1/rules.d
+    install -m 0644 "$POLKIT_SRC" "$POLKIT_DEST"
+  fi
+  if getent group netdev >/dev/null 2>&1 && id dsign >/dev/null 2>&1; then
+    usermod -aG netdev dsign 2>/dev/null || true
+  fi
+}
+
+rollback() {
+  if has_global_ip; then
+    log "rollback check: IP present, keeping NetworkManager config"
+    exit 0
+  fi
+  log "rollback: no global IPv4 after switch, restoring netplan backups"
+  shopt -s nullglob
+  for bak in "$NETPLAN_DIR"/*.yaml.dsign-bak; do
+    cp -f "$bak" "${bak%.dsign-bak}"
+  done
+  netplan apply || true
+}
+
+apply_switch() {
+  [ "${EUID:-$(id -u)}" -eq 0 ] || { echo "Run as root" >&2; exit 1; }
+  install_polkit_rule
+
+  if nmcli -t -f TYPE,STATE device status 2>/dev/null | awk -F: '$1=="wifi" && $2!="unmanaged" {found=1} END {exit !found}'; then
+    log "Wi-Fi is already managed by NetworkManager"
+    systemctl stop "${ROLLBACK_UNIT}.timer" 2>/dev/null || true
+    exit 0
+  fi
+
+  shopt -s nullglob
+  local yamls=("$NETPLAN_DIR"/*.yaml)
+  if [ "${#yamls[@]}" -eq 0 ]; then
+    log "No netplan YAML found; reloading NetworkManager"
+    nmcli device set "$(nmcli -t -f DEVICE,TYPE device status | awk -F: '$2=="wifi"{print $1; exit}')" managed yes 2>/dev/null || true
+    exit 0
+  fi
+
+  for f in "${yamls[@]}"; do
+    [ -f "${f}.dsign-bak" ] || cp -p "$f" "${f}.dsign-bak"
+  done
+
+  python3 - "${yamls[@]}" <<'PY'
+import sys
+from pathlib import Path
+
+for arg in sys.argv[1:]:
+    p = Path(arg)
+    lines = p.read_text(encoding="utf-8").splitlines()
+    out = []
+    in_network = False
+    network_indent = 0
+    has_renderer = False
+    for line in lines:
+        stripped = line.strip()
+        indent = len(line) - len(line.lstrip())
+        if stripped.startswith("network:"):
+            in_network = True
+            network_indent = indent
+            out.append(line)
+            continue
+        if in_network:
+            if stripped and not stripped.startswith("#") and indent <= network_indent:
+                in_network = False
+            elif stripped.startswith("renderer:"):
+                has_renderer = True
+                out.append(" " * (network_indent + 2) + "renderer: NetworkManager")
+                continue
+        out.append(line)
+        if in_network and stripped.startswith("network:"):
+            if not has_renderer:
+                out.append(" " * (network_indent + 2) + "renderer: NetworkManager")
+    p.write_text("\n".join(out) + "\n", encoding="utf-8")
+PY
+
+  systemctl stop "${ROLLBACK_UNIT}.timer" 2>/dev/null || true
+  systemd-run --quiet --unit="$ROLLBACK_UNIT" --on-active=35 --timer-property=AccuracySec=1s \
+    /usr/local/bin/dsign-netplan-to-nm --rollback || true
+
+  netplan generate
+  systemctl restart NetworkManager.service
+  sleep 1
+  for dev in $(nmcli -t -f DEVICE,TYPE device status | awk -F: '$2=="wifi" || $2=="ethernet" {print $1}'); do
+    nmcli device set "$dev" managed yes 2>/dev/null || true
+  done
+  nmcli connection reload 2>/dev/null || true
+  netplan apply || true
+
+  for _ in $(seq 1 20); do
+    if has_global_ip; then
+      systemctl stop "${ROLLBACK_UNIT}.timer" 2>/dev/null || true
+      log "NetworkManager active with IP: $(ip -4 -o addr show scope global | awk '{print $4}' | head -n 1)"
+      exit 0
+    fi
+    sleep 1
+  done
+
+  log "No IP after 20s under NetworkManager; running rollback"
+  /usr/local/bin/dsign-netplan-to-nm --rollback
+  exit 1
+}
+
+case "${1:---apply}" in
+  --rollback) rollback ;;
+  --apply) apply_switch ;;
+  *) echo "Usage: dsign-netplan-to-nm [--apply|--rollback]" >&2; exit 2 ;;
+esac

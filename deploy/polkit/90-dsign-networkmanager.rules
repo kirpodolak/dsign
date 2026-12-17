@@ -1,0 +1,7 @@
+// Allow the dsign service user to manage NetworkManager without an interactive logind session.
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("org.freedesktop.NetworkManager.") === 0 &&
+        subject.isInGroup("dsign")) {
+        return polkit.Result.YES;
+    }
+});

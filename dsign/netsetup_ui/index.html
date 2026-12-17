@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Настройка сети · Digital Signage</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --surface: #ffffff;
+    --surface-hover: #f8fafc;
+    --border: #e2e8f0;
+    --border-light: #f1f5f9;
+    --text: #0f172a;
+    --muted: #64748b;
+    --accent: #4f46e5;
+    --accent-hover: #4338ca;
+    --accent-light: #eef2ff;
+    --success: #059669;
+    --success-bg: #ecfdf5;
+    --success-border: #a7f3d0;
+    --warning: #d97706;
+    --warning-bg: #fffbeb;
+    --warning-border: #fde68a;
+    --danger: #dc2626;
+    --danger-bg: #fef2f2;
+    --danger-border: #fecaca;
+    --radius: 16px;
+    --radius-sm: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(1000px 600px at 15% 10%, rgba(79, 70, 229, 0.35), transparent 60%),
+      radial-gradient(900px 600px at 85% 90%, rgba(14, 165, 233, 0.22), transparent 60%),
+      var(--bg);
+    overflow: hidden;
+  }
+  .stage {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .modal {
+    width: min(960px, 96vw);
+    max-height: 94vh;
+    background: var(--surface);
+    border-radius: 20px;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .modal__header {
+    padding: 22px 28px 18px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    border-bottom: 1px solid var(--border-light);
+  }
+  .brand-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .brand-logo {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #4f46e5, #6366f1);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 16px rgba(79, 70, 229, 0.35);
+    flex-shrink: 0;
+  }
+  h1 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .subtitle {
+    margin: 3px 0 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--warning-bg);
+    color: var(--warning);
+    border: 1px solid var(--warning-border);
+    white-space: nowrap;
+  }
+  .status-pill.is-online {
+    background: var(--success-bg);
+    color: var(--success);
+    border-color: var(--success-border);
+  }
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    transition: background 0.15s, color 0.15s;
+  }
+  .icon-btn:hover { background: var(--surface-hover); color: var(--text); }
+
+  .tabs {
+    display: flex;
+    gap: 6px;
+    padding: 14px 28px 0;
+  }
+  .tab-btn {
+    padding: 9px 18px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: all 0.15s;
+  }
+  .tab-btn:hover { background: var(--surface-hover); color: var(--text); }
+  .tab-btn.active {
+    background: var(--accent-light);
+    color: var(--accent);
+    border-color: #e0e7ff;
+  }
+
+  .modal__body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px 28px 8px;
+  }
+  .alert {
+    display: none;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    line-height: 1.45;
+    margin-bottom: 16px;
+  }
+  .alert.is-visible { display: flex; }
+  .alert--error { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-border); }
+  .alert--success { background: var(--success-bg); color: var(--success); border: 1px solid var(--success-border); }
+  .alert--warning { background: var(--warning-bg); color: var(--warning); border: 1px solid var(--warning-border); }
+
+  .wifi-grid {
+    display: grid;
+    grid-template-columns: 310px 1fr;
+    gap: 24px;
+  }
+  .pane-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 0 10px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+  .link-btn {
+    border: none;
+    background: none;
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 4px 6px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .link-btn:hover { background: var(--accent-light); }
+  .link-btn:disabled { opacity: 0.5; cursor: default; }
+
+  .network-list {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    max-height: 340px;
+    overflow-y: auto;
+    background: var(--surface);
+  }
+  .network-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border: none;
+    border-bottom: 1px solid var(--border-light);
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.12s;
+    font-family: inherit;
+  }
+  .network-item:last-child { border-bottom: none; }
+  .network-item:hover { background: var(--surface-hover); }
+  .network-item.is-selected { background: var(--accent-light); }
+  .network-item.is-selected .network-name { color: var(--accent); }
+  .network-info { flex: 1; min-width: 0; }
+  .network-name {
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .network-sub {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .badge-connected {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--success);
+    background: var(--success-bg);
+    padding: 2px 7px;
+    border-radius: 6px;
+  }
+  .empty-state {
+    padding: 28px 16px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .form-col {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .field label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .input-wrap { position: relative; }
+  input[type="text"], input[type="password"] {
+    width: 100%;
+    padding: 11px 13px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    font-size: 14px;
+    font-family: inherit;
+    color: var(--text);
+    background: var(--surface);
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+  }
+  .input-with-btn input { padding-right: 46px; }
+  .input-eye {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 34px;
+    height: 34px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    border-radius: 8px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .input-eye:hover { background: var(--surface-hover); color: var(--text); }
+
+  .checkbox-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+    user-select: none;
+    padding: 2px 0;
+  }
+  .checkbox-row input {
+    width: 18px;
+    height: 18px;
+    margin: 1px 0 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .checkbox-title { font-size: 13px; font-weight: 600; color: var(--text); }
+  .checkbox-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  .segmented {
+    display: inline-flex;
+    background: var(--border-light);
+    padding: 3px;
+    border-radius: 9px;
+    gap: 3px;
+  }
+  .segmented button {
+    border: none;
+    background: transparent;
+    padding: 6px 16px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .segmented button.active {
+    background: var(--surface);
+    color: var(--accent);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+  .static-grid {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 12px;
+    padding: 14px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-hover);
+    border: 1px solid var(--border-light);
+  }
+  .static-grid .span-2 { grid-column: span 2; }
+  [hidden] { display: none !important; }
+
+  .primary-btn {
+    align-self: flex-start;
+    padding: 11px 22px;
+    border-radius: var(--radius-sm);
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: background 0.15s;
+  }
+  .primary-btn:hover { background: var(--accent-hover); }
+  .primary-btn:disabled { opacity: 0.65; cursor: default; }
+
+  .lan-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 16px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 18px;
+    background: var(--surface-hover);
+  }
+  .lan-meta { font-size: 13px; color: var(--muted); margin-top: 3px; }
+  .spinner {
+    width: 15px;
+    height: 15px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+  .spinner--dark {
+    border-color: rgba(79, 70, 229, 0.25);
+    border-top-color: var(--accent);
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .modal__footer {
+    padding: 16px 28px;
+    border-top: 1px solid var(--border-light);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    background: var(--surface-hover);
+  }
+  .hotkey-hint {
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  kbd {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    padding: 2px 7px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .footer-actions { display: flex; gap: 10px; }
+  .secondary-btn {
+    padding: 10px 18px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .secondary-btn:hover { background: var(--border-light); }
+  .footer-actions .primary-btn { align-self: auto; padding: 10px 22px; font-size: 13px; }
+
+  @media (max-width: 760px) {
+    .wifi-grid { grid-template-columns: 1fr; }
+    .network-list { max-height: 200px; }
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal__header">
+      <div class="brand-row">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>
+          </svg>
+        </div>
+        <div>
+          <h1 id="modal-title">Настройка сети</h1>
+          <p class="subtitle">Wi-Fi или проводное подключение · Digital Signage</p>
+        </div>
+      </div>
+      <div class="header-right">
+        <div class="status-pill" id="status-pill">
+          <span class="status-dot"></span>
+          <span id="status-text">Проверка…</span>
+        </div>
+        <button type="button" class="icon-btn" id="btn-close-top" title="Закрыть (Ctrl+Alt+N)" aria-label="Закрыть">✕</button>
+      </div>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab-btn active" id="tab-wifi" role="tab" aria-selected="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg>
+        Wi-Fi
+      </button>
+      <button type="button" class="tab-btn" id="tab-lan" role="tab" aria-selected="false">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 18h.01M10 18h.01M12 14V4M8 8l4-4 4 4"/></svg>
+        LAN (Ethernet)
+      </button>
+    </div>
+
+    <div class="modal__body">
+      <div class="alert" id="alert-box" role="status"></div>
+
+      <div id="migration-banner" class="alert alert--warning" hidden>
+        <div style="flex:1">
+          Сетевая карта управляется systemd-networkd (netplan), поэтому NetworkManager не может подключаться к Wi-Fi.
+          Переведите управление на NetworkManager — текущие подключения сохранятся.
+        </div>
+        <button type="button" class="primary-btn" id="btn-migrate" style="padding:7px 14px;font-size:12px">Включить NetworkManager</button>
+      </div>
+
+      <section id="pane-wifi" role="tabpanel" aria-labelledby="tab-wifi">
+        <div class="wifi-grid">
+          <div>
+            <div class="pane-title">
+              <span>Доступные сети</span>
+              <button type="button" class="link-btn" id="btn-scan">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-15.5-6.2L3 8m0-5v5h5M3 12a9 9 0 0 0 15.5 6.2L21 16m0 5v-5h-5"/></svg>
+                Обновить
+              </button>
+            </div>
+            <div class="network-list" id="network-list">
+              <div class="empty-state">Нажмите «Обновить», чтобы найти сети</div>
+            </div>
+          </div>
+
+          <div class="form-col">
+            <div class="field">
+              <label for="wifi-ssid">Имя сети (SSID)</label>
+              <input type="text" id="wifi-ssid" placeholder="Например, Office_WiFi" autocomplete="off">
+            </div>
+
+            <label class="checkbox-row" for="wifi-hidden">
+              <input type="checkbox" id="wifi-hidden">
+              <span>
+                <span class="checkbox-title">Скрытая сеть</span>
+                <span class="checkbox-desc" style="display:block">Сеть не транслирует SSID — подключиться по введённому имени</span>
+              </span>
+            </label>
+
+            <div class="field">
+              <label for="wifi-password">Пароль</label>
+              <div class="input-wrap input-with-btn">
+                <input type="password" id="wifi-password" placeholder="Пароль от Wi-Fi (от 8 символов)" autocomplete="off">
+                <button type="button" class="input-eye" id="btn-toggle-pass" aria-label="Показать пароль" title="Показать пароль">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Настройки IPv4</label>
+              <div class="segmented" id="wifi-ipv4-mode">
+                <button type="button" class="active" data-mode="auto">DHCP (автоматически)</button>
+                <button type="button" data-mode="manual">Вручную</button>
+              </div>
+            </div>
+
+            <div class="static-grid" id="wifi-static-fields" hidden>
+              <div class="field">
+                <label for="wifi-ip">IP-адрес</label>
+                <input type="text" id="wifi-ip" placeholder="192.168.1.50" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="wifi-prefix">Маска / префикс</label>
+                <input type="text" id="wifi-prefix" placeholder="24 или 255.255.255.0" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="wifi-gateway">Шлюз</label>
+                <input type="text" id="wifi-gateway" placeholder="192.168.1.1" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="wifi-dns">DNS (через запятую)</label>
+                <input type="text" id="wifi-dns" placeholder="1.1.1.1, 8.8.8.8" autocomplete="off">
+              </div>
+            </div>
+
+            <button type="button" class="primary-btn" id="btn-wifi-connect">
+              <span>Подключить Wi-Fi</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section id="pane-lan" role="tabpanel" aria-labelledby="tab-lan" hidden>
+        <div class="lan-card">
+          <div>
+            <div style="font-weight:600;font-size:14px" id="lan-title">Ethernet</div>
+            <div class="lan-meta" id="lan-meta">Проверка кабеля…</div>
+          </div>
+          <span class="badge-connected" id="lan-badge" hidden>Подключено</span>
+        </div>
+
+        <div class="form-col" style="max-width:560px">
+          <div class="field">
+            <label>Настройки IPv4</label>
+            <div class="segmented" id="lan-ipv4-mode">
+              <button type="button" class="active" data-mode="auto">DHCP (автоматически)</button>
+              <button type="button" data-mode="manual">Вручную</button>
+            </div>
+          </div>
+
+          <div class="static-grid" id="lan-static-fields" hidden>
+            <div class="field">
+              <label for="lan-ip">IP-адрес</label>
+              <input type="text" id="lan-ip" placeholder="192.168.1.60" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="lan-prefix">Маска / префикс</label>
+              <input type="text" id="lan-prefix" placeholder="24 или 255.255.255.0" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="lan-gateway">Шлюз</label>
+              <input type="text" id="lan-gateway" placeholder="192.168.1.1" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="lan-dns">DNS (через запятую)</label>
+              <input type="text" id="lan-dns" placeholder="1.1.1.1, 8.8.8.8" autocomplete="off">
+            </div>
+          </div>
+
+          <button type="button" class="primary-btn" id="btn-lan-apply">
+            <span>Применить настройки LAN</span>
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <div class="modal__footer">
+      <div class="hotkey-hint">
+        <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>N</kbd>
+        <span>открыть или скрыть это окно в любой момент</span>
+      </div>
+      <div class="footer-actions">
+        <button type="button" class="secondary-btn" id="btn-skip">Продолжить без сети</button>
+        <button type="button" class="primary-btn" id="btn-done">Готово</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  let statusCache = null;
+  let wifiMode = 'auto';
+  let lanMode = 'auto';
+  let busy = false;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+
+  function showAlert(kind, message) {
+    const box = $('alert-box');
+    if (!message) {
+      box.className = 'alert';
+      box.textContent = '';
+      return;
+    }
+    box.className = 'alert is-visible alert--' + kind;
+    box.textContent = message;
+    if (kind === 'success') {
+      setTimeout(() => {
+        if (box.classList.contains('alert--success')) showAlert('', '');
+      }, 5000);
+    }
+  }
+
+  function setBusy(isBusy, btn, label) {
+    busy = isBusy;
+    if (!btn) return;
+    btn.disabled = isBusy;
+    if (isBusy) {
+      btn.dataset.prevHtml = btn.innerHTML;
+      btn.innerHTML = '<span class="spinner"></span><span>' + esc(label || 'Выполняется…') + '</span>';
+    } else if (btn.dataset.prevHtml) {
+      btn.innerHTML = btn.dataset.prevHtml;
+    }
+  }
+
+  async function api(path, options) {
+    const resp = await fetch(path, {
+      headers: { 'Content-Type': 'application/json' },
+      ...options,
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || data.success === false) {
+      throw new Error(data.error || ('Ошибка сервера: ' + resp.status));
+    }
+    return data;
+  }
+
+  function signalBars(signal) {
+    const level = signal >= 75 ? 4 : signal >= 50 ? 3 : signal >= 25 ? 2 : 1;
+    const bars = [0, 1, 2, 3].map((i) => {
+      const h = 5 + i * 3;
+      const opacity = i < level ? '1' : '0.22';
+      return '<rect x="' + (i * 4) + '" y="' + (16 - h) + '" width="3" height="' + h + '" rx="1" fill="currentColor" opacity="' + opacity + '"/>';
+    }).join('');
+    return '<svg width="15" height="16" viewBox="0 0 15 16" aria-hidden="true">' + bars + '</svg>';
+  }
+
+  function lockIcon(security) {
+    if (!security || security === 'open') return '';
+    return '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  }
+
+  function renderStatus(st) {
+    statusCache = st;
+    const pill = $('status-pill');
+    const txt = $('status-text');
+    if (st.has_ip) {
+      pill.classList.add('is-online');
+      txt.textContent = (st.online ? 'В сети · ' : 'IP · ') + st.primary_ip;
+    } else {
+      pill.classList.remove('is-online');
+      txt.textContent = 'Нет подключения';
+    }
+
+    $('migration-banner').hidden = !st.needs_nm_migration;
+
+    const wifi = st.wifi;
+    if (wifi && wifi.connection) {
+      $('wifi-ssid').value = wifi.connection;
+      $('wifi-hidden').checked = false;
+    }
+    if (st.primary_ip && !$('wifi-ip').value) {
+      const parts = st.primary_ip.split('.');
+      parts[3] = '50';
+      $('wifi-ip').placeholder = parts.join('.');
+      $('wifi-prefix').value = (wifi && wifi.prefix) || st.primary_interface && st.devices.find(d => d.device === st.primary_interface)?.prefix || 24;
+      if (st.gateway) $('wifi-gateway').value = st.gateway;
+      if (st.dns && st.dns.length) $('wifi-dns').value = st.dns.join(', ');
+    }
+
+    const eth = st.ethernet;
+    $('lan-title').textContent = eth ? ('Ethernet · ' + eth.device) : 'Ethernet-адаптер не найден';
+    if (!eth) {
+      $('lan-meta').textContent = 'На устройстве нет проводного интерфейса';
+      $('lan-badge').hidden = true;
+    } else if (!eth.carrier && !eth.ip) {
+      $('lan-meta').textContent = 'Кабель не подключён';
+      $('lan-badge').hidden = true;
+    } else if (eth.ip) {
+      $('lan-meta').textContent = 'IP: ' + eth.ip + '/' + eth.prefix + (eth.gateway ? ' · Шлюз: ' + eth.gateway : '');
+      $('lan-badge').hidden = false;
+      if (!$('lan-ip').value) {
+        $('lan-ip').value = eth.ip;
+        $('lan-prefix').value = eth.prefix || 24;
+        $('lan-gateway').value = eth.gateway || '';
+        $('lan-dns').value = (eth.dns || []).join(', ');
+      }
+      const method = eth.ipv4 && eth.ipv4.method === 'manual' ? 'manual' : 'auto';
+      setMode('lan', method);
+    } else {
+      $('lan-meta').textContent = 'Кабель подключён · ожидание адреса';
+      $('lan-badge').hidden = true;
+    }
+  }
+
+  async function refreshStatus() {
+    try {
+      const st = await api('/api/status');
+      renderStatus(st);
+    } catch (e) {
+      showAlert('error', e.message);
+    }
+  }
+
+  function renderNetworks(networks) {
+    const list = $('network-list');
+    list.innerHTML = '';
+    if (!networks.length) {
+      list.innerHTML = '<div class="empty-state">Сети не найдены.<br>Если сеть скрыта, введите SSID вручную и отметьте «Скрытая сеть».</div>';
+      return;
+    }
+    networks.forEach((net) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'network-item' + (net.in_use ? ' is-selected' : '');
+      btn.innerHTML =
+        '<span style="color:var(--muted);display:flex">' + signalBars(net.signal) + '</span>' +
+        '<span class="network-info">' +
+          '<span class="network-name">' + esc(net.ssid) + '</span>' +
+          '<span class="network-sub">' + lockIcon(net.security) + '<span>' + esc(net.security === 'open' ? 'Открытая' : net.security) + ' · ' + net.signal + '%</span></span>' +
+        '</span>' +
+        (net.in_use ? '<span class="badge-connected">Подключено</span>' : '');
+      btn.addEventListener('click', () => {
+        list.querySelectorAll('.network-item').forEach((el) => el.classList.remove('is-selected'));
+        btn.classList.add('is-selected');
+        $('wifi-ssid').value = net.ssid;
+        $('wifi-hidden').checked = false;
+        if (net.security !== 'open') {
+          $('wifi-password').focus();
+        }
+      });
+      list.appendChild(btn);
+    });
+  }
+
+  async function scanWifi() {
+    const btn = $('btn-scan');
+    btn.disabled = true;
+    $('network-list').innerHTML = '<div class="empty-state"><span class="spinner spinner--dark" style="display:inline-block"></span><br>Сканирование…</div>';
+    try {
+      const data = await api('/api/wifi/scan');
+      renderNetworks(data.networks || []);
+    } catch (e) {
+      $('network-list').innerHTML = '<div class="empty-state">' + esc(e.message) + '</div>';
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function setMode(target, mode) {
+    if (target === 'wifi') {
+      wifiMode = mode;
+      $('wifi-ipv4-mode').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+      $('wifi-static-fields').hidden = mode !== 'manual';
+    } else {
+      lanMode = mode;
+      $('lan-ipv4-mode').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+      $('lan-static-fields').hidden = mode !== 'manual';
+    }
+  }
+
+  function readIpv4(target) {
+    if ((target === 'wifi' ? wifiMode : lanMode) === 'auto') {
+      return { method: 'auto' };
+    }
+    const p = target === 'wifi' ? 'wifi-' : 'lan-';
+    return {
+      method: 'manual',
+      address: $(p + 'ip').value.trim(),
+      prefix: $(p + 'prefix').value.trim(),
+      gateway: $(p + 'gateway').value.trim(),
+      dns: $(p + 'dns').value.trim(),
+    };
+  }
+
+  function bindEvents() {
+    $('tab-wifi').addEventListener('click', () => switchTab('wifi'));
+    $('tab-lan').addEventListener('click', () => switchTab('lan'));
+
+    $('wifi-ipv4-mode').addEventListener('click', (e) => {
+      if (e.target.dataset.mode) setMode('wifi', e.target.dataset.mode);
+    });
+    $('lan-ipv4-mode').addEventListener('click', (e) => {
+      if (e.target.dataset.mode) setMode('lan', e.target.dataset.mode);
+    });
+
+    $('btn-scan').addEventListener('click', scanWifi);
+
+    $('btn-toggle-pass').addEventListener('click', () => {
+      const inp = $('wifi-password');
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      $('btn-toggle-pass').title = show ? 'Скрыть пароль' : 'Показать пароль';
+    });
+
+    $('btn-wifi-connect').addEventListener('click', async () => {
+      if (busy) return;
+      showAlert('', '');
+      const btn = $('btn-wifi-connect');
+      setBusy(true, btn, 'Подключение к Wi-Fi…');
+      try {
+        const data = await api('/api/wifi/connect', {
+          method: 'POST',
+          body: JSON.stringify({
+            ssid: $('wifi-ssid').value,
+            password: $('wifi-password').value,
+            hidden: $('wifi-hidden').checked,
+            ipv4: readIpv4('wifi'),
+          }),
+        });
+        showAlert('success', 'Wi-Fi подключён' + (data.network && data.network.primary_ip ? ': ' + data.network.primary_ip : ''));
+        $('wifi-password').value = '';
+        await refreshStatus();
+        await scanWifi();
+      } catch (e) {
+        showAlert('error', e.message);
+      } finally {
+        setBusy(false, btn);
+      }
+    });
+
+    $('btn-lan-apply').addEventListener('click', async () => {
+      if (busy) return;
+      showAlert('', '');
+      const btn = $('btn-lan-apply');
+      setBusy(true, btn, 'Применение настроек…');
+      try {
+        const data = await api('/api/lan/configure', {
+          method: 'POST',
+          body: JSON.stringify(readIpv4('lan')),
+        });
+        showAlert('success', 'Настройки LAN применены' + (data.network && data.network.primary_ip ? ': ' + data.network.primary_ip : ''));
+        await refreshStatus();
+      } catch (e) {
+        showAlert('error', e.message);
+      } finally {
+        setBusy(false, btn);
+      }
+    });
+
+    $('btn-migrate').addEventListener('click', async () => {
+      if (busy) return;
+      showAlert('', '');
+      const btn = $('btn-migrate');
+      setBusy(true, btn, 'Настройка…');
+      try {
+        await api('/api/migrate', { method: 'POST', body: '{}' });
+        showAlert('success', 'NetworkManager включён. Теперь можно подключиться к Wi-Fi.');
+        await refreshStatus();
+        await scanWifi();
+      } catch (e) {
+        showAlert('error', e.message);
+      } finally {
+        setBusy(false, btn);
+      }
+    });
+
+    const closeModal = async () => {
+      try { await api('/api/done', { method: 'POST', body: '{}' }); } catch (_) {}
+      window.close();
+    };
+    $('btn-skip').addEventListener('click', closeModal);
+    $('btn-done').addEventListener('click', closeModal);
+    $('btn-close-top').addEventListener('click', closeModal);
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeModal();
+    });
+  }
+
+  function switchTab(tab) {
+    const isWifi = tab === 'wifi';
+    $('tab-wifi').classList.toggle('active', isWifi);
+    $('tab-lan').classList.toggle('active', !isWifi);
+    $('tab-wifi').setAttribute('aria-selected', isWifi ? 'true' : 'false');
+    $('tab-lan').setAttribute('aria-selected', isWifi ? 'false' : 'true');
+    $('pane-wifi').hidden = !isWifi;
+    $('pane-lan').hidden = isWifi;
+    if (!isWifi) refreshStatus();
+  }
+
+  async function init() {
+    bindEvents();
+    await refreshStatus();
+    if (statusCache && statusCache.wifi && statusCache.wifi.state !== 'unmanaged') {
+      scanWifi();
+    }
+    setInterval(() => { if (!busy) refreshStatus(); }, 5000);
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

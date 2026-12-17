@@ -1,0 +1,192 @@
+#!/usr/bin/env bash
+# Open (or toggle) the on-display network setup modal on the Wayland signage monitor.
+# Runs as root from dsign-netsetup-boot.service, sudoers (hotkey / web API).
+set -euo pipefail
+
+DSIGN_USER="${DSIGN_USER:-dsign}"
+MODE="${1:-open}"
+PORT="${DSIGN_NETSETUP_PORT:-5099}"
+PROFILE_ROOT="${DSIGN_NETSETUP_PROFILE:-/run/dsign/netsetup-profile}"
+PID_FILE="/run/dsign/netsetup-chrome.pid"
+CLOSE_MARKER="/run/dsign/netsetup-close"
+DISMISS_MARKER="/run/dsign/netsetup-dismissed"
+MPV_SOCKET="${DSIGN_MPV_SOCKET:-/var/lib/dsign/mpv/socket}"
+
+log() { logger -t dsign-netsetup-launch -- "$*"; }
+
+UID_NUM="$(id -u "$DSIGN_USER")"
+RUNTIME_DIR="/run/user/${UID_NUM}"
+
+load_wayland_env() {
+  if [ -r /var/lib/dsign/config/wayland.env ]; then
+    set -a
+    # shellcheck disable=SC1091
+    . /var/lib/dsign/config/wayland.env
+    set +a
+  fi
+  export XDG_RUNTIME_DIR="$RUNTIME_DIR"
+  export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
+  export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=${RUNTIME_DIR}/bus}"
+}
+
+mpv_pause() {
+  local pause_val="$1"
+  [ -S "$MPV_SOCKET" ] || return 0
+  python3 - "$MPV_SOCKET" "$pause_val" <<'PY' 2>/dev/null || true
+import json, socket, sys
+try:
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(1.0)
+    s.connect(sys.argv[1])
+    s.sendall((json.dumps({"command": ["set_property", "pause", sys.argv[2]]}) + "\n").encode())
+    s.close()
+except Exception:
+    pass
+PY
+}
+
+is_running() {
+  [ -s "$PID_FILE" ] || return 1
+  local pid
+  pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  kill -0 "$pid" 2>/dev/null
+}
+
+stop_modal() {
+  if [ -s "$PID_FILE" ]; then
+    local pid
+    pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+    if [[ "$pid" =~ ^[0-9]+$ ]]; then
+      kill -TERM "$pid" 2>/dev/null || true
+      for _ in 1 2 3 4 5 6; do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.3
+      done
+      kill -KILL "$pid" 2>/dev/null || true
+      pkill -TERM -P "$pid" 2>/dev/null || true
+    fi
+  fi
+  rm -f "$PID_FILE" "$CLOSE_MARKER"
+  mpv_pause "no"
+}
+
+if [ "$MODE" = "--close" ]; then
+  stop_modal
+  exit 0
+fi
+
+if is_running; then
+  if [ "$MODE" = "--toggle" ]; then
+    log "toggle: closing open network setup modal"
+    stop_modal
+    exit 0
+  fi
+  load_wayland_env
+  sudo -u "$DSIGN_USER" env XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+    wlrctl toplevel focus "app_id:dsign-netsetup" 2>/dev/null || true
+  exit 0
+fi
+
+if [ "$MODE" = "--boot" ]; then
+  case "${DSIGN_NETSETUP_ON_BOOT:-1}" in
+    0|false|no|off) exit 0 ;;
+  esac
+  if [ -f "$DISMISS_MARKER" ]; then
+    exit 0
+  fi
+  sleep "${DSIGN_NETSETUP_BOOT_GRACE_SEC:-10}"
+  if ip -4 -o addr show scope global 2>/dev/null | grep -q 'inet '; then
+    log "boot: network already configured, modal not needed"
+    exit 0
+  fi
+fi
+
+[ "${EUID:-$(id -u)}" -eq 0 ] || { echo "Run as root" >&2; exit 1; }
+
+systemctl start dsign-netsetup.service 2>/dev/null || true
+for _ in $(seq 1 25); do
+  if curl -fsS --max-time 1 "http://127.0.0.1:${PORT}/api/health" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.2
+done
+
+load_wayland_env
+for _ in $(seq 1 50); do
+  [ -S "${RUNTIME_DIR}/${WAYLAND_DISPLAY}" ] && break
+  sleep 0.2
+done
+if [ ! -S "${RUNTIME_DIR}/${WAYLAND_DISPLAY}" ]; then
+  log "Wayland socket not ready; cannot open network setup"
+  exit 1
+fi
+
+CHROME_BIN=""
+for c in google-chrome google-chrome-stable chromium chromium-browser; do
+  if command -v "$c" >/dev/null 2>&1; then
+    CHROME_BIN="$(command -v "$c")"
+    break
+  fi
+done
+if [ -z "$CHROME_BIN" ]; then
+  log "Chrome/Chromium not installed"
+  exit 1
+fi
+
+rm -f "$CLOSE_MARKER"
+mkdir -p "$PROFILE_ROOT/home" "$PROFILE_ROOT/chrome"
+chown -R "$DSIGN_USER:$DSIGN_USER" "$PROFILE_ROOT"
+chmod 700 "$PROFILE_ROOT"
+
+mpv_pause "yes"
+
+sudo -u "$DSIGN_USER" env \
+  HOME="$PROFILE_ROOT/home" \
+  XDG_RUNTIME_DIR="$RUNTIME_DIR" \
+  WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+  DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+  TMPDIR="$PROFILE_ROOT" \
+  "$CHROME_BIN" \
+    --kiosk \
+    --app="http://127.0.0.1:${PORT}/" \
+    --ozone-platform=wayland \
+    --class=dsign-netsetup \
+    --user-data-dir="$PROFILE_ROOT/chrome" \
+    --disk-cache-dir="$PROFILE_ROOT/cache" \
+    --disk-cache-size=0 \
+    --media-cache-size=0 \
+    --no-first-run \
+    --no-default-browser-check \
+    --disable-session-crashed-bubble \
+    --disable-features=Translate \
+    --disable-logging \
+    --log-level=3 \
+    --no-crashpad \
+    --disable-breakpad \
+    --window-size=1920,1080 &
+BROWSER_PID=$!
+echo "$BROWSER_PID" > "$PID_FILE"
+
+(
+  for _ in 1 2 3 4 5; do
+    sleep 0.8
+    sudo -u "$DSIGN_USER" env XDG_RUNTIME_DIR="$RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+      wlrctl toplevel focus "app_id:dsign-netsetup" 2>/dev/null || true
+  done
+) &
+FOCUS_PID=$!
+
+log "network setup modal opened (pid=$BROWSER_PID, mode=$MODE)"
+
+while kill -0 "$BROWSER_PID" 2>/dev/null; do
+  if [ -f "$CLOSE_MARKER" ]; then
+    break
+  fi
+  sleep 0.4
+done
+
+kill "$FOCUS_PID" 2>/dev/null || true
+stop_modal
+wait "$BROWSER_PID" 2>/dev/null || true
+log "network setup modal closed"

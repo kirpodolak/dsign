@@ -1,0 +1,15 @@
+[Unit]
+Description=DSign First-Boot Network Setup Prompt (when offline)
+After=dsign-compositor.service dsign-netsetup.service NetworkManager.service
+Wants=dsign-netsetup.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+EnvironmentFile=-/var/lib/dsign/config/network-assistant.env
+ExecStart=/usr/local/bin/dsign-netsetup-launch --boot
+TimeoutStartSec=150
+
+[Install]
+WantedBy=multi-user.target

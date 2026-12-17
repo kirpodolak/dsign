@@ -7,6 +7,7 @@
     <windowRule identifier="mpv" serverDecoration="no" skipTaskbar="yes"/>
     <windowRule identifier="imv" serverDecoration="no" skipTaskbar="yes"/>
     <windowRule identifier="org.gnome.Epiphany" fullscreen="yes" serverDecoration="no"/>
+    <windowRule identifier="dsign-netsetup" fullscreen="yes" serverDecoration="no" skipTaskbar="yes" focusOnMap="yes"/>
     <windowRule identifier="Google-chrome" fullscreen="yes" serverDecoration="no"/>
     <windowRule identifier="chrome" fullscreen="yes" serverDecoration="no"/>
     <windowRule title=".*mpv.*" serverDecoration="no" skipTaskbar="yes"/>
@@ -24,6 +25,12 @@
     <keybind key="A-W-h">
       <action name="HideCursor"/>
       <action name="WarpCursor" x="-1" y="-1"/>
+    </keybind>
+    <keybind key="C-A-n">
+      <action name="Execute" command="/usr/local/bin/dsign-netsetup-toggle"/>
+    </keybind>
+    <keybind key="W-n">
+      <action name="Execute" command="/usr/local/bin/dsign-netsetup-toggle"/>
     </keybind>
   </keyboard>
 </labwc_config>

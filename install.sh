@@ -48,7 +48,7 @@ apt-get install -y -qq \
   ca-certificates curl git jq acl util-linux rsync \
   python3 python3-venv python3-pip \
   sqlite3 ffmpeg mpv yt-dlp socat \
-  nginx alsa-utils network-manager \
+  nginx alsa-utils network-manager wpasupplicant polkitd \
   labwc imv seatd wayland-protocols \
   grim foot wtype wlrctl swayidle epiphany-browser \
   mesa-vulkan-drivers vulkan-tools \
@@ -301,7 +301,20 @@ log "Enabling and starting DSign services..."
 systemctl enable seatd.service \
   dsign-compositor.service dsign-logo.service dsign-cursor.service \
   dsign-mpv.service dsign-network-assistant.service \
+  dsign-netsetup.service dsign-netsetup-boot.service \
   digital-signage.service >/dev/null
+
+if [ -f "${DATA_DIR}/config/network-assistant.env" ] \
+   && ! grep -q '^DSIGN_NETSETUP_ON_BOOT=' "${DATA_DIR}/config/network-assistant.env"; then
+  echo 'DSIGN_NETSETUP_ON_BOOT=1' >> "${DATA_DIR}/config/network-assistant.env"
+fi
+
+if command -v nmcli >/dev/null 2>&1 \
+   && nmcli -t -f TYPE,STATE device status 2>/dev/null | awk -F: '($1=="wifi" || $1=="ethernet") && $2=="unmanaged" {u=1} END {exit !u}' \
+   && ls /etc/netplan/*.yaml >/dev/null 2>&1; then
+  log "Switching netplan renderer to NetworkManager (detached rollback armed for 35s)..."
+  /usr/local/bin/dsign-netplan-to-nm --apply || warn "NetworkManager migration deferred (rollback restored previous network config)"
+fi
 
 if python3 -c 'import json,sys; d=json.load(open("/var/lib/dsign/settings.json")); sys.exit(0 if int((d.get("display") or {}).get("preview_auto_interval_sec") or 0) > 0 else 1)' 2>/dev/null; then
   systemctl enable --now screenshot.timer >/dev/null 2>&1 || true
@@ -314,8 +327,9 @@ systemctl restart seatd.service
 systemctl restart dsign-compositor.service
 sleep 1
 systemctl restart dsign-logo.service dsign-cursor.service dsign-mpv.service
-systemctl restart dsign-network-assistant.service digital-signage.service
+systemctl restart dsign-network-assistant.service digital-signage.service dsign-netsetup.service
 systemctl start dsign-show-startup-ip.service || true
+systemctl start --no-block dsign-netsetup-boot.service || true
 
 PRIMARY_IP="$(ip -4 -o addr show scope global 2>/dev/null | awk '{split($4,a,"/"); print a[1]; exit}')"
 PRIMARY_IP="${PRIMARY_IP:-127.0.0.1}"

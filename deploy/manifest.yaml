@@ -31,6 +31,10 @@ entries:
   - { src: scripts/dsign-show-startup-ip, dest: /usr/local/bin/dsign-show-startup-ip, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-wifi-on-display, dest: /usr/local/bin/dsign-wifi-on-display, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-nmtui-wayland, dest: /usr/local/bin/dsign-nmtui-wayland, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-netsetupd, dest: /usr/local/bin/dsign-netsetupd, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-netsetup-launch, dest: /usr/local/bin/dsign-netsetup-launch, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-netsetup-toggle, dest: /usr/local/bin/dsign-netsetup-toggle, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-netplan-to-nm, dest: /usr/local/bin/dsign-netplan-to-nm, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-web-launch, dest: /usr/local/bin/dsign-web-launch, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-update, dest: /usr/local/bin/dsign-update, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-diagnose-playback, dest: /usr/local/bin/dsign-diagnose-playback, mode: always, perm: "0755", strip_crlf: true }
@@ -46,6 +50,8 @@ entries:
   - { src: deploy/systemd/dsign-cursor.service, dest: /etc/systemd/system/dsign-cursor.service, mode: always, perm: "0644" }
   - { src: deploy/systemd/dsign-mpv.service, dest: /etc/systemd/system/dsign-mpv.service, mode: always, perm: "0644" }
   - { src: deploy/systemd/dsign-network-assistant.service, dest: /etc/systemd/system/dsign-network-assistant.service, mode: always, perm: "0644" }
+  - { src: deploy/systemd/dsign-netsetup.service, dest: /etc/systemd/system/dsign-netsetup.service, mode: always, perm: "0644" }
+  - { src: deploy/systemd/dsign-netsetup-boot.service, dest: /etc/systemd/system/dsign-netsetup-boot.service, mode: always, perm: "0644" }
   - { src: deploy/systemd/dsign-show-startup-ip.service, dest: /etc/systemd/system/dsign-show-startup-ip.service, mode: always, perm: "0644" }
   - { src: deploy/systemd/screenshot.service, dest: /etc/systemd/system/screenshot.service, mode: always, perm: "0644" }
   - { src: deploy/systemd/screenshot.timer, dest: /etc/systemd/system/screenshot.timer, mode: always, perm: "0644" }
@@ -60,6 +66,9 @@ entries:
 
   # --- journald (cap disk usage so logs do not wear out SSD) ---
   - { src: deploy/journald/99-dsign.conf, dest: /etc/systemd/journald.conf.d/99-dsign.conf, mode: always, perm: "0644" }
+
+  # --- polkit (allow dsign user to manage NetworkManager) ---
+  - { src: deploy/polkit/90-dsign-networkmanager.rules, dest: /etc/polkit-1/rules.d/90-dsign-networkmanager.rules, mode: always, perm: "0644" }
 
   # --- MPV config ---
   - { src: deploy/mpv/mpv.conf, dest: /var/lib/dsign/mpv-minimal/mpv.conf, mode: always, perm: "0644", owner: dsign:video }

@@ -1,0 +1,99 @@
+"""Unit tests for NetworkManager helpers (dsign.services.network_manager)."""
+
+from __future__ import annotations
+
+import pytest
+
+from dsign.services import network_manager as nm
+
+
+def test_split_terse_line_unescapes_colons_and_backslashes():
+    assert nm.split_terse_line(r"yes:My\:WiFi:85:WPA2") == ["yes", "My:WiFi", "85", "WPA2"]
+    assert nm.split_terse_line(r"no:C\\orp:40:open") == ["no", r"C\orp", "40", "open"]
+
+
+def test_validate_ipv4_dhcp_and_manual_netmask():
+    assert nm.validate_ipv4_settings("dhcp") == {"method": "auto"}
+    cfg = nm.validate_ipv4_settings(
+        "manual",
+        address="192.168.10.50",
+        prefix="255.255.255.0",
+        gateway="192.168.10.1",
+        dns="1.1.1.1, 8.8.8.8",
+    )
+    assert cfg == {
+        "method": "manual",
+        "address": "192.168.10.50",
+        "prefix": 24,
+        "gateway": "192.168.10.1",
+        "dns": ["1.1.1.1", "8.8.8.8"],
+    }
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"address": "999.1.1.1", "prefix": "24"},
+        {"address": "10.0.0.5", "prefix": "33"},
+        {"address": "10.0.0.5", "prefix": "24", "gateway": "bad-gw"},
+        {"address": "10.0.0.5", "prefix": "24", "dns": "1.1.1.1,not-an-ip"},
+    ],
+)
+def test_validate_ipv4_rejects_invalid_values(kwargs):
+    with pytest.raises(ValueError):
+        nm.validate_ipv4_settings("manual", **kwargs)
+
+
+def test_connect_hidden_wifi_with_static_ip(monkeypatch):
+    calls = []
+
+    def fake_run(args, timeout_sec=20):
+        calls.append(args)
+        if args[:2] == ["device", "wifi"]:
+            return True, "Device activated", ""
+        if args[:3] == ["-t", "-f", "GENERAL.CONNECTION"]:
+            return True, "GENERAL.CONNECTION:HiddenNet", ""
+        return True, "", ""
+
+    monkeypatch.setattr(nm, "run_nmcli", fake_run)
+    monkeypatch.setattr(nm, "get_wifi_device", lambda: {"device": "wlp0s20f3"})
+
+    ok, _msg = nm.connect_wifi(
+        ssid="HiddenNet",
+        password="secret123",
+        hidden=True,
+        ipv4={"method": "manual", "address": "10.0.2.60", "prefix": 24, "gateway": "10.0.2.1", "dns": ["1.1.1.1"]},
+    )
+    assert ok is True
+    connect_cmd = calls[0]
+    assert connect_cmd[:3] == ["device", "wifi", "connect"]
+    assert "hidden" in connect_cmd and connect_cmd[connect_cmd.index("hidden") + 1] == "yes"
+    assert "ifname" in connect_cmd and "wlp0s20f3" in connect_cmd
+    mod_cmd = next(c for c in calls if c[:2] == ["connection", "modify"])
+    assert "ipv4.method" in mod_cmd and "manual" in mod_cmd
+    assert "10.0.2.60/24" in mod_cmd
+    assert calls[-1][:2] == ["connection", "up"]
+
+
+def test_connect_wifi_rejects_short_password_without_nmcli(monkeypatch):
+    monkeypatch.setattr(nm, "run_nmcli", lambda *a, **k: pytest.fail("nmcli must not be called"))
+    ok, msg = nm.connect_wifi(ssid="Net", password="123")
+    assert ok is False
+    assert "8" in msg
+
+
+def test_configure_ethernet_creates_profile_when_missing(monkeypatch):
+    calls = []
+
+    def fake_run(args, timeout_sec=20):
+        calls.append(args)
+        if args[:3] == ["-t", "-f", "GENERAL.CONNECTION"]:
+            return True, "GENERAL.CONNECTION:--", ""
+        return True, "", ""
+
+    monkeypatch.setattr(nm, "run_nmcli", fake_run)
+    monkeypatch.setattr(nm, "get_ethernet_device", lambda: {"device": "enp0s31f6"})
+
+    ok, _ = nm.configure_interface_ipv4("ethernet", "manual", "10.0.2.70", "24", "10.0.2.1", "9.9.9.9")
+    assert ok is True
+    assert any(c[:2] == ["connection", "add"] and "DSign LAN" in c for c in calls)

@@ -21,6 +21,9 @@ dsign ALL=(root) NOPASSWD: /usr/local/bin/dsign-preview-timer
 dsign ALL=(root) NOPASSWD: /usr/local/bin/dsign-mpv-recover
 dsign ALL=(root) NOPASSWD: /usr/local/bin/dsign-wifi-on-display
 dsign ALL=(root) NOPASSWD: /usr/local/bin/dsign-display-apply *
+dsign ALL=(root) NOPASSWD: /usr/local/bin/dsign-netsetup-launch
+dsign ALL=(root) NOPASSWD: /usr/local/bin/dsign-netsetup-launch --toggle
+dsign ALL=(root) NOPASSWD: /usr/local/bin/dsign-netsetup-launch --close
 
 # System maintenance
 dsign ALL=(root) NOPASSWD: /usr/bin/systemctl daemon-reload

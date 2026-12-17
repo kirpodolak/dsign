@@ -27,6 +27,7 @@ LF_CRITICAL_PREFIXES = (
     "/etc/systemd/",
     "/etc/sudoers.d/",
     "/etc/tmpfiles.d/",
+    "/etc/polkit-1/rules.d/",
     "/var/lib/dsign/labwc/",
     "/var/lib/dsign/mpv-minimal/",
     "/var/lib/dsign/config/",

@@ -1,0 +1,483 @@
+"""NetworkManager (nmcli) helpers shared by the web API and the on-display network setup UI."""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+import shutil
+import socket
+import subprocess
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+IP_ADDR_TIMEOUT_SEC = 4.0
+NMCLI_TIMEOUT_SEC = 20.0
+
+
+def is_available() -> bool:
+    return shutil.which("nmcli") is not None
+
+
+def run_nmcli(args: List[str], timeout_sec: int = NMCLI_TIMEOUT_SEC) -> Tuple[bool, str, str]:
+    if not is_available():
+        return False, "", "nmcli is not available"
+    try:
+        result = subprocess.run(
+            ["nmcli", *args],
+            capture_output=True,
+            text=True,
+            timeout=timeout_sec,
+            check=False,
+        )
+        return (
+            result.returncode == 0,
+            (result.stdout or "").strip(),
+            (result.stderr or "").strip(),
+        )
+    except subprocess.TimeoutExpired:
+        return False, "", "nmcli command timed out"
+    except Exception as exc:
+        return False, "", str(exc)
+
+
+def split_terse_line(line: str) -> List[str]:
+    r"""Split nmcli -t output on ':' honoring escaped '\:' and '\\'."""
+    parts: List[str] = []
+    current: List[str] = []
+    escaped = False
+    for ch in line:
+        if escaped:
+            current.append(ch)
+            escaped = False
+            continue
+        if ch == "\\":
+            escaped = True
+            continue
+        if ch == ":":
+            parts.append("".join(current))
+            current = []
+            continue
+        current.append(ch)
+    parts.append("".join(current))
+    return parts
+
+
+def list_devices() -> List[Dict[str, str]]:
+    ok, out, _ = run_nmcli(["-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", "status"])
+    if not ok and not out:
+        return []
+    devices: List[Dict[str, str]] = []
+    for raw in out.splitlines():
+        if not raw.strip():
+            continue
+        parts = split_terse_line(raw.strip())
+        while len(parts) < 4:
+            parts.append("")
+        device, dev_type, state, connection = (p.strip() for p in parts[:4])
+        if dev_type not in ("wifi", "ethernet"):
+            continue
+        devices.append(
+            {
+                "device": device,
+                "type": dev_type,
+                "state": state,
+                "connection": "" if connection in ("--", "N/A") else connection,
+            }
+        )
+    return devices
+
+
+def get_wifi_device() -> Optional[Dict[str, str]]:
+    for dev in list_devices():
+        if dev["type"] == "wifi":
+            return dev
+    return None
+
+
+def get_ethernet_device() -> Optional[Dict[str, str]]:
+    for dev in list_devices():
+        if dev["type"] == "ethernet":
+            return dev
+    return None
+
+
+def get_ipv4_addresses() -> List[Dict[str, Any]]:
+    if not shutil.which("ip"):
+        return []
+    try:
+        out = subprocess.check_output(
+            ["ip", "-4", "-o", "addr", "show", "scope", "global"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=IP_ADDR_TIMEOUT_SEC,
+        )
+    except Exception:
+        return []
+
+    addresses: List[Dict[str, Any]] = []
+    for line in out.splitlines():
+        match = re.match(r"^\d+:\s+(\S+)\s+inet\s+(\d+\.\d+\.\d+\.\d+)/(\d+)", line.strip())
+        if not match:
+            continue
+        iface, ip_addr, prefix = match.groups()
+        addresses.append({"interface": iface, "ip": ip_addr, "prefix": int(prefix)})
+    return addresses
+
+
+def get_default_gateway() -> Optional[str]:
+    if not shutil.which("ip"):
+        return None
+    try:
+        out = subprocess.check_output(
+            ["ip", "-4", "route", "show", "default"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=IP_ADDR_TIMEOUT_SEC,
+        )
+    except Exception:
+        return None
+    for line in out.splitlines():
+        parts = line.split()
+        if "via" in parts:
+            idx = parts.index("via")
+            if idx + 1 < len(parts):
+                return parts[idx + 1]
+    return None
+
+
+def get_dns_servers() -> List[str]:
+    servers: List[str] = []
+    try:
+        for line in Path("/etc/resolv.conf").read_text(encoding="utf-8", errors="ignore").splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[0] == "nameserver" and parts[1] != "127.0.0.53":
+                if parts[1] not in servers:
+                    servers.append(parts[1])
+    except OSError:
+        pass
+    return servers
+
+
+def has_internet(timeout_sec: float = 1.5) -> bool:
+    for host, port in (("1.1.1.1", 53), ("8.8.8.8", 53), ("9.9.9.9", 53)):
+        try:
+            with socket.create_connection((host, port), timeout=timeout_sec):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _connection_ipv4_config(conn_name: str) -> Dict[str, Any]:
+    if not conn_name:
+        return {}
+    ok, out, _ = run_nmcli(
+        ["-t", "-f", "ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns", "connection", "show", conn_name],
+        timeout_sec=8,
+    )
+    if not ok:
+        return {}
+    cfg: Dict[str, Any] = {}
+    for line in out.splitlines():
+        parts = split_terse_line(line)
+        if len(parts) < 2:
+            continue
+        key, val = parts[0], ":".join(parts[1:])
+        if key == "ipv4.method":
+            cfg["method"] = val or "auto"
+        elif key == "ipv4.addresses":
+            cfg["addresses"] = [] if val in ("", "--") else val.split(", ")
+        elif key == "ipv4.gateway":
+            cfg["gateway"] = "" if val in ("", "--") else val
+        elif key == "ipv4.dns":
+            cfg["dns"] = [] if val in ("", "--") else val.split(", ")
+    return cfg
+
+
+def get_status() -> Dict[str, Any]:
+    devices = list_devices()
+    addresses = get_ipv4_addresses()
+    primary = addresses[0] if addresses else None
+    gateway = get_default_gateway()
+    dns = get_dns_servers()
+    for dev in devices:
+        addr = next((a for a in addresses if a["interface"] == dev["device"]), None)
+        dev["ip"] = addr["ip"] if addr else None
+        dev["prefix"] = addr["prefix"] if addr else None
+        dev["gateway"] = gateway if addr else None
+        dev["dns"] = dns if addr else []
+        dev["ipv4"] = _connection_ipv4_config(dev["connection"]) if dev["connection"] else {}
+        dev["carrier"] = True
+        if dev["type"] == "ethernet":
+            dev["carrier"] = _ethernet_has_carrier(dev["device"])
+    wifi = next((d for d in devices if d["type"] == "wifi"), None)
+    eth = next((d for d in devices if d["type"] == "ethernet"), None)
+    online = has_internet() if primary else False
+    unmanaged = [d["device"] for d in devices if d["state"] == "unmanaged"]
+    return {
+        "nmcli_available": is_available(),
+        "online": online,
+        "has_ip": bool(primary),
+        "primary_ip": primary["ip"] if primary else None,
+        "primary_interface": primary["interface"] if primary else None,
+        "gateway": gateway,
+        "dns": dns,
+        "wifi": wifi,
+        "ethernet": eth,
+        "devices": devices,
+        "unmanaged_devices": unmanaged,
+        "needs_nm_migration": bool(unmanaged) and bool(list(Path("/etc/netplan").glob("*.yaml"))),
+        "hostname": socket.gethostname(),
+    }
+
+
+def _ethernet_has_carrier(device: str) -> bool:
+    try:
+        operstate = Path(f"/sys/class/net/{device}/operstate").read_text(encoding="utf-8").strip()
+        return operstate in ("up", "unknown")
+    except OSError:
+        return False
+
+
+def scan_wifi() -> List[Dict[str, Any]]:
+    ok, out, err = run_nmcli(
+        ["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", "auto"],
+        timeout_sec=25,
+    )
+    if not ok and not out:
+        raise RuntimeError(err or "Failed to scan Wi-Fi networks")
+
+    dedup: Dict[str, Dict[str, Any]] = {}
+    for raw in out.splitlines():
+        if not raw.strip():
+            continue
+        parts = split_terse_line(raw.strip())
+        while len(parts) < 4:
+            parts.append("")
+        in_use_raw, ssid_raw, signal_raw, security_raw = parts[:4]
+        ssid = ssid_raw.strip()
+        if not ssid:
+            continue
+        try:
+            signal = int(signal_raw)
+        except (TypeError, ValueError):
+            signal = 0
+        security = security_raw.strip()
+        if security in ("", "--"):
+            security = "open"
+        candidate = {
+            "ssid": ssid,
+            "signal": max(0, min(100, signal)),
+            "security": security,
+            "in_use": in_use_raw.strip() == "*",
+        }
+        existing = dedup.get(ssid)
+        if (
+            existing is None
+            or (candidate["in_use"] and not existing["in_use"])
+            or candidate["signal"] > existing["signal"]
+        ):
+            dedup[ssid] = candidate
+
+    networks = list(dedup.values())
+    networks.sort(key=lambda item: (not item["in_use"], -item["signal"], item["ssid"].lower()))
+    return networks
+
+
+def validate_ipv4_settings(
+    method: str,
+    address: Optional[str] = None,
+    prefix: Optional[Any] = None,
+    gateway: Optional[str] = None,
+    dns: Optional[Any] = None,
+) -> Dict[str, Any]:
+    method_norm = str(method or "auto").strip().lower()
+    if method_norm in ("dhcp", "auto"):
+        return {"method": "auto"}
+    if method_norm not in ("manual", "static"):
+        raise ValueError("method must be dhcp or manual")
+    if not address:
+        raise ValueError("IP address is required for manual configuration")
+    try:
+        ip_obj = ipaddress.IPv4Address(str(address).strip())
+    except ValueError as exc:
+        raise ValueError(f"Invalid IPv4 address: {address}") from exc
+
+    prefix_val: Optional[int] = None
+    if prefix is not None and str(prefix).strip() != "":
+        raw_prefix = str(prefix).strip().lstrip("/")
+        if "." in raw_prefix:
+            try:
+                prefix_val = ipaddress.IPv4Network(f"0.0.0.0/{raw_prefix}").prefixlen
+            except ValueError as exc:
+                raise ValueError(f"Invalid netmask: {prefix}") from exc
+        else:
+            try:
+                prefix_val = int(raw_prefix)
+            except ValueError as exc:
+                raise ValueError(f"Invalid prefix: {prefix}") from exc
+            if prefix_val < 1 or prefix_val > 32:
+                raise ValueError("Prefix must be between 1 and 32")
+    else:
+        prefix_val = 24
+
+    gw_val = ""
+    if gateway and str(gateway).strip():
+        try:
+            gw_val = str(ipaddress.IPv4Address(str(gateway).strip()))
+        except ValueError as exc:
+            raise ValueError(f"Invalid gateway: {gateway}") from exc
+
+    dns_list: List[str] = []
+    if dns:
+        raw_items = dns.split(",") if isinstance(dns, str) else list(dns)
+        for item in raw_items:
+            text = str(item).strip()
+            if not text:
+                continue
+            try:
+                dns_list.append(str(ipaddress.IPv4Address(text)))
+            except ValueError as exc:
+                raise ValueError(f"Invalid DNS server: {text}") from exc
+
+    return {
+        "method": "manual",
+        "address": str(ip_obj),
+        "prefix": prefix_val,
+        "gateway": gw_val,
+        "dns": dns_list,
+    }
+
+
+def _find_connection_for_device(device: str, preferred: str = "") -> Optional[str]:
+    if preferred:
+        return preferred
+    ok, out, _ = run_nmcli(["-t", "-f", "GENERAL.CONNECTION", "device", "show", device], timeout_sec=8)
+    if ok and out:
+        val = split_terse_line(out.splitlines()[0])
+        if len(val) >= 2 and val[1] not in ("", "--"):
+            return val[1]
+    return None
+
+
+def _apply_ipv4_to_connection(conn_name: str, ipv4: Dict[str, Any]) -> Tuple[bool, str]:
+    if ipv4["method"] == "auto":
+        args = [
+            "connection", "modify", conn_name,
+            "ipv4.method", "auto",
+            "ipv4.addresses", "",
+            "ipv4.gateway", "",
+            "ipv4.dns", "",
+            "ipv4.ignore-auto-dns", "no",
+        ]
+    else:
+        dns_csv = ",".join(ipv4.get("dns") or [])
+        args = [
+            "connection", "modify", conn_name,
+            "ipv4.method", "manual",
+            "ipv4.addresses", f"{ipv4['address']}/{ipv4['prefix']}",
+            "ipv4.gateway", ipv4.get("gateway") or "",
+            "ipv4.dns", dns_csv,
+        ]
+    ok, _out, err = run_nmcli(args, timeout_sec=15)
+    if not ok:
+        return False, err or f"Failed to update {conn_name}"
+    up_ok, up_out, up_err = run_nmcli(["connection", "up", conn_name], timeout_sec=35)
+    if not up_ok:
+        return False, up_err or up_out or f"Failed to bring up {conn_name}"
+    return True, "OK"
+
+
+def connect_wifi(
+    ssid: str,
+    password: Optional[str] = None,
+    hidden: bool = False,
+    ipv4: Optional[Dict[str, Any]] = None,
+    device: Optional[str] = None,
+) -> Tuple[bool, str]:
+    ssid_clean = str(ssid or "").strip()
+    if not ssid_clean:
+        return False, "SSID is required"
+    if len(ssid_clean.encode("utf-8")) > 32:
+        return False, "SSID must be at most 32 bytes"
+    if password and len(password) < 8:
+        return False, "Wi-Fi password must be at least 8 characters"
+
+    wifi_dev = device or (get_wifi_device() or {}).get("device")
+    command = ["device", "wifi", "connect", ssid_clean]
+    if password:
+        command.extend(["password", password])
+    if hidden:
+        command.extend(["hidden", "yes"])
+    if wifi_dev:
+        command.extend(["ifname", wifi_dev])
+
+    ok, out, err = run_nmcli(command, timeout_sec=45)
+    if not ok:
+        msg = (err or out or "Failed to connect to Wi-Fi").strip()
+        return False, _humanize_nmcli_error(msg)
+
+    if ipv4:
+        parsed = validate_ipv4_settings(
+            ipv4.get("method", "auto"),
+            ipv4.get("address"),
+            ipv4.get("prefix"),
+            ipv4.get("gateway"),
+            ipv4.get("dns"),
+        )
+        conn = _find_connection_for_device(wifi_dev or "", ssid_clean)
+        if not conn:
+            return False, "Connected, but NetworkManager connection profile was not found"
+        applied, msg = _apply_ipv4_to_connection(conn, parsed)
+        if not applied:
+            return False, msg
+
+    return True, out or f"Connected to {ssid_clean}"
+
+
+def configure_interface_ipv4(
+    kind: str,
+    method: str,
+    address: Optional[str] = None,
+    prefix: Optional[Any] = None,
+    gateway: Optional[str] = None,
+    dns: Optional[Any] = None,
+    device: Optional[str] = None,
+) -> Tuple[bool, str]:
+    parsed = validate_ipv4_settings(method, address, prefix, gateway, dns)
+    target_dev = device
+    if not target_dev:
+        dev = get_wifi_device() if kind == "wifi" else get_ethernet_device()
+        target_dev = (dev or {}).get("device")
+    if not target_dev:
+        return False, f"No {kind} interface found"
+
+    conn = _find_connection_for_device(target_dev)
+    if not conn:
+        if kind == "ethernet":
+            conn = "DSign LAN"
+            add_ok, _out, err = run_nmcli(
+                ["connection", "add", "type", "ethernet", "ifname", target_dev, "con-name", conn],
+                timeout_sec=10,
+            )
+            if not add_ok:
+                return False, err or "Failed to create Ethernet connection"
+        else:
+            return False, "Connect to a Wi-Fi network first before changing its IP settings"
+
+    return _apply_ipv4_to_connection(conn, parsed)
+
+
+def _humanize_nmcli_error(msg: str) -> str:
+    low = msg.lower()
+    if "secrets were required" in low or "password" in low and "wrong" in low:
+        return "Неверный пароль Wi-Fi"
+    if "no network with ssid" in low:
+        return "Сеть с таким SSID не найдена (проверьте имя или включите «Скрытая сеть»)"
+    if "not managed" in low or "unmanaged" in low:
+        return "Интерфейс не управляется NetworkManager (нужна миграция с networkd)"
+    if "insufficient privileges" in low or "not authorized" in low:
+        return "Недостаточно прав для настройки сети (polkit)"
+    if "timed out" in low:
+        return "Таймаут подключения к Wi-Fi"
+    return msg

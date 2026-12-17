@@ -222,6 +222,11 @@ def init_api_routes(api_bp, services):
     ) -> None:
         _netassist_env_path.parent.mkdir(parents=True, exist_ok=True)
         wifi_on_display = interactive and (debug or force_prompt)
+        netsetup_on_boot = "1"
+        if _netassist_env_path.is_file():
+            for line in _netassist_env_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+                if line.startswith("DSIGN_NETSETUP_ON_BOOT="):
+                    netsetup_on_boot = line.split("=", 1)[1].strip() or "1"
         body = (
             "# Written by Digital Signage Settings\n"
             f"DSIGN_NETWORK_ASSISTANT_INTERACTIVE={'1' if interactive else '0'}\n"
@@ -230,6 +235,7 @@ def init_api_routes(api_bp, services):
             f"DSIGN_NETWORK_WIFI_ON_DISPLAY={'1' if wifi_on_display else '0'}\n"
             f"DSIGN_NETWORK_STATUS_DISPLAY_SEC={max(3, min(120, int(status_display_sec or 10)))}\n"
             f"DSIGN_NETWORK_WIFI_PROMPT_SEC={60 if wifi_on_display else 0}\n"
+            f"DSIGN_NETSETUP_ON_BOOT={netsetup_on_boot}\n"
         )
         _netassist_env_path.write_text(body, encoding="utf-8")
         try:
@@ -1544,47 +1550,24 @@ def init_api_routes(api_bp, services):
     @api_bp.route('/system/network/wifi/setup-on-display', methods=['POST'])
     @login_required
     def wifi_setup_on_display():
-        """Release MPV DRM and open nmtui on the HDMI display (same screen as content)."""
+        """Open the styled network setup modal on the HDMI/Wayland display (same screen as content)."""
         try:
             if not _is_admin_user():
                 return jsonify({"success": False, "error": "Unauthorized"}), 403
-            marker = Path("/run/dsign/wifi-on-display-force")
-            try:
-                marker.parent.mkdir(parents=True, exist_ok=True)
-                marker.write_text("1", encoding="utf-8")
-            except Exception as e:
-                return jsonify({"success": False, "error": f"Cannot create force marker: {e}"}), 500
-            try:
-                probe = subprocess.run(
-                    ["sudo", "-n", "/usr/local/bin/dsign-wifi-on-display", "--preflight"],
-                    capture_output=True,
-                    text=True,
-                    timeout=8.0,
-                )
-            except FileNotFoundError:
-                return jsonify({"success": False, "error": "sudo not found"}), 500
-            except subprocess.TimeoutExpired:
-                return jsonify({"success": False, "error": "preflight timed out"}), 504
-            except Exception as e:
-                return jsonify({"success": False, "error": str(e)}), 500
-            if probe.returncode != 0:
-                msg = (probe.stderr or probe.stdout or "").strip() or f"exit {probe.returncode}"
-                msg_l = msg.lower()
-                if "password is required" in msg_l or "interactive authentication" in msg_l:
-                    msg = "sudoers not configured (NOPASSWD) for /usr/local/bin/dsign-wifi-on-display"
-                return jsonify({"success": False, "error": msg}), 403
             try:
                 subprocess.Popen(
-                    ["sudo", "-n", "/usr/local/bin/dsign-wifi-on-display"],
+                    ["sudo", "-n", "/usr/local/bin/dsign-netsetup-launch", "open"],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     start_new_session=True,
                 )
+            except FileNotFoundError:
+                return jsonify({"success": False, "error": "sudo not found"}), 500
             except Exception as e:
                 return jsonify({"success": False, "error": str(e)}), 500
-            return jsonify({"success": True, "message": "Wi-Fi setup started on display"})
+            return jsonify({"success": True, "message": "Network setup opened on display"})
         except Exception as e:
-            current_app.logger.error(f"Error starting Wi-Fi on display: {str(e)}", exc_info=True)
+            current_app.logger.error(f"Error starting network setup on display: {str(e)}", exc_info=True)
             return jsonify({"success": False, "error": str(e)}), 500
 
     @api_bp.route('/system/network/wifi/connect', methods=['POST'])

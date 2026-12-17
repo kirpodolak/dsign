@@ -1,0 +1,18 @@
+[Unit]
+Description=DSign On-Display Network Setup Backend
+After=network.target NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+Environment=DSIGN_PROJECT_ROOT=/opt/dsign
+ExecStart=/opt/dsign/.venv/bin/python /usr/local/bin/dsign-netsetupd
+Restart=always
+RestartSec=2s
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Run the localhost backend for the on-display network setup modal."""
+from __future__ import annotations
+
+import logging
+import os
+import sys
+
+PROJECT_ROOT = os.getenv("DSIGN_PROJECT_ROOT", "/opt/dsign")
+if os.path.isdir(os.path.join(PROJECT_ROOT, "dsign")) and PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
+
+from dsign.services.netsetup_server import create_server  # noqa: E402
+
+
+def main() -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    host = os.getenv("DSIGN_NETSETUP_HOST", "127.0.0.1")
+    port = int(os.getenv("DSIGN_NETSETUP_PORT", "5099"))
+    server = create_server(host=host, port=port)
+    logging.getLogger(__name__).info("dsign-netsetupd listening on http://%s:%s", host, port)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Hotkey entrypoint (invoked by labwc as user dsign): toggle the on-display network setup modal.
+set -euo pipefail
+
+if [ "${EUID:-$(id -u)}" -eq 0 ]; then
+  exec /usr/local/bin/dsign-netsetup-launch --toggle
+fi
+
+exec sudo -n /usr/local/bin/dsign-netsetup-launch --toggle
