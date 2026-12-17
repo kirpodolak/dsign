@@ -3,7 +3,7 @@
  */
 import { fetchAPI } from './utils/api.js';
 import { showAlert, showError } from './utils/alerts.js';
-import { t, getUiLang, applyI18n } from './i18n.js';
+import { t, getUiLang, applyI18n } from './i18n.js?v=20261217';
 
 const HOUR_START = 0;
 const HOUR_END = 23;
