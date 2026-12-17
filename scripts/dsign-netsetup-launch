@@ -29,6 +29,16 @@ load_wayland_env() {
   export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=${RUNTIME_DIR}/bus}"
 }
 
+focus_modal() {
+  load_wayland_env
+  sudo -u "$DSIGN_USER" env XDG_RUNTIME_DIR="$RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+    wlrctl toplevel focus "app_id:chrome-127.0.0.1__-Default" 2>/dev/null || \
+  sudo -u "$DSIGN_USER" env XDG_RUNTIME_DIR="$RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+    wlrctl toplevel focus "app_id:dsign-netsetup" 2>/dev/null || \
+  sudo -u "$DSIGN_USER" env XDG_RUNTIME_DIR="$RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+    wlrctl toplevel focus "title:.*Настройка сети.*" 2>/dev/null || true
+}
+
 mpv_pause() {
   local pause_val="$1"
   [ -S "$MPV_SOCKET" ] || return 0
@@ -82,9 +92,7 @@ if is_running; then
     stop_modal
     exit 0
   fi
-  load_wayland_env
-  sudo -u "$DSIGN_USER" env XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
-    wlrctl toplevel focus "app_id:dsign-netsetup" 2>/dev/null || true
+  focus_modal
   exit 0
 fi
 
@@ -203,15 +211,14 @@ sudo -u "$DSIGN_USER" env \
     --log-level=3 \
     --no-crashpad \
     --disable-breakpad \
-    --window-size=1920,1080 &
+    --start-fullscreen &
 BROWSER_PID=$!
 echo "$BROWSER_PID" > "$PID_FILE"
 
 (
-  for _ in 1 2 3 4 5; do
-    sleep 0.8
-    sudo -u "$DSIGN_USER" env XDG_RUNTIME_DIR="$RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
-      wlrctl toplevel focus "app_id:dsign-netsetup" 2>/dev/null || true
+  for _ in 1 2 3 4 5 6; do
+    sleep 0.7
+    focus_modal
   done
 ) &
 FOCUS_PID=$!

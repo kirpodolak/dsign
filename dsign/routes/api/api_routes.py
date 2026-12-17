@@ -1555,16 +1555,21 @@ def init_api_routes(api_bp, services):
             if not _is_admin_user():
                 return jsonify({"success": False, "error": "Unauthorized"}), 403
             try:
-                subprocess.Popen(
+                proc = subprocess.Popen(
                     ["sudo", "-n", "/usr/local/bin/dsign-netsetup-launch", "open"],
                     stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                    text=True,
                     start_new_session=True,
                 )
             except FileNotFoundError:
                 return jsonify({"success": False, "error": "sudo not found"}), 500
             except Exception as e:
                 return jsonify({"success": False, "error": str(e)}), 500
+            time.sleep(0.8)
+            if proc.poll() is not None and proc.returncode != 0:
+                err = (proc.stderr.read() if proc.stderr else "").strip()
+                return jsonify({"success": False, "error": err or f"exit {proc.returncode}"}), 500
             return jsonify({"success": True, "message": "Network setup opened on display"})
         except Exception as e:
             current_app.logger.error(f"Error starting network setup on display: {str(e)}", exc_info=True)

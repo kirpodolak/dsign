@@ -618,12 +618,22 @@ export class SettingsManager {
                         title="${t('network_assistant_boot_tooltip', lang)}"
                         aria-label="${t('network_assistant_boot_tooltip', lang)}"><span class="svc-mini-toggle__text">${this._networkAssistToggleLabel(bootMode, lang)}</span></button>`
                 : '';
+            const netsetupBlock = e.key === 'network-assistant'
+                ? `<button type="button"
+                        class="svc-action-btn"
+                        data-action="open-netsetup"
+                        data-i18n-title="network_setup_on_display_tooltip"
+                        data-i18n-aria="network_setup_on_display_tooltip"
+                        title="${t('network_setup_on_display_tooltip', lang)}"
+                        aria-label="${t('network_setup_on_display_tooltip', lang)}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></button>`
+                : '';
             return `
                 <div class="svc-tile ${accent}" data-svc="${e.key}">
                     <div class="svc-row svc-row--top">
                         <div class="${nmCls}" title="${e.nameFull}">${e.label}</div>
                         <div class="svc-actions">
                             ${toggleBlock}
+                            ${netsetupBlock}
                             <button type="button"
                                     class="svc-action-btn"
                                     data-action="restart"
@@ -638,6 +648,29 @@ export class SettingsManager {
 
         grid.innerHTML = html;
         applyI18n();
+    }
+
+    async _openNetworkSetupOnDisplay(btnEl) {
+        const lang = getUiLang();
+        try {
+            if (btnEl) btnEl.disabled = true;
+            const resp = await fetch('/api/system/network/wifi/setup-on-display', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCSRFToken(),
+                },
+                credentials: 'include',
+                body: JSON.stringify({}),
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || !data.success) throw new Error(data.error || `HTTP ${resp.status}`);
+            showAlert(t('network_setup_on_display_opened', lang), 'success');
+        } catch (err) {
+            showAlert(err.message || 'Failed to open network setup on display', 'error');
+        } finally {
+            if (btnEl) btnEl.disabled = false;
+        }
     }
 
     _svcActionRipple(btn, pointerEv) {
@@ -1290,6 +1323,11 @@ export class SettingsManager {
             }
 
             const svcBtn = e.target?.closest?.('.svc-action-btn');
+            if (svcBtn?.dataset?.action === 'open-netsetup') {
+                this._svcActionRipple(svcBtn, e);
+                this._openNetworkSetupOnDisplay(svcBtn).catch(() => {});
+                return;
+            }
             if (svcBtn?.dataset?.action === 'restart') {
                 this._svcActionRipple(svcBtn, e);
                 const key = svcBtn.dataset.serviceKey;

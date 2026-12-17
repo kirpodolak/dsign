@@ -148,5 +148,13 @@ def test_launcher_and_ui_contract_for_4k_and_translate():
     assert "@media (min-width: 1800px)" in ui
     assert 'd.setdefault("translate", {})["enabled"] = False' in launcher
     assert "--class=dsign-netsetup" in launcher
+    assert "app_id:chrome-127.0.0.1__-Default" in launcher
     assert "pkill -x chrome" not in launcher
     assert "setsid" in toggle
+
+    rc_xml = (root / "deploy" / "labwc" / "rc.xml").read_text(encoding="utf-8")
+    assert 'identifier="chrome-127.0.0.1__-Default"' in rc_xml
+    assert "C-A-Cyrillic_te" in rc_xml
+
+    settings_js = (root / "dsign" / "static" / "js" / "settings.js").read_text(encoding="utf-8")
+    assert "/api/system/network/wifi/setup-on-display" in settings_js
