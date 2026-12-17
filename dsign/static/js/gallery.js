@@ -217,7 +217,9 @@ class MediaGallery {
       if (isBackground && unchanged) {
         return;
       }
-      this.renderGallery(this.currentFiles, { animate: !isBackground });
+      const shouldAnimate = !this._hasRenderedGallery && !isBackground;
+      this.renderGallery(this.currentFiles, { animate: shouldAnimate });
+      this._hasRenderedGallery = true;
     } catch (error) {
       console.error('Failed to load media files:', error);
       if (window.App?.Alerts?.show) {

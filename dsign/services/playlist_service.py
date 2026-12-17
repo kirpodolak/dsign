@@ -577,13 +577,23 @@ class PlaylistService:
         if not playlist:
             raise ValueError(f"Playlist {playlist_id} not found")
 
+        ext_svc = getattr(current_app, "external_media_service", None)
         items: List[Dict[str, Any]] = []
         for f in sorted(playlist.files or [], key=lambda x: (int(x.order or 0), int(x.id or 0))):
             fn = f.file_name
             is_ext = str(fn).startswith("ext-")
             lower = str(fn).lower()
             ext_part = lower.rsplit(".", 1)[-1] if "." in lower else ""
-            is_video = is_ext or ext_part in {"mp4", "avi", "webm", "mov", "mkv", "m4v"}
+            title = fn
+            is_web = False
+            provider = None
+            if is_ext and ext_svc is not None:
+                row = ext_svc.get_by_key(str(fn))
+                if row is not None:
+                    title = str(getattr(row, "title", "") or fn)
+                    provider = str(getattr(row, "provider", "") or "") or None
+                    is_web = (provider or "").lower() == "webpage"
+            is_video = (is_ext and not is_web) or ext_part in {"mp4", "avi", "webm", "mov", "mkv", "m4v"}
             is_audio = (not is_ext) and ext_part in {
                 "mp3", "wav", "ogg", "oga", "flac", "m4a", "aac", "opus"
             }
@@ -591,6 +601,9 @@ class PlaylistService:
                 {
                     "id": f.id,
                     "file_name": fn,
+                    "title": title,
+                    "provider": provider,
+                    "is_web": is_web,
                     "order": f.order,
                     "duration": f.duration,
                     "muted": bool(getattr(f, "muted", False)),

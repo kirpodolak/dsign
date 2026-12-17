@@ -157,3 +157,110 @@ def test_web_launch_rejects_non_http_url():
         timeout=5,
     )
     assert proc.returncode == 2
+
+
+def test_get_status_skips_mpv_ipc_while_web_viewer_active(null_logger, tmp_path):
+    pm = PlaylistManager(null_logger, None, str(tmp_path), MagicMock(), MagicMock(), MagicMock())
+    row = MagicMock()
+    row.status = "playing"
+    row.playlist_id = 4
+    row.source = "manual"
+    row.rule_id = None
+    row.previous_source = None
+    row.previous_rule_id = None
+    row.previous_playlist_id = None
+    pm.db_session.query.return_value.get.return_value = row
+    pm._web_viewer = MagicMock()
+    pm._web_viewer.is_active.return_value = True
+    pm._get_mpv_playback_snapshot = MagicMock(side_effect=AssertionError("IPC must not be called"))
+    pm._mpv_get_light = MagicMock(side_effect=AssertionError("IPC must not be called"))
+    pm._mpv_has_active_media = MagicMock(side_effect=AssertionError("IPC must not be called"))
+    pm._get_loop_position_snapshot = MagicMock(return_value=(0, 1))
+    pm._get_current_media_label = MagicMock(return_value="Реверс · Экраны гимназии")
+
+    st = pm.get_status()
+    assert st["status"] == "playing"
+    assert st["playlist_id"] == 4
+    assert st["web_viewer_active"] is True
+    assert st["idle_logo"] is False
+    assert st["stale_playing"] is False
+
+
+def test_playlist_items_include_external_titles(tmp_path):
+    from dsign.extensions import db
+    from dsign.models import ExternalMedia, Playlist, PlaylistFiles
+    from dsign.services.playlist_service import PlaylistService
+
+    app = Flask(__name__)
+    app.config.update(SQLALCHEMY_DATABASE_URI="sqlite:///:memory:", SQLALCHEMY_TRACK_MODIFICATIONS=False)
+    db.init_app(app)
+    with app.app_context():
+        db.create_all()
+        pl = Playlist(name="Web PL")
+        db.session.add(pl)
+        db.session.commit()
+        ext = ExternalMedia(url="https://screens.example/", provider="webpage", title="Реверс · Экраны гимназии")
+        db.session.add(ext)
+        db.session.commit()
+        db.session.add(PlaylistFiles(playlist_id=pl.id, file_name=f"ext-{ext.id}", order=1, duration=30))
+        db.session.commit()
+
+        app.external_media_service = ExternalMediaService(db.session, str(tmp_path), MagicMock())
+        svc = PlaylistService(db.session)
+        out = svc.get_playlist_items(pl.id)
+        item = out["items"][0]
+        assert item["title"] == "Реверс · Экраны гимназии"
+        assert item["is_web"] is True
+        assert item["is_video"] is False
+
+
+def test_thumbnail_endpoint_does_not_block_on_ffmpeg(tmp_path):
+    import importlib
+    from dsign.extensions import db, login_manager
+    from dsign.models import User
+    from dsign.routes import create_blueprints
+    from dsign.routes.api.api_routes import init_api_routes
+    from dsign.services.thumbnail_service import ThumbnailService
+
+    api_mod = importlib.import_module("dsign.routes.api.api_routes")
+
+    app = Flask(__name__, static_folder=str(_REPO_ROOT / "dsign" / "static"))
+    app.config.update(
+        TESTING=True,
+        SECRET_KEY="t",
+        SQLALCHEMY_DATABASE_URI="sqlite:///:memory:",
+        SQLALCHEMY_TRACK_MODIFICATIONS=False,
+        UPLOAD_FOLDER=str(tmp_path),
+        THUMBNAIL_FOLDER=str(tmp_path / "thumbs"),
+    )
+    db.init_app(app)
+    login_manager.init_app(app)
+
+    @login_manager.user_loader
+    def _load_user(user_id):
+        return User(id=int(user_id), username="admin", is_admin=True)
+    (tmp_path / "clip.mp4").write_bytes(b"\x00" * 100)
+    ts = ThumbnailService(
+        upload_folder=str(tmp_path),
+        thumbnail_folder=str(tmp_path / "thumbs"),
+        logger=MagicMock(),
+    )
+    ts.generate_thumbnail = MagicMock(side_effect=lambda fn: time.sleep(2.0))
+    app.thumbnail_service = ts
+    app.external_media_service = MagicMock()
+    app.external_media_service.get_by_key.return_value = None
+    app.external_media_service.get_cached_thumbnail_path.return_value = None
+
+    _main_bp, api_bp = create_blueprints()
+    init_api_routes(api_bp, {"file_service": MagicMock(), "playback_service": MagicMock()})
+    app.register_blueprint(api_bp)
+
+    with app.test_client() as c:
+        with c.session_transaction() as sess:
+            sess["_user_id"] = "1"
+            sess["_fresh"] = True
+        t0 = time.monotonic()
+        resp = c.get("/api/media/thumbnail/clip.mp4")
+        elapsed = time.monotonic() - t0
+    assert resp.status_code == 200
+    assert elapsed < 0.5, f"thumbnail endpoint blocked for {elapsed:.2f}s"

@@ -349,7 +349,8 @@ export class AddToPlaylistModal {
 
       const name = document.createElement('div');
       name.className = 'pl-add-tile__name';
-      name.textContent = fn;
+      name.textContent = file.external?.title || fn;
+      name.title = file.external?.title || fn;
 
       const badge = document.createElement('div');
       badge.className = 'pl-add-tile__badge';

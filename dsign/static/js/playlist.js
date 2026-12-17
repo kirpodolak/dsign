@@ -288,6 +288,8 @@ export class PlaylistManager {
             const list = (itemsData.items || []).slice().sort((a, b) => (a.order || 0) - (b.order || 0));
             const files = list.map((it) => ({
                 filename: it.file_name,
+                title: it.title || it.file_name,
+                is_web: Boolean(it.is_web),
                 duration: it.duration,
                 muted: Boolean(it.muted),
                 is_video: Boolean(it.is_video),
@@ -424,7 +426,7 @@ export class PlaylistManager {
 
             const nameTd = document.createElement('td');
             nameTd.className = 'playlist-col-name';
-            nameTd.textContent = file.filename;
+            nameTd.textContent = file.title || file.filename;
 
             const muteTd = document.createElement('td');
             muteTd.className = 'playlist-col-mute';

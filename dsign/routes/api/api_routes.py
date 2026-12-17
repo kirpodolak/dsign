@@ -42,6 +42,42 @@ import re
 # Import service classes directly from their modules (dsign.services no longer re-exports them).
 
 thumbnail_lock = Lock()
+_thumb_gen_executor = None
+_thumb_gen_pending: set[str] = set()
+_thumb_gen_pending_lock = Lock()
+
+
+def _schedule_thumbnail_generation(app, filename: str) -> None:
+    """Queue thumbnail generation off the request path so gallery/modal never waits on ffmpeg."""
+    global _thumb_gen_executor
+    key = str(filename or "")
+    if not key:
+        return
+    with _thumb_gen_pending_lock:
+        if key in _thumb_gen_pending:
+            return
+        _thumb_gen_pending.add(key)
+        if _thumb_gen_executor is None:
+            from concurrent.futures import ThreadPoolExecutor
+
+            _thumb_gen_executor = ThreadPoolExecutor(
+                max_workers=1, thread_name_prefix="dsign-thumb"
+            )
+        executor = _thumb_gen_executor
+
+    app_obj = app._get_current_object() if hasattr(app, "_get_current_object") else app
+
+    def _run() -> None:
+        try:
+            with app_obj.app_context():
+                app_obj.thumbnail_service.generate_thumbnail(key)
+        except Exception:
+            pass
+        finally:
+            with _thumb_gen_pending_lock:
+                _thumb_gen_pending.discard(key)
+
+    executor.submit(_run)
 
 
 def _parse_sysfs_temp_millicelsius(raw: str) -> float | None:
@@ -3694,24 +3730,17 @@ def init_api_routes(api_bp, services):
                     max_age=86400
                 )
         
-            # Генерация новой миниатюры
-            thumb_path = current_app.thumbnail_service.generate_thumbnail(filename)
-            if thumb_path:
-                return send_from_directory(
-                    current_app.thumbnail_service.thumbnail_folder,
-                    thumb_path.name,
-                    mimetype='image/jpeg',
-                    max_age=86400
-                )
-            
+            # Генерация новой миниатюры — в фоне, чтобы не блокировать открытие галереи/модалки на ffmpeg.
+            _schedule_thumbnail_generation(current_app, filename)
+
         except Exception as e:
             current_app.logger.error(f"Thumbnail error: {str(e)}")
-        
-        # Fallback
+
+        # Fallback (short cache so a freshly generated thumbnail is picked up shortly).
         return send_from_directory(
             current_app.static_folder,
             'images/default-preview.jpg',
-            max_age=3600
+            max_age=3
         )
             
     @api_bp.route('/debug/thumbnails', methods=['GET'])

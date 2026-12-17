@@ -3467,6 +3467,44 @@ class PlaylistManager:
             except Exception:
                 cache_state = {}
 
+        if self._web_viewer.is_active():
+            item_index, item_count = self._get_loop_position_snapshot()
+            with self._override_lock:
+                override_active = bool(self._playlist_single_pass)
+                override_return = (
+                    dict(self._override_return_ctx) if self._override_return_ctx else None
+                )
+            return {
+                'status': status.status if status else 'playing',
+                'playlist_id': status.playlist_id if status else self._active_playlist_id,
+                'source': (status.source or 'manual') if status else 'manual',
+                'rule_id': status.rule_id if status else None,
+                'previous_source': status.previous_source if status else None,
+                'previous_rule_id': status.previous_rule_id if status else None,
+                'previous_playlist_id': status.previous_playlist_id if status else None,
+                'item_index': item_index,
+                'item_count': item_count,
+                'media_key': self._last_loaded_media_key,
+                'time_pos': None,
+                'duration': None,
+                'is_network': True,
+                'mpv_responsive': True,
+                'web_viewer_active': True,
+                'thread_alive': self._any_play_threads_alive(),
+                'mpv_session_active': True,
+                'orphan_mpv': False,
+                'stale_playing': False,
+                'idle_logo': False,
+                'current_media': self._get_current_media_label(),
+                'settings': self._mpv_manager._current_settings,
+                'network_health': self.get_network_playback_health(),
+                'cache_state': cache_state,
+                'override': {
+                    'active': override_active,
+                    'return_to': override_return,
+                },
+            }
+
         item_index, item_count = self._get_loop_position_snapshot()
         media_key = self._last_loaded_media_key
         mpv_snap = self._get_mpv_playback_snapshot()
@@ -3560,6 +3598,7 @@ class PlaylistManager:
             'duration': mpv_snap.get("duration"),
             'is_network': bool(mpv_snap.get("is_network")),
             'mpv_responsive': bool(mpv_snap.get("mpv_responsive")),
+            'web_viewer_active': False,
             'thread_alive': thread_alive,
             'mpv_session_active': mpv_session,
             'orphan_mpv': bool(orphan_mpv),
