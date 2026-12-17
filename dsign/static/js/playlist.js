@@ -1,6 +1,6 @@
 import { t, getUiLang, applyI18n } from './i18n.js';
-import { AddToPlaylistModal } from './add-to-playlist-modal.js';
-import { audioFormatLabel } from './media-tile-ui.js';
+import { AddToPlaylistModal } from './add-to-playlist-modal.js?v=20261217';
+import { audioFormatLabel } from './media-tile-ui.js?v=20261217';
 
 const AUDIO_EXTENSIONS = ['mp3', 'wav', 'ogg', 'oga', 'flac', 'm4a', 'aac', 'opus'];
 

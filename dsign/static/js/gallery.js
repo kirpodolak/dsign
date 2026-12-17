@@ -4,7 +4,7 @@ import {
   audioFormatLabel,
   createAudioNotePreview,
   appendFormatBadge,
-} from './media-tile-ui.js';
+} from './media-tile-ui.js?v=20261217';
 
 // Utility functions
 function getFileExtension(filename) {
