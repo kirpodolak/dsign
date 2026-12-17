@@ -9,7 +9,8 @@ autoinstall:
   timezone: __TIMEZONE__
   identity:
     hostname: __HOSTNAME__
-    username: __ADMIN_USER__
+    realname: DSign Administrator
+    username: __OS_USER__
     password: "__ADMIN_PASSWORD_HASH__"
   ssh:
     install-server: true
@@ -21,9 +22,9 @@ autoinstall:
     - curl
     - ca-certificates
 __STORAGE_SECTION____NETWORK_SECTION__  late-commands:
+    - install -d -m 0755 /target/opt /target/etc/dsign
     - cp -a /cdrom/dsign /target/opt/dsign
     - chmod 0755 /target/opt/dsign/install.sh
-    - install -d -m 0755 /target/etc/dsign
     - printf '%s' '__ADMIN_PLAIN_PASSWORD__' > /target/etc/dsign/.initial-admin-pw
     - chmod 0600 /target/etc/dsign/.initial-admin-pw
-    - curtin in-target -- env DSIGN_ADMIN_USER=__ADMIN_USER__ DSIGN_ADMIN_PASSWORD_FILE=/etc/dsign/.initial-admin-pw __OFFLINE_ENV__ bash /opt/dsign/install.sh
+    - curtin in-target -- env DSIGN_ADMIN_PASSWORD_FILE=/etc/dsign/.initial-admin-pw __OFFLINE_ENV__ bash /opt/dsign/install.sh

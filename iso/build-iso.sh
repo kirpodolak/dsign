@@ -20,7 +20,7 @@ OFFLINE=0
 UNATTENDED=0
 KEEP_WORK=0
 OUT_ISO="${SCRIPT_DIR}/out/dsign-ubuntu-24.04-amd64.iso"
-ADMIN_USER="admin"
+OS_USER="dsign-admin"
 ADMIN_PASSWORD="admin"
 HOSTNAME="dsign"
 TIMEZONE="Europe/Moscow"
@@ -39,8 +39,8 @@ while [ $# -gt 0 ]; do
     --unattended) UNATTENDED=1; shift ;;
     --keep-work) KEEP_WORK=1; shift ;;
     --output) OUT_ISO="$2"; shift 2 ;;
-    --admin-user) ADMIN_USER="$2"; shift 2 ;;
-    --admin-password) ADMIN_PASSWORD="$2"; shift 2 ;;
+    --os-user|--admin-user) OS_USER="$2"; shift 2 ;;
+    --admin-password|--os-password) ADMIN_PASSWORD="$2"; shift 2 ;;
     --hostname) HOSTNAME="$2"; shift 2 ;;
     --timezone) TIMEZONE="$2"; shift 2 ;;
     --locale) LOCALE="$2"; shift 2 ;;
@@ -51,6 +51,20 @@ while [ $# -gt 0 ]; do
     *) die "Unknown option: $1 (see --help)" ;;
   esac
 done
+
+# Validate OS username against Subiquity's rules (subiquity/server/controllers/identity.py).
+if [[ ! "$OS_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || [ "${#OS_USER}" -gt 32 ]; then
+  die "Invalid OS username '$OS_USER' (must match [a-z_][a-z0-9_-]* and be <= 32 chars)"
+fi
+case " root admin administrator ubuntu dsign daemon bin sys sync games man lp mail news uucp proxy www-data backup list irc gnats nobody systemd-network systemd-resolve systemd-timesync messagebus polkitd sshd _apt " in
+  *" $OS_USER "*) die "OS username '$OS_USER' is reserved by Ubuntu Subiquity (use e.g. dsign-admin)" ;;
+esac
+if [[ ! "$HOSTNAME" =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$ ]]; then
+  die "Invalid hostname '$HOSTNAME'"
+fi
+if [ -z "$ADMIN_PASSWORD" ]; then
+  die "Password cannot be empty"
+fi
 
 # ---------------------------------------------------------------------------
 # Docker re-exec (so the ISO can be built from Windows Git Bash or macOS)
@@ -67,7 +81,7 @@ if [ "$USE_DOCKER" -eq 1 ] && [ "$IN_CONTAINER" -eq 0 ]; then
   fi
   FORWARD_ARGS=(
     --output "/out/$(basename "$OUT_ABS")"
-    --admin-user "$ADMIN_USER"
+    --os-user "$OS_USER"
     --admin-password "$ADMIN_PASSWORD"
     --hostname "$HOSTNAME"
     --timezone "$TIMEZONE"
@@ -219,6 +233,7 @@ mkdir -p "${ISO_ROOT}/autoinstall"
 cp "${SCRIPT_DIR}/meta-data" "${ISO_ROOT}/autoinstall/meta-data"
 
 PASS_HASH="$(openssl passwd -6 "$ADMIN_PASSWORD")"
+PASS_SHELL="$(printf '%s' "$ADMIN_PASSWORD" | sed "s/'/'\\\\''/g")"
 STORAGE_SECTION=""
 NETWORK_SECTION=""
 if [ "$UNATTENDED" -eq 1 ]; then
@@ -236,9 +251,9 @@ replacements = {
     "__LOCALE__": "$LOCALE",
     "__TIMEZONE__": "$TIMEZONE",
     "__HOSTNAME__": "$HOSTNAME",
-    "__ADMIN_USER__": "$ADMIN_USER",
+    "__OS_USER__": "$OS_USER",
     "__ADMIN_PASSWORD_HASH__": "$PASS_HASH",
-    "__ADMIN_PLAIN_PASSWORD__": "$ADMIN_PASSWORD",
+    "__ADMIN_PLAIN_PASSWORD__": "$PASS_SHELL",
     "__STORAGE_SECTION__": """$STORAGE_SECTION""",
     "__NETWORK_SECTION__": """$NETWORK_SECTION""",
     "__OFFLINE_ENV__": "$OFFLINE_ENV",
@@ -312,7 +327,8 @@ cat <<EOF
  SHA256:  ${OUT_SHA}
  Mode:    $([ "$OFFLINE" -eq 1 ] && echo "offline (bundled .deb packages)" || echo "online (downloads packages during install)")
  Install: $([ "$UNATTENDED" -eq 1 ] && echo "fully unattended (auto storage + DHCP)" || echo "2 confirmations: Network -> Storage, then automatic")
- OS user: ${ADMIN_USER} / (password set at build time)
+ OS user: ${OS_USER} (SSH/sudo)
+ Web UI:  admin (DSign admin panel)
 
  Flash with Rufus (DD mode), balenaEtcher or Ventoy.
 ================================================================================

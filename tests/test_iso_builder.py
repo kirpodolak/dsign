@@ -16,7 +16,7 @@ def test_autoinstall_template_renders_valid_cloud_config():
         template.replace("__LOCALE__", "ru_RU.UTF-8")
         .replace("__TIMEZONE__", "Europe/Moscow")
         .replace("__HOSTNAME__", "dsign")
-        .replace("__ADMIN_USER__", "admin")
+        .replace("__OS_USER__", "dsign-admin")
         .replace("__ADMIN_PASSWORD_HASH__", "$6$rounds=4096$salt$hash")
         .replace("__ADMIN_PLAIN_PASSWORD__", "admin")
         .replace("__STORAGE_SECTION__", "")
@@ -28,7 +28,8 @@ def test_autoinstall_template_renders_valid_cloud_config():
     doc = yaml.safe_load(rendered)
     auto = doc["autoinstall"]
     assert auto["version"] == 1
-    assert auto["identity"]["username"] == "admin"
+    assert auto["identity"]["username"] == "dsign-admin"
+    assert auto["identity"]["username"] not in {"admin", "root", "ubuntu", "dsign"}
     assert auto["ssh"]["install-server"] is True
     assert "network-manager" in auto["packages"]
     cmds = "\n".join(auto["late-commands"])
@@ -43,6 +44,8 @@ def test_iso_builder_script_contract():
     assert "report_el_torito as_mkisofs" in script
     assert r"autoinstall ds=nocloud\\;s=/cdrom/autoinstall/" in script
     assert "dsign-iso-cache" in script
+    assert 'OS_USER="dsign-admin"' in script
+    assert "is reserved by Ubuntu Subiquity" in script
     assert (_ROOT / "iso" / "meta-data").is_file()
     assert (_ROOT / "iso" / "README.md").is_file()
 
