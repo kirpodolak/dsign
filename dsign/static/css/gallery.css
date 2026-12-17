@@ -42,10 +42,7 @@ body.page-gallery .app-main {
     min-height: 0;
     overflow: hidden;
     max-height: calc(100dvh - var(--app-header-h, 3.5rem));
-}
-
-body.page-gallery .page-title {
-    flex-shrink: 0;
+    padding: 0.75rem 1rem;
 }
 
 .gallery-shell {
@@ -559,7 +556,7 @@ body.page-gallery .page-title {
 .file-item {
     position: relative;
     width: 100%;
-    aspect-ratio: 1/1;
+    aspect-ratio: 16 / 9;
     background-color: #fff;
     border-radius: 12px;
     overflow: hidden;
