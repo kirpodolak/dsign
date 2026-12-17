@@ -91,7 +91,14 @@ write_wayland_key() {
   if [ "$found" -eq 0 ]; then
     out+=("${key}=${val}")
   fi
-  printf '%s\n' "${out[@]}" >"$WL_ENV"
+  local tmp
+  tmp="$(mktemp "${WL_ENV}.XXXXXX")" || return 1
+  printf '%s\n' "${out[@]}" >"$tmp"
+  if [ -f "$WL_ENV" ] && cmp -s "$tmp" "$WL_ENV"; then
+    rm -f "$tmp"
+    return 0
+  fi
+  mv -f "$tmp" "$WL_ENV"
 }
 
 vulkan_renderer_available() {

@@ -42,6 +42,15 @@ import re
 # Import service classes directly from their modules (dsign.services no longer re-exports them).
 
 thumbnail_lock = Lock()
+
+
+def _on_air_screenshot_path(static_folder: str) -> str:
+    ram_preview = os.path.join("/run/dsign/preview", "on_air_screen.jpg")
+    if os.path.isfile(ram_preview):
+        return ram_preview
+    return os.path.join(static_folder, "images", "on_air_screen.jpg")
+
+
 _thumb_gen_executor = None
 _thumb_gen_pending: set[str] = set()
 _thumb_gen_pending_lock = Lock()
@@ -3558,7 +3567,7 @@ def init_api_routes(api_bp, services):
     @login_required
     def get_mpv_screenshot():
         try:
-            screenshot_path = os.path.join(current_app.config['STATIC_FOLDER'], 'images', 'on_air_screen.jpg')
+            screenshot_path = _on_air_screenshot_path(current_app.config['STATIC_FOLDER'])
             default_path = os.path.join(current_app.config['STATIC_FOLDER'], 'images', 'default-preview.jpg')
         
             # Hot path: this endpoint is polled by the UI.
@@ -3668,7 +3677,7 @@ def init_api_routes(api_bp, services):
             # systemctl "start" may return before the file is fully written, so we don't fail the request
             # if validation cannot be performed yet.
             try:
-                screenshot_path = os.path.join(current_app.config['STATIC_FOLDER'], 'images', 'on_air_screen.jpg')
+                screenshot_path = _on_air_screenshot_path(current_app.config['STATIC_FOLDER'])
                 if os.path.exists(screenshot_path) and os.path.getsize(screenshot_path) > 1024:
                     with Image.open(screenshot_path) as img:
                         img.verify()

@@ -10,7 +10,7 @@ Group=video
 SupplementaryGroups=render
 EnvironmentFile=-/var/lib/dsign/config/wayland.env
 Environment=DSIGN_DISPLAY_BACKEND=wayland
-WorkingDirectory=/opt/dsign/dsign/static/images
+WorkingDirectory=/run/dsign
 ExecStart=/usr/local/bin/dsign-capture
 TimeoutStopSec=10
 TimeoutStartSec=60
@@ -18,7 +18,7 @@ SuccessExitStatus=0 1
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/opt/dsign/dsign/static/images /var/lib/dsign/mpv /var/tmp
+ReadWritePaths=/run/dsign /var/lib/dsign/mpv
 BindReadOnlyPaths=/var/lib/dsign/media
 
 [Install]

@@ -58,6 +58,9 @@ entries:
   # --- tmpfiles ---
   - { src: deploy/tmpfiles/dsign.conf, dest: /etc/tmpfiles.d/dsign.conf, mode: always, perm: "0644", post: [tmpfiles] }
 
+  # --- journald (cap disk usage so logs do not wear out SSD) ---
+  - { src: deploy/journald/99-dsign.conf, dest: /etc/systemd/journald.conf.d/99-dsign.conf, mode: always, perm: "0644" }
+
   # --- MPV config ---
   - { src: deploy/mpv/mpv.conf, dest: /var/lib/dsign/mpv-minimal/mpv.conf, mode: always, perm: "0644", owner: dsign:video }
   - { src: deploy/mpv/profiles/wayland.conf, dest: /var/lib/dsign/mpv-minimal/profiles/wayland.conf, mode: always, perm: "0644", owner: dsign:video }

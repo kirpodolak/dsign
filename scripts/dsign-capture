@@ -3,14 +3,15 @@
 # Order: grim (compositor output) -> MPV IPC screenshot -> ffmpeg thumb of current media.
 set -euo pipefail
 
-OUTPUT_DIR="/opt/dsign/dsign/static/images"
+OUTPUT_DIR="${DSIGN_CAPTURE_DIR:-/run/dsign/preview}"
 OUTPUT_FILE="on_air_screen.jpg"
 MPV_SOCKET="${DSIGN_MPV_SOCKET:-/var/lib/dsign/mpv/socket}"
-MPV_IPC_LOCK="${MPV_SOCKET%/*}/.json-ipc.lock"
-MPV_WRITE_DIR="$OUTPUT_DIR"
+MPV_IPC_LOCK="${DSIGN_MPV_IPC_LOCK:-/run/dsign/mpv-json-ipc.lock}"
 LOGO_PATH="${DSIGN_LOGO_PATH:-/var/lib/dsign/media/idle_logo.jpg}"
 
-WORK_DIR="$(mktemp -d "${TMPDIR:-/var/tmp}/dsign-capture.XXXXXX")"
+mkdir -p "$OUTPUT_DIR"
+WORK_DIR="$(mktemp -d "$OUTPUT_DIR/.capture.XXXXXX")"
+MPV_WRITE_DIR="$WORK_DIR"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
 shot_ok() {
@@ -126,8 +127,6 @@ capture_via_playing_media() {
     fi
     return 1
 }
-
-mkdir -p "$OUTPUT_DIR"
 
 if out="$(capture_via_grim)" && commit_preview "$out"; then
     echo "Screenshot taken via grim (Wayland compositor)."

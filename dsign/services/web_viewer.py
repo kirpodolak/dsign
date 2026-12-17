@@ -1,4 +1,4 @@
-"""Live web-page playback via Epiphany (Wayland kiosk) with RAM-only profile."""
+"""Live web-page playback via Chrome/Epiphany (Wayland kiosk) with RAM-only profile."""
 
 from __future__ import annotations
 

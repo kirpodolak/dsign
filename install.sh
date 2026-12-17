@@ -186,6 +186,8 @@ DSIGN_VENV="$VENV_DIR" \
 DSIGN_DISPLAY_BACKEND=wayland \
   dsign-apply-install
 
+systemctl restart systemd-journald.service 2>/dev/null || true
+
 # API Bearer token (created once)
 if [ ! -s "${ETC_DIR}/api.env" ]; then
   log "Generating API Bearer token (/etc/dsign/api.env)..."
