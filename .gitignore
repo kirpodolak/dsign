@@ -20,6 +20,8 @@ settings.json
 
 # Runtime artifacts written by the player / screenshot service
 dsign/static/images/on_air_screen.jpg
+iso/out/
+iso/.cache/
 dsign/static/images/preview-*
 dsign/static/images/mpv-shot-*
 dsign/static/images/screenshot-*
