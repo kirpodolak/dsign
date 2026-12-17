@@ -59,6 +59,18 @@ if apt-cache show intel-media-va-driver >/dev/null 2>&1; then
   apt-get install -y -qq intel-media-va-driver || warn "intel-media-va-driver install failed (non-Intel GPU?)"
 fi
 
+# Google Chrome for live web-page playback (native --kiosk without address bar / autofill popups).
+if ! command -v google-chrome >/dev/null 2>&1 && ! command -v chromium >/dev/null 2>&1; then
+  log "Installing Google Chrome (kiosk web playback)..."
+  CHROME_DEB="$(mktemp /tmp/google-chrome-XXXXXX.deb)"
+  if curl -fsSL --connect-timeout 15 -o "$CHROME_DEB" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb; then
+    apt-get install -y -qq "$CHROME_DEB" || warn "Google Chrome install failed; falling back to Epiphany"
+  else
+    warn "Could not download Google Chrome; falling back to Epiphany"
+  fi
+  rm -f "$CHROME_DEB"
+fi
+
 # ---------------------------------------------------------------------------
 # 2. User, groups, runtime directories
 # ---------------------------------------------------------------------------

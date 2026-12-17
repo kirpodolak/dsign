@@ -148,6 +148,15 @@ def test_content_cache_disabled_by_default(monkeypatch, tmp_path):
     assert cache.enabled() is True
 
 
+def test_web_launch_uses_chrome_kiosk_with_ram_only_profile():
+    text = (_REPO_ROOT / "scripts" / "dsign-web-launch").read_text(encoding="utf-8")
+    assert "--kiosk" in text
+    assert "--user-data-dir=" in text
+    assert '--disk-cache-dir="$WEB_ROOT/chrome-cache"' in text
+    assert '"enabled"] = False' in text
+    assert "/var/lib/dsign" not in text
+
+
 @pytest.mark.skipif(not Path("/bin/bash").exists(), reason="bash required")
 def test_web_launch_rejects_non_http_url():
     proc = subprocess.run(
