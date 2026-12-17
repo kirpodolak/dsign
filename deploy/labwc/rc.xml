@@ -7,9 +7,10 @@
     <windowRule identifier="mpv" serverDecoration="no" skipTaskbar="yes"/>
     <windowRule identifier="imv" serverDecoration="no" skipTaskbar="yes"/>
     <windowRule identifier="org.gnome.Epiphany" fullscreen="yes" serverDecoration="no"/>
-    <windowRule identifier="dsign-netsetup" fullscreen="yes" serverDecoration="no" skipTaskbar="yes" focusOnMap="yes" alwaysOnTop="yes"/>
-    <windowRule identifier="chrome-127.0.0.1__-Default" fullscreen="yes" serverDecoration="no" skipTaskbar="yes" focusOnMap="yes" alwaysOnTop="yes"/>
-    <windowRule title=".*Настройка сети.*" fullscreen="yes" serverDecoration="no" skipTaskbar="yes" focusOnMap="yes"/>
+    <!-- Never set skipTaskbar on dsign-netsetup: labwc hides skipTaskbar windows from foreign-toplevel (wlrctl cannot focus them). -->
+    <windowRule identifier="dsign-netsetup" fullscreen="yes" serverDecoration="no" focusOnMap="yes"/>
+    <windowRule identifier="chrome-127.0.0.1__-Default" fullscreen="yes" serverDecoration="no" focusOnMap="yes"/>
+    <windowRule title=".*Настройка сети.*" fullscreen="yes" serverDecoration="no" focusOnMap="yes"/>
     <windowRule identifier="Google-chrome" fullscreen="yes" serverDecoration="no"/>
     <windowRule identifier="chrome" fullscreen="yes" serverDecoration="no"/>
     <windowRule title=".*mpv.*" serverDecoration="no" skipTaskbar="yes"/>

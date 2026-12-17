@@ -32,11 +32,17 @@ load_wayland_env() {
 focus_modal() {
   load_wayland_env
   sudo -u "$DSIGN_USER" env XDG_RUNTIME_DIR="$RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
-    wlrctl toplevel focus "app_id:chrome-127.0.0.1__-Default" 2>/dev/null || \
-  sudo -u "$DSIGN_USER" env XDG_RUNTIME_DIR="$RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
     wlrctl toplevel focus "app_id:dsign-netsetup" 2>/dev/null || \
   sudo -u "$DSIGN_USER" env XDG_RUNTIME_DIR="$RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
-    wlrctl toplevel focus "title:.*Настройка сети.*" 2>/dev/null || true
+    wlrctl toplevel focus "app_id:chrome-127.0.0.1__-Default" 2>/dev/null || true
+}
+
+wake_cursor() {
+  load_wayland_env
+  sudo -u "$DSIGN_USER" env XDG_RUNTIME_DIR="$RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+    wlrctl pointer move 1 0 2>/dev/null || true
+  sudo -u "$DSIGN_USER" env XDG_RUNTIME_DIR="$RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" \
+    wlrctl pointer move -1 0 2>/dev/null || true
 }
 
 mpv_pause() {
@@ -78,6 +84,7 @@ stop_modal() {
     fi
   fi
   rm -f "$PID_FILE" "$CLOSE_MARKER"
+  systemctl start dsign-cursor.service 2>/dev/null || true
   mpv_pause "no"
 }
 
@@ -166,6 +173,7 @@ os.replace(tmp, p)
 PY
 
 mpv_pause "yes"
+systemctl stop dsign-cursor.service 2>/dev/null || true
 
 SCALE_FACTOR="${DSIGN_NETSETUP_SCALE:-}"
 if [ -z "$SCALE_FACTOR" ]; then
@@ -195,7 +203,6 @@ sudo -u "$DSIGN_USER" env \
   TMPDIR="$PROFILE_ROOT" \
   "$CHROME_BIN" \
     --kiosk \
-    --app="http://127.0.0.1:${PORT}/" \
     --ozone-platform=wayland \
     --class=dsign-netsetup \
     --force-device-scale-factor="$SCALE_FACTOR" \
@@ -211,14 +218,17 @@ sudo -u "$DSIGN_USER" env \
     --log-level=3 \
     --no-crashpad \
     --disable-breakpad \
-    --start-fullscreen &
+    --start-fullscreen \
+    "http://127.0.0.1:${PORT}/" &
 BROWSER_PID=$!
 echo "$BROWSER_PID" > "$PID_FILE"
 
 (
-  for _ in 1 2 3 4 5 6; do
-    sleep 0.7
+  sleep 0.8
+  wake_cursor
+  while kill -0 "$BROWSER_PID" 2>/dev/null; do
     focus_modal
+    sleep 2
   done
 ) &
 FOCUS_PID=$!

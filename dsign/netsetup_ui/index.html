@@ -693,6 +693,7 @@
   let wifiMode = 'auto';
   let lanMode = 'auto';
   let busy = false;
+  let formDirty = false;
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
@@ -770,17 +771,19 @@
     $('migration-banner').hidden = !st.needs_nm_migration;
 
     const wifi = st.wifi;
-    if (wifi && (wifi.ssid || wifi.connection)) {
-      $('wifi-ssid').value = wifi.ssid || wifi.connection;
-      $('wifi-hidden').checked = false;
-    }
-    if (st.primary_ip && !$('wifi-ip').value) {
-      const parts = st.primary_ip.split('.');
-      parts[3] = '50';
-      $('wifi-ip').placeholder = parts.join('.');
-      $('wifi-prefix').value = (wifi && wifi.prefix) || st.primary_interface && st.devices.find(d => d.device === st.primary_interface)?.prefix || 24;
-      if (st.gateway) $('wifi-gateway').value = st.gateway;
-      if (st.dns && st.dns.length) $('wifi-dns').value = st.dns.join(', ');
+    if (!formDirty) {
+      if (wifi && (wifi.ssid || wifi.connection)) {
+        $('wifi-ssid').value = wifi.ssid || wifi.connection;
+        $('wifi-hidden').checked = false;
+      }
+      if (st.primary_ip && !$('wifi-ip').value) {
+        const parts = st.primary_ip.split('.');
+        parts[3] = '50';
+        $('wifi-ip').placeholder = parts.join('.');
+        $('wifi-prefix').value = (wifi && wifi.prefix) || st.primary_interface && st.devices.find(d => d.device === st.primary_interface)?.prefix || 24;
+        if (st.gateway) $('wifi-gateway').value = st.gateway;
+        if (st.dns && st.dns.length) $('wifi-dns').value = st.dns.join(', ');
+      }
     }
 
     const eth = st.ethernet;
@@ -794,14 +797,14 @@
     } else if (eth.ip) {
       $('lan-meta').textContent = 'IP: ' + eth.ip + '/' + eth.prefix + (eth.gateway ? ' · Шлюз: ' + eth.gateway : '');
       $('lan-badge').hidden = false;
-      if (!$('lan-ip').value) {
+      if (!formDirty) {
         $('lan-ip').value = eth.ip;
         $('lan-prefix').value = eth.prefix || 24;
         $('lan-gateway').value = eth.gateway || '';
         $('lan-dns').value = (eth.dns || []).join(', ');
+        const method = eth.ipv4 && eth.ipv4.method === 'manual' ? 'manual' : 'auto';
+        setMode('lan', method);
       }
-      const method = eth.ipv4 && eth.ipv4.method === 'manual' ? 'manual' : 'auto';
-      setMode('lan', method);
     } else {
       $('lan-meta').textContent = 'Кабель подключён · ожидание адреса';
       $('lan-badge').hidden = true;
@@ -901,6 +904,10 @@
 
     $('btn-scan').addEventListener('click', scanWifi);
 
+    document.querySelector('.modal__body').addEventListener('input', (e) => {
+      if (e.target.matches('input[type="text"], input[type="password"]')) formDirty = true;
+    });
+
     $('btn-toggle-pass').addEventListener('click', () => {
       const inp = $('wifi-password');
       const show = inp.type === 'password';
@@ -925,6 +932,7 @@
         });
         showAlert('success', 'Wi-Fi подключён' + (data.network && data.network.primary_ip ? ': ' + data.network.primary_ip : ''));
         $('wifi-password').value = '';
+        formDirty = false;
         await refreshStatus();
         await scanWifi();
       } catch (e) {
@@ -945,6 +953,7 @@
           body: JSON.stringify(readIpv4('lan')),
         });
         showAlert('success', 'Настройки LAN применены' + (data.network && data.network.primary_ip ? ': ' + data.network.primary_ip : ''));
+        formDirty = false;
         await refreshStatus();
       } catch (e) {
         showAlert('error', e.message);
@@ -1001,6 +1010,11 @@
       scanWifi();
     }
     setInterval(() => { if (!busy) refreshStatus(); }, 5000);
+    if ($('wifi-ssid').value) {
+      $('wifi-password').focus();
+    } else {
+      $('wifi-ssid').focus();
+    }
   }
 
   init();
