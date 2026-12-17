@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Launch a live web page in Epiphany (WebKitGTK) on labwc/Wayland.
+# Launch a live web page in Epiphany kiosk mode (WebKitGTK) on labwc/Wayland.
+# Opens directly fullscreen without address bar, F11 toast, or search popups.
 # All profile/cache/temp data lives in tmpfs (/run/dsign/web-profile) — zero SSD writes.
 set -euo pipefail
 
@@ -32,43 +33,29 @@ export XDG_CONFIG_HOME="$WEB_ROOT/config"
 export XDG_DATA_HOME="$WEB_ROOT/data"
 export GSETTINGS_BACKEND=keyfile
 
-# Kiosk defaults: no first-run dialog, no EasyList download stall.
+# Kiosk defaults: no first-run dialog, no EasyList stall, no omnibox suggestion popup.
 gsettings set org.gnome.Epiphany ask-for-default false 2>/dev/null || true
+gsettings set org.gnome.Epiphany use-search-suggestions false 2>/dev/null || true
 gsettings set org.gnome.Epiphany.web:/org/gnome/epiphany/web/ enable-adblock false 2>/dev/null || true
 
 EP_PID=""
-FULLSCREEN_WATCHER=""
 
 cleanup() {
   trap - TERM INT EXIT
-  [ -n "$FULLSCREEN_WATCHER" ] && kill "$FULLSCREEN_WATCHER" 2>/dev/null || true
   if [ -n "$EP_PID" ]; then
+    pkill -TERM -P "$EP_PID" 2>/dev/null || true
     kill -TERM "$EP_PID" 2>/dev/null || true
     for _ in 1 2 3 4 5 6; do
       kill -0 "$EP_PID" 2>/dev/null || break
       sleep 0.3
     done
+    pkill -KILL -P "$EP_PID" 2>/dev/null || true
     kill -KILL "$EP_PID" 2>/dev/null || true
   fi
   wait 2>/dev/null || true
 }
 trap cleanup TERM INT EXIT
 
-(
-  sleep 2
-  for _ in $(seq 1 30); do
-    wlrctl toplevel focus "app_id:org.gnome.Epiphany" 2>/dev/null || true
-    if wlrctl toplevel fullscreen "app_id:org.gnome.Epiphany" 2>/dev/null; then
-      exit 0
-    fi
-    if [ "$_" = "12" ]; then
-      wtype -P F11 2>/dev/null || true
-    fi
-    sleep 0.25
-  done
-) &
-FULLSCREEN_WATCHER=$!
-
-epiphany --private-instance "$URL" &
+epiphany --kiosk-mode "$URL" &
 EP_PID=$!
 wait "$EP_PID"
