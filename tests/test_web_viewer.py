@@ -140,6 +140,44 @@ def test_external_media_get_or_create_webpage_skips_ytdlp(tmp_path):
         assert d["mimetype"] == "text/html"
 
 
+def test_generic_url_auto_detected_as_webpage_and_upgrades_unknown(tmp_path):
+    from dsign.extensions import db
+    import dsign.models as models
+
+    app = Flask(__name__)
+    app.config.update(SQLALCHEMY_DATABASE_URI="sqlite:///:memory:", SQLALCHEMY_TRACK_MODIFICATIONS=False)
+    db.init_app(app)
+    with app.app_context():
+        db.create_all()
+        svc = ExternalMediaService(db.session, str(tmp_path), MagicMock())
+        svc.resolve_info = MagicMock(side_effect=AssertionError("yt-dlp must not run for web pages"))
+        svc._fetch_page_title = MagicMock(return_value="Реверс · Экраны гимназии")
+
+        url = "https://screens.primakov.school/vpk-2026/school/"
+        row, created = svc.get_or_create(url, media_type="video")
+        assert created is True
+        assert row.provider == "webpage"
+
+        row2, created2 = svc.get_or_create(url)
+        assert created2 is False
+        assert row2.id == row.id
+
+        legacy = models.ExternalMedia(url="https://legacy.example/screen/", provider="unknown")
+        db.session.add(legacy)
+        db.session.commit()
+        healed, _ = svc.get_or_create("https://legacy.example/screen/", media_type="video")
+        assert healed.provider == "webpage"
+
+        for video_url in (
+            "https://rutube.ru/video/abc/",
+            "https://vkvideo.ru/video-123_456",
+            "https://www.youtube.com/watch?v=abc",
+            "https://example.com/files/clip.mp4",
+            "https://example.com/live/stream.m3u8",
+        ):
+            assert svc.should_treat_as_webpage(video_url) is False, video_url
+
+
 def test_content_cache_disabled_by_default(monkeypatch, tmp_path):
     monkeypatch.delenv("DSIGN_CONTENT_CACHE_ENABLED", raising=False)
     cache = ContentCache(cache_dir=str(tmp_path / "cache"), logger=MagicMock())

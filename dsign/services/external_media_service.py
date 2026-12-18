@@ -145,6 +145,12 @@ class ExternalMediaService:
     # -----------------------
     # Provider identification
     # -----------------------
+    _DIRECT_MEDIA_RE = re.compile(
+        r"\.(?:mp4|m4v|webm|mkv|mov|avi|m3u8|mpd|mp3|wav|ogg|oga|flac|m4a|aac|opus)(?:$|[?#])",
+        re.IGNORECASE,
+    )
+    _YTDLP_VIDEO_HOSTS = ("youtube.com/", "youtu.be/", "vimeo.com/", "dailymotion.com/", "ok.ru/video")
+
     def detect_provider(self, url: str) -> str:
         u = (url or "").strip().lower()
         if "rutube.ru/" in u:
@@ -152,6 +158,21 @@ class ExternalMediaService:
         if "vkvideo.ru/" in u or "vk.com/video" in u or "vkvideo.ru/video" in u:
             return "vkvideo"
         return "unknown"
+
+    def should_treat_as_webpage(self, url: str, media_type: Optional[str] = None) -> bool:
+        mt = str(media_type or "").strip().lower()
+        if mt in ("web", "webpage"):
+            return True
+        u = (url or "").strip().lower()
+        if not u.startswith(("http://", "https://")):
+            return False
+        if self.detect_provider(u) != "unknown":
+            return False
+        if any(host in u for host in self._YTDLP_VIDEO_HOSTS):
+            return False
+        if self._DIRECT_MEDIA_RE.search(u):
+            return False
+        return True
 
     def normalize_url(self, url: str) -> str:
         raw = (url or "").strip()
@@ -348,11 +369,15 @@ class ExternalMediaService:
         if not url:
             raise ValueError("URL is required")
 
-        if media_type == "webpage":
-            if not url.startswith(("http://", "https://")):
-                raise ValueError("Web page URL must start with http:// or https://")
+        if self.should_treat_as_webpage(url, media_type):
             existing = self.db_session.query(ExternalMedia).filter_by(url=url).first()
             if existing:
+                if str(existing.provider or "").lower() != "webpage":
+                    existing.provider = "webpage"
+                    if not existing.title:
+                        existing.title = self._fetch_page_title(url) or urlparse(url).netloc or url
+                    existing.last_checked_at = int(time.time())
+                    self.db_session.commit()
                 return existing, False
             now = int(time.time())
             title = self._fetch_page_title(url) or urlparse(url).netloc or url

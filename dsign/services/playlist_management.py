@@ -971,7 +971,13 @@ class PlaylistManager:
                 return None
             page_url = str(getattr(row, "url", "") or "")
             provider = str(getattr(row, "provider", "") or "")
-            if provider.lower() == "webpage":
+            is_web = provider.lower() == "webpage" or (
+                provider.lower() in ("", "unknown")
+                and page_url.startswith(("http://", "https://"))
+                and svc.should_treat_as_webpage(page_url)
+            )
+            if is_web:
+                provider = "webpage"
                 return {
                     "key": str(file_name),
                     "path": f"web://{page_url}",
