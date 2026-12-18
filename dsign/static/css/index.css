@@ -38,11 +38,11 @@ body.page-home .app-main {
     flex-shrink: 0;
     background: var(--home-surface);
     border-right: 1px solid var(--home-border);
-    padding: 12px 16px;
+    padding: 14px 16px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    justify-content: space-between;
+    gap: 14px;
+    justify-content: flex-start;
     overflow-y: auto;
     max-height: calc(100vh - var(--app-header-h, 3.5rem));
     scrollbar-width: none;
@@ -52,8 +52,6 @@ body.page-home .app-main {
 .home-layout--schedule .home-sidebar {
     height: 100%;
     max-height: 100%;
-    padding-top: 14px;
-    padding-bottom: 14px;
     overflow-y: hidden;
 }
 
@@ -61,8 +59,12 @@ body.page-home .app-main {
     display: none;
 }
 
+.sidebar-section {
+    flex-shrink: 0;
+}
+
 .sidebar-section__title {
-    margin: 0 0 6px;
+    margin: 0 0 8px;
     font-size: 10px;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -284,6 +286,7 @@ body.page-home .app-main {
     grid-column: 2;
     font-size: 14px;
     font-weight: 700;
+    font-variant-numeric: tabular-nums;
     color: var(--home-text);
     line-height: 1.2;
     white-space: nowrap;
@@ -295,7 +298,7 @@ body.page-home .app-main {
     grid-column: 1 / -1;
     font-size: 11px;
     color: var(--home-muted);
-    line-height: 1.2;
+    line-height: 1.25;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -305,6 +308,7 @@ body.page-home .app-main {
     grid-column: 1 / -1;
     width: 100%;
     height: 4px;
+    margin: 2px 0 1px;
     background: var(--home-border);
     border-radius: 2px;
     overflow: hidden;
@@ -350,24 +354,34 @@ body.page-home .app-main {
     margin-top: 8px !important;
 }
 
-/* Waiting screen — click image to replace */
+/* Waiting screen — flexible preview stage that fills remaining height down to calendar bottom */
+.waiting-screen {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
 .waiting-screen .sidebar-section__title {
-    margin-bottom: 6px;
+    margin-bottom: 8px;
+    flex-shrink: 0;
 }
 
 .idle-card {
     display: flex;
     flex-direction: column;
-    align-items: stretch;
+    flex: 1 1 auto;
+    min-height: 0;
 }
 
 .idle-logo {
     position: relative;
     width: 100%;
-    aspect-ratio: 16 / 9;
+    flex: 1 1 auto;
+    min-height: 96px;
     margin: 0;
     padding: 0;
-    background: #fff;
+    background: #f8fafc;
     border: 1px solid var(--home-border);
     border-radius: var(--home-radius-sm);
     overflow: hidden;
@@ -380,45 +394,53 @@ body.page-home .app-main {
 .idle-logo:hover,
 .idle-logo:focus-visible {
     border-color: var(--home-accent, #4f46e5);
-    box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.14);
+    box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.12);
     outline: none;
 }
 
 .idle-logo img {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
     display: block;
-    background: #fff;
 }
 
-.idle-logo__overlay {
+.idle-logo__action {
     position: absolute;
-    inset: 0;
-    display: flex;
+    right: 8px;
+    bottom: 8px;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    background: rgba(15, 23, 42, 0.45);
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: rgba(15, 23, 42, 0.72);
     color: #fff;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 600;
     line-height: 1.2;
-    opacity: 0;
-    transition: opacity 0.15s ease;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    transition: background 0.15s ease;
 }
 
-.idle-logo:hover .idle-logo__overlay,
-.idle-logo:focus-visible .idle-logo__overlay,
-.idle-logo.is-uploading .idle-logo__overlay {
-    opacity: 1;
+.idle-logo__action-icon {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
 }
 
-.idle-logo__overlay .loading-spinner {
+.idle-logo:hover .idle-logo__action,
+.idle-logo:focus-visible .idle-logo__action {
+    background: var(--home-accent, #4f46e5);
+}
+
+.idle-logo__action .loading-spinner {
     border-color: rgba(255, 255, 255, 0.35);
     border-top-color: #fff;
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
 }
 
 .logo-upload-input {

@@ -926,7 +926,7 @@ const ui = {
         const btn = elements.logoReplaceBtn;
         if (!btn) return;
         const spinner = document.getElementById('idle-logo-spinner');
-        const label = btn.querySelector('.idle-logo__overlay-text');
+        const label = btn.querySelector('.idle-logo__action-text');
         btn.disabled = busy;
         btn.classList.toggle('is-uploading', Boolean(busy));
         if (label) label.style.display = busy ? 'none' : '';
