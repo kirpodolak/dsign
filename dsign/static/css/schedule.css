@@ -32,7 +32,7 @@
 /* Main area tabs */
 .home-main {
     flex: 1;
-    padding: 20px 28px 28px;
+    padding: 14px 28px 20px;
     overflow-y: auto;
     min-width: 0;
 }
@@ -86,9 +86,8 @@
     padding-bottom: 14px;
 }
 
-.home-main--schedule .home-view-tabs {
+.home-main--schedule .home-topbar {
     flex-shrink: 0;
-    margin-bottom: 12px;
 }
 
 #view-schedule:not([hidden]) {

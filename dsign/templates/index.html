@@ -81,24 +81,22 @@
     </aside>
 
     <main class="home-main" aria-label="Main content">
-        <div class="home-view-tabs" role="tablist" aria-label="Home views">
-            <button type="button" class="home-view-tab active" role="tab" id="tab-playlists" aria-selected="true" aria-controls="view-playlists" data-view="playlists">
-                <span data-i18n="tab_playlists">Playlists</span>
-            </button>
-            <button type="button" class="home-view-tab" role="tab" id="tab-schedule" aria-selected="false" aria-controls="view-schedule" data-view="schedule">
-                <span data-i18n="tab_schedule">Schedule</span>
+        <div class="home-topbar">
+            <div class="home-view-tabs" role="tablist" aria-label="Home views">
+                <button type="button" class="home-view-tab active" role="tab" id="tab-playlists" aria-selected="true" aria-controls="view-playlists" data-view="playlists">
+                    <span data-i18n="tab_playlists">Playlists</span>
+                </button>
+                <button type="button" class="home-view-tab" role="tab" id="tab-schedule" aria-selected="false" aria-controls="view-schedule" data-view="schedule">
+                    <span data-i18n="tab_schedule">Schedule</span>
+                </button>
+            </div>
+            <button id="create-playlist-btn" class="btn primary home-btn--new-playlist" type="button">
+                <span class="home-btn__plus" aria-hidden="true">+</span>
+                <span data-i18n="btn_new_playlist">New Playlist</span>
             </button>
         </div>
 
         <div id="view-playlists" class="home-view-content" role="tabpanel" aria-labelledby="tab-playlists">
-            <div class="home-playlists__head">
-                <h1 id="playlists-heading" class="home-playlists__title" data-i18n="playlists_heading">Playlists</h1>
-                <button id="create-playlist-btn" class="btn primary home-btn--new-playlist" type="button">
-                    <span class="home-btn__plus" aria-hidden="true">+</span>
-                    <span data-i18n="btn_new_playlist">New Playlist</span>
-                </button>
-            </div>
-
             <div id="playlist-status"></div>
             <div id="playlist-cards" class="cards-grid" role="list"></div>
         </div>
