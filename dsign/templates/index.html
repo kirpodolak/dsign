@@ -43,9 +43,11 @@
         </div>
 
         <div class="sidebar-section playback-source-section" id="playback-source-section">
-            <h3 class="sidebar-section__title" data-i18n="playback_source_heading">Playback source</h3>
-            <div id="playback-source-badge" class="playback-source-badge playback-source-badge--idle" role="status">
-                <span id="playback-source-label" data-i18n="playback_source_idle">Idle</span>
+            <div class="playback-source-row">
+                <span class="playback-source-heading" data-i18n="playback_source_short">Вещание:</span>
+                <div id="playback-source-badge" class="playback-source-badge playback-source-badge--idle" role="status">
+                    <span id="playback-source-label" data-i18n="playback_source_idle">Idle</span>
+                </div>
             </div>
             <button type="button" id="return-to-schedule-btn" class="btn secondary home-btn--return-schedule" hidden>
                 <span data-i18n="return_to_schedule">Return to schedule</span>
@@ -62,21 +64,21 @@
         <div class="sidebar-section waiting-screen">
             <h3 class="sidebar-section__title" data-i18n="waiting_screen">Waiting screen</h3>
             <div class="idle-card">
-                <div class="idle-logo">
+                <button type="button" class="idle-logo" id="idle-logo-trigger" data-i18n-title="replace_logo_hint" title="Нажмите, чтобы заменить заставку" aria-label="Заменить экран ожидания">
                     <img id="idle-logo"
                          src="{{ url_for('api.serve_media', filename='idle_logo.jpg') }}"
                          alt=""
                          style="display: none;"
                          onload="this.style.display='block'"
                          onerror="this.onerror=null;this.src='{{ url_for('static', filename='default-logo.jpg') }}?t={{ default_logo_cache_buster }}'">
-                </div>
-                <form id="logo-upload-form" enctype="multipart/form-data">
+                    <span class="idle-logo__overlay" aria-hidden="true">
+                        <span class="idle-logo__overlay-text" data-i18n="replace_logo">Заменить</span>
+                        <span class="loading-spinner" id="idle-logo-spinner" style="display:none;"></span>
+                    </span>
+                </button>
+                <form id="logo-upload-form" enctype="multipart/form-data" hidden>
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="file" id="logo-upload" class="logo-upload-input" name="logo" accept="image/jpeg,image/png" required>
-                    <button type="button" id="logo-replace-btn" class="btn primary home-btn--replace-logo">
-                        <span data-i18n="replace_logo">Replace</span>
-                        <span class="loading-spinner" style="display:none;"></span>
-                    </button>
                 </form>
             </div>
         </div>

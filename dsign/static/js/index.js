@@ -1,8 +1,8 @@
 import { showAlert, showError } from './utils/alerts.js';
 import { toggleButtonState } from './utils/helpers.js';
 import { fetchAPI, getCSRFToken } from './utils/api.js';
-import { t, getUiLang } from './i18n.js?v=20261218';
-import { initSchedule, showScheduleView, hideScheduleView, refreshScheduleIfVisible } from './schedule.js?v=20261218';
+import { t, getUiLang } from './i18n.js?v=20261218b';
+import { initSchedule, showScheduleView, hideScheduleView, refreshScheduleIfVisible } from './schedule.js?v=20261218b';
 
 function setBtnIconText(btn, text) {
     if (!btn) return;
@@ -47,7 +47,7 @@ const CONFIG = {
         modalClose: '.modal .close',
         playlistForm: '#create-playlist-form',
         statusIndicator: '#playlist-status',
-        logoReplaceBtn: '#logo-replace-btn',
+        logoReplaceBtn: '#idle-logo-trigger',
         logoForm: '#logo-upload-form',
         settingsPanel: '#settings-container',
         logoImage: '#idle-logo',
@@ -570,36 +570,36 @@ const ui = {
 
         const html = `
             <div class="metric">
-                <div class="metric-icon" aria-hidden="true">📺</div>
-                <div class="metric-value">${this.escapeHtml(screenDisplay)}</div>
-                <div class="metric-label">${this.escapeHtml(t('metric_screen', lang))}</div>
+                <span class="metric-icon" aria-hidden="true">📺</span>
+                <span class="metric-value">${this.escapeHtml(screenDisplay)}</span>
+                <span class="metric-label">${this.escapeHtml(t('metric_screen', lang))}</span>
             </div>
             <div class="metric">
-                <div class="metric-icon" aria-hidden="true">🔊</div>
-                <div class="metric-value">${this.escapeHtml(volumeValue)}</div>
-                <div class="metric-label">${this.escapeHtml(t('metric_volume', lang))}</div>
+                <span class="metric-icon" aria-hidden="true">🔊</span>
+                <span class="metric-value">${this.escapeHtml(volumeValue)}</span>
+                <span class="metric-label">${this.escapeHtml(t('metric_volume', lang))}</span>
             </div>
             <div class="metric">
-                <div class="metric-icon" aria-hidden="true">💾</div>
-                <div class="metric-value">${this.escapeHtml(storagePercentText)}</div>
+                <span class="metric-icon" aria-hidden="true">💾</span>
+                <span class="metric-value">${this.escapeHtml(storagePercentText)}</span>
                 ${this._metricBarHtml(storagePercent)}
-                <div class="metric-label">${this.escapeHtml(storageSubLabel || t('metric_storage', lang))}</div>
+                <span class="metric-label">${this.escapeHtml(storageSubLabel || t('metric_storage', lang))}</span>
             </div>
             <div class="metric">
-                <div class="metric-icon" aria-hidden="true">🌡</div>
-                <div class="metric-value">${this.escapeHtml(cpuTempValue)}</div>
+                <span class="metric-icon" aria-hidden="true">🌡</span>
+                <span class="metric-value">${this.escapeHtml(cpuTempValue)}</span>
                 ${this._metricBarHtml(cpuLoad)}
-                <div class="metric-label">${this.escapeHtml(cpuLoadLabel || t('metric_cpu_temp', lang))}</div>
+                <span class="metric-label">${this.escapeHtml(cpuLoadLabel || t('metric_cpu_temp', lang))}</span>
             </div>
             <div class="metric">
-                <div class="metric-icon" aria-hidden="true">🎬</div>
-                <div class="metric-value">${this.escapeHtml(transcodeValue)}</div>
-                <div class="metric-label">${this.escapeHtml(t('metric_transcode', lang))}</div>
+                <span class="metric-icon" aria-hidden="true">🎬</span>
+                <span class="metric-value">${this.escapeHtml(transcodeValue)}</span>
+                <span class="metric-label">${this.escapeHtml(t('metric_transcode', lang))}</span>
             </div>
             <div class="metric">
-                <div class="metric-icon" aria-hidden="true">🌐</div>
-                <div class="metric-value">${this.escapeHtml(ipValue)}</div>
-                <div class="metric-label">${this.escapeHtml(t('metric_ip', lang))}</div>
+                <span class="metric-icon" aria-hidden="true">🌐</span>
+                <span class="metric-value">${this.escapeHtml(ipValue)}</span>
+                <span class="metric-label">${this.escapeHtml(t('metric_ip', lang))}</span>
             </div>
         `;
         elements.settingsPanel.innerHTML = html;
@@ -925,11 +925,11 @@ const ui = {
     setLogoUploadBusy(busy) {
         const btn = elements.logoReplaceBtn;
         if (!btn) return;
-        const spinner = btn.querySelector('.loading-spinner');
+        const spinner = document.getElementById('idle-logo-spinner');
+        const label = btn.querySelector('.idle-logo__overlay-text');
         btn.disabled = busy;
-        btn.querySelectorAll('span:not(.loading-spinner)').forEach((el) => {
-            el.style.display = busy ? 'none' : '';
-        });
+        btn.classList.toggle('is-uploading', Boolean(busy));
+        if (label) label.style.display = busy ? 'none' : '';
         if (spinner) spinner.style.display = busy ? 'inline-block' : 'none';
     }
 };

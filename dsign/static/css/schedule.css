@@ -307,7 +307,6 @@
     flex-shrink: 0;
     border-right: 1px solid var(--sched-border);
     background: var(--sched-surface-hover);
-    padding-bottom: 10px;
 }
 
 .timeline-hour {
@@ -321,10 +320,9 @@
 }
 
 .timeline-hour--end {
-    height: 14px;
-    min-height: 14px;
-    margin-top: -7px;
-    margin-bottom: -7px;
+    height: 16px;
+    min-height: 16px;
+    margin: 0;
     border-bottom: none;
     font-weight: 600;
     color: var(--sched-text);

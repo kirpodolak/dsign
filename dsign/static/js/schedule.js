@@ -3,7 +3,7 @@
  */
 import { fetchAPI } from './utils/api.js';
 import { showAlert, showError } from './utils/alerts.js';
-import { t, getUiLang, applyI18n } from './i18n.js?v=20261218';
+import { t, getUiLang, applyI18n } from './i18n.js?v=20261218b';
 
 const HOUR_START = 0;
 const HOUR_END = 23;
@@ -64,7 +64,7 @@ function isoDate(d) {
 
 function computeSlotHeight() {
     if (typeof window === 'undefined') return 22;
-    const reserved = 268;
+    const reserved = 284;
     const available = window.innerHeight - reserved;
     return Math.max(MIN_SLOT_HEIGHT, Math.min(MAX_SLOT_HEIGHT, Math.floor(available / 24)));
 }

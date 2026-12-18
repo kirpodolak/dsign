@@ -32,10 +32,10 @@ body.page-home .app-main {
     flex-shrink: 0;
     background: var(--home-surface);
     border-right: 1px solid var(--home-border);
-    padding: 16px 16px 14px;
+    padding: 12px 16px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 10px;
     overflow-y: auto;
     max-height: calc(100vh - var(--app-header-h, 3.5rem));
     scrollbar-width: none;
@@ -47,8 +47,8 @@ body.page-home .app-main {
 }
 
 .sidebar-section__title {
-    margin: 0 0 10px;
-    font-size: 11px;
+    margin: 0 0 6px;
+    font-size: 10px;
     text-transform: uppercase;
     letter-spacing: 0.08em;
     color: var(--home-muted);
@@ -99,7 +99,7 @@ body.page-home .app-main {
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
-    padding: 14px;
+    padding: 10px;
     pointer-events: none;
 }
 
@@ -241,43 +241,54 @@ body.page-home .app-main {
     opacity: 0;
 }
 
-/* System metrics — icons on white, no mini boxes */
+/* System metrics — single horizontal line per metric: icon + value + bar + caption */
 .metrics-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 11px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
 }
 
 .metric {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
+    align-items: center;
+    gap: 6px;
     min-width: 0;
+    min-height: 18px;
 }
 
 .metric-icon {
-    font-size: 16px;
+    font-size: 13px;
     line-height: 1;
-    margin-bottom: 2px;
+    width: 18px;
+    text-align: center;
+    flex-shrink: 0;
 }
 
 .metric-value {
-    font-size: 15px;
+    font-size: 13px;
     font-weight: 700;
     color: var(--home-text);
     line-height: 1.2;
+    white-space: nowrap;
 }
 
 .metric-label {
     font-size: 11px;
     color: var(--home-muted);
+    margin-left: auto;
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .metric-bar {
+    flex: 1 1 28px;
+    min-width: 20px;
+    max-width: 60px;
     height: 4px;
     background: var(--home-border);
     border-radius: 2px;
-    margin-top: 4px;
     overflow: hidden;
 }
 
@@ -296,39 +307,100 @@ body.page-home .app-main {
     background: #ef4444;
 }
 
-/* Waiting screen — logo 16:9, no side “ears” */
+/* Broadcast source — single row: label + status badge */
+.playback-source-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.playback-source-heading {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--home-muted);
+    white-space: nowrap;
+}
+
+.playback-source-row .playback-source-badge {
+    margin-bottom: 0;
+    padding: 4px 10px;
+    font-size: 11px;
+}
+
+.home-btn--return-schedule {
+    margin-top: 8px !important;
+}
+
+/* Waiting screen — click image to replace */
 .waiting-screen .sidebar-section__title {
-    margin-bottom: 8px;
+    margin-bottom: 6px;
 }
 
 .idle-card {
-    border: 1px dashed var(--home-border);
-    border-radius: var(--home-radius-sm);
-    padding: 8px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
     align-items: stretch;
 }
 
 .idle-logo {
+    position: relative;
     width: 100%;
     aspect-ratio: 16 / 9;
     margin: 0;
     padding: 0;
     background: #fff;
-    border-radius: 6px;
+    border: 1px solid var(--home-border);
+    border-radius: var(--home-radius-sm);
     overflow: hidden;
     display: block;
     line-height: 0;
+    cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.idle-logo:hover,
+.idle-logo:focus-visible {
+    border-color: var(--home-accent, #4f46e5);
+    box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.14);
+    outline: none;
 }
 
 .idle-logo img {
     width: 100%;
     height: 100%;
-    object-fit: contain;
+    object-fit: cover;
     display: block;
     background: #fff;
+}
+
+.idle-logo__overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: rgba(15, 23, 42, 0.45);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+
+.idle-logo:hover .idle-logo__overlay,
+.idle-logo:focus-visible .idle-logo__overlay,
+.idle-logo.is-uploading .idle-logo__overlay {
+    opacity: 1;
+}
+
+.idle-logo__overlay .loading-spinner {
+    border-color: rgba(255, 255, 255, 0.35);
+    border-top-color: #fff;
+    width: 16px;
+    height: 16px;
 }
 
 .logo-upload-input {
