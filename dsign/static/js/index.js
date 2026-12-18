@@ -1,8 +1,8 @@
 import { showAlert, showError } from './utils/alerts.js';
 import { toggleButtonState } from './utils/helpers.js';
 import { fetchAPI, getCSRFToken } from './utils/api.js';
-import { t, getUiLang } from './i18n.js?v=20261218c';
-import { initSchedule, showScheduleView, hideScheduleView, refreshScheduleIfVisible } from './schedule.js?v=20261218c';
+import { t, getUiLang } from './i18n.js?v=20261218d';
+import { initSchedule, showScheduleView, hideScheduleView, refreshScheduleIfVisible } from './schedule.js?v=20261218d';
 
 function setBtnIconText(btn, text) {
     if (!btn) return;
@@ -925,12 +925,8 @@ const ui = {
     setLogoUploadBusy(busy) {
         const btn = elements.logoReplaceBtn;
         if (!btn) return;
-        const spinner = document.getElementById('idle-logo-spinner');
-        const label = btn.querySelector('.idle-logo__action-text');
         btn.disabled = busy;
         btn.classList.toggle('is-uploading', Boolean(busy));
-        if (label) label.style.display = busy ? 'none' : '';
-        if (spinner) spinner.style.display = busy ? 'inline-block' : 'none';
     }
 };
 

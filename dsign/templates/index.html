@@ -54,7 +54,7 @@
             </button>
         </div>
 
-        <div class="sidebar-section">
+        <div class="sidebar-section sidebar-section--system">
             <h3 class="sidebar-section__title" data-i18n="system_panel">System</h3>
             <div id="settings-container" class="metrics-grid">
                 <!-- Metrics loaded via JS -->
@@ -71,13 +71,6 @@
                          style="display: none;"
                          onload="this.style.display='block'"
                          onerror="this.onerror=null;this.src='{{ url_for('static', filename='default-logo.jpg') }}?t={{ default_logo_cache_buster }}'">
-                    <span class="idle-logo__action" aria-hidden="true">
-                        <svg class="idle-logo__action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
-                        </svg>
-                        <span class="idle-logo__action-text" data-i18n="replace_logo">Заменить</span>
-                        <span class="loading-spinner" id="idle-logo-spinner" style="display:none;"></span>
-                    </span>
                 </button>
                 <form id="logo-upload-form" enctype="multipart/form-data" hidden>
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
