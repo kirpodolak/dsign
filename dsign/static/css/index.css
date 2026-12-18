@@ -51,6 +51,14 @@ body.page-home .app-main {
     overflow: hidden;
 }
 
+#view-playlists:not([hidden]) {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px 6px 20px 2px;
+    scrollbar-gutter: stable;
+}
+
 .home-sidebar {
     width: 300px;
     flex-shrink: 0;
