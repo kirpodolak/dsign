@@ -104,7 +104,7 @@ def test_apply_saves_rollback_state_and_confirm_clears_it(net_ipv4, monkeypatch,
     assert out["success"] is True
     assert out["new_ip"] == "172.16.0.120"
     state = json.loads((tmp_path / "state.json").read_text(encoding="utf-8"))
-    assert state["previous"] == {"method": "auto"}
+    assert state["previous"]["method"] == "auto"
     assert state["previous_ip"] == "172.16.1.21"
 
     nm.get_status.return_value["devices"][0]["ip"] = "172.16.0.120"

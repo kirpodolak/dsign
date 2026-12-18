@@ -1059,8 +1059,7 @@ const networkIpController = {
             }
         } catch (err) {
             this.showError(err.data?.error || err.message);
-        } finally {
-            if (this.$('network-ip-modal')?.hidden) this.setBusy(false);
+            this.setBusy(false);
         }
     },
 

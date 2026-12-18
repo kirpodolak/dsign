@@ -102,7 +102,13 @@ def _previous_ipv4(dev: dict) -> dict:
             "gateway": cfg.get("gateway") or "",
             "dns": list(cfg.get("dns") or []),
         }
-    return {"method": "auto"}
+    return {
+        "method": "auto",
+        "address": dev.get("ip") or "",
+        "prefix": dev.get("prefix") or 24,
+        "gateway": dev.get("gateway") or "",
+        "dns": list(dev.get("dns") or []),
+    }
 
 
 def _apply_config(nm, kind: str, device: str, cfg: dict):
