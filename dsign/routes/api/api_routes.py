@@ -1,4 +1,5 @@
 from threading import Lock, Thread
+import json
 import os
 import shutil
 import subprocess
@@ -1614,6 +1615,104 @@ def init_api_routes(api_bp, services):
             })
         except Exception as e:
             current_app.logger.error(f"Error connecting Wi-Fi: {str(e)}")
+            return jsonify({"success": False, "error": str(e)}), 500
+
+    def _run_net_ipv4_helper(args: list[str], timeout_sec: int = 30) -> tuple[int, dict]:
+        helper = "/usr/local/bin/dsign-net-ipv4"
+        proc = subprocess.run(
+            ["sudo", "-n", helper, *args],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=timeout_sec,
+        )
+        raw = (proc.stdout or "").strip()
+        payload = None
+        for line in reversed(raw.splitlines()):
+            try:
+                parsed = json.loads(line)
+                if isinstance(parsed, dict):
+                    payload = parsed
+                    break
+            except ValueError:
+                continue
+        if payload is None:
+            err = (proc.stderr or raw or f"dsign-net-ipv4 exited with {proc.returncode}").strip()
+            payload = {"success": False, "error": err}
+        return proc.returncode, payload
+
+    @api_bp.route('/system/network/ipv4', methods=['GET'])
+    @login_required
+    def get_network_ipv4():
+        try:
+            code, payload = _run_net_ipv4_helper(["status"], timeout_sec=20)
+            return jsonify(payload), 200 if payload.get("success") else 500
+        except FileNotFoundError:
+            return jsonify({"success": False, "error": "dsign-net-ipv4 helper is not installed"}), 500
+        except Exception as e:
+            current_app.logger.error(f"Error reading IPv4 settings: {str(e)}")
+            return jsonify({"success": False, "error": str(e)}), 500
+
+    @api_bp.route('/system/network/ipv4', methods=['POST'])
+    @login_required
+    def apply_network_ipv4():
+        if not _is_admin_user():
+            return jsonify({"success": False, "error": "Unauthorized"}), 403
+        try:
+            data = request.get_json(silent=True) or {}
+            method = str(data.get("method") or "auto").strip().lower()
+            if method not in ("auto", "manual", "dhcp"):
+                return jsonify({"success": False, "error": "Invalid method"}), 400
+            try:
+                timeout_sec = max(20, min(int(data.get("timeout") or 45), 120))
+            except (TypeError, ValueError):
+                return jsonify({"success": False, "error": "Invalid timeout"}), 400
+
+            cmd_args = ["apply", "--method", "auto" if method == "dhcp" else method, "--timeout", str(timeout_sec)]
+            if method in ("manual", "static"):
+                cmd_args += [
+                    "--address", str(data.get("address") or "").strip(),
+                    "--prefix", str(data.get("prefix") or "").strip(),
+                    "--gateway", str(data.get("gateway") or "").strip(),
+                    "--dns", str(data.get("dns") or "").strip(),
+                ]
+            _code, payload = _run_net_ipv4_helper(cmd_args, timeout_sec=150)
+            with _network_status_cache_lock:
+                _network_status_cache["payload"] = None
+                _network_status_cache["ts"] = 0.0
+            status_code = 200 if payload.get("success") else (403 if payload.get("error") == "Unauthorized" else 400)
+            return jsonify(payload), status_code
+        except subprocess.TimeoutExpired:
+            return jsonify({"success": False, "error": "Timed out applying IPv4 settings"}), 504
+        except Exception as e:
+            current_app.logger.error(f"Error applying IPv4 settings: {str(e)}", exc_info=True)
+            return jsonify({"success": False, "error": str(e)}), 500
+
+    @api_bp.route('/system/network/ipv4/confirm', methods=['POST'])
+    @login_required
+    def confirm_network_ipv4():
+        if not _is_admin_user():
+            return jsonify({"success": False, "error": "Unauthorized"}), 403
+        try:
+            code, payload = _run_net_ipv4_helper(["confirm"], timeout_sec=15)
+            return jsonify(payload), 200 if payload.get("success") else 500
+        except Exception as e:
+            current_app.logger.error(f"Error confirming IPv4 settings: {str(e)}")
+            return jsonify({"success": False, "error": str(e)}), 500
+
+    @api_bp.route('/system/network/ipv4/rollback', methods=['POST'])
+    @login_required
+    def rollback_network_ipv4():
+        if not _is_admin_user():
+            return jsonify({"success": False, "error": "Unauthorized"}), 403
+        try:
+            _code, payload = _run_net_ipv4_helper(["rollback"], timeout_sec=120)
+            with _network_status_cache_lock:
+                _network_status_cache["payload"] = None
+                _network_status_cache["ts"] = 0.0
+            return jsonify(payload), 200 if payload.get("success") else 400
+        except Exception as e:
+            current_app.logger.error(f"Error rolling back IPv4 settings: {str(e)}")
             return jsonify({"success": False, "error": str(e)}), 500
 
     @api_bp.route('/system/audio', methods=['POST'])

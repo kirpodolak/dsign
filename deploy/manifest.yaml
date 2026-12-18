@@ -27,6 +27,7 @@ entries:
   - { src: scripts/dsign-capture, dest: /usr/local/bin/dsign-capture, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-preview-timer, dest: /usr/local/bin/dsign-preview-timer, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-display-apply, dest: /usr/local/bin/dsign-display-apply, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-net-ipv4, dest: /usr/local/bin/dsign-net-ipv4, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-network-assistant, dest: /usr/local/bin/dsign-network-assistant, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-show-startup-ip, dest: /usr/local/bin/dsign-show-startup-ip, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-wifi-on-display, dest: /usr/local/bin/dsign-wifi-on-display, mode: always, perm: "0755", strip_crlf: true }

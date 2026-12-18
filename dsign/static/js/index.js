@@ -1,8 +1,8 @@
 import { showAlert, showError } from './utils/alerts.js';
 import { toggleButtonState } from './utils/helpers.js';
 import { fetchAPI, getCSRFToken } from './utils/api.js';
-import { t, getUiLang } from './i18n.js?v=20261218d';
-import { initSchedule, showScheduleView, hideScheduleView, refreshScheduleIfVisible } from './schedule.js?v=20261218d';
+import { t, getUiLang } from './i18n.js?v=20261218e';
+import { initSchedule, showScheduleView, hideScheduleView, refreshScheduleIfVisible } from './schedule.js?v=20261218e';
 
 function setBtnIconText(btn, text) {
     if (!btn) return;
@@ -596,11 +596,11 @@ const ui = {
                 <span class="metric-value">${this.escapeHtml(transcodeValue)}</span>
                 <span class="metric-label">${this.escapeHtml(t('metric_transcode', lang))}</span>
             </div>
-            <div class="metric">
+            <button type="button" class="metric metric--button" id="metric-ip-btn" title="${this.escapeHtml(t('ip_modal_title', lang))}">
                 <span class="metric-icon" aria-hidden="true">🌐</span>
                 <span class="metric-value">${this.escapeHtml(ipValue)}</span>
                 <span class="metric-label">${this.escapeHtml(t('metric_ip', lang))}</span>
-            </div>
+            </button>
         `;
         elements.settingsPanel.innerHTML = html;
     },
@@ -930,6 +930,235 @@ const ui = {
     }
 };
 
+const networkIpController = {
+    mode: 'auto',
+    pending: null,
+    timer: null,
+    busy: false,
+
+    $(id) {
+        return document.getElementById(id);
+    },
+
+    format(key, vars) {
+        let text = t(key, getUiLang());
+        Object.entries(vars || {}).forEach(([k, v]) => {
+            text = text.replace(`{${k}}`, String(v ?? ''));
+        });
+        return text;
+    },
+
+    setMode(mode) {
+        this.mode = mode === 'manual' ? 'manual' : 'auto';
+        this.$('network-ip-mode')?.querySelectorAll('button').forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.mode === this.mode);
+        });
+        const fields = this.$('network-ip-fields');
+        if (fields) fields.hidden = this.mode !== 'manual';
+    },
+
+    showError(message) {
+        const box = this.$('network-ip-error');
+        if (!box) return;
+        box.textContent = message || '';
+        box.hidden = !message;
+        box.classList.remove('ip-modal__alert--info');
+        box.classList.add('ip-modal__alert--error');
+    },
+
+    showInfo(message) {
+        const box = this.$('network-ip-error');
+        if (!box) return;
+        box.textContent = message || '';
+        box.hidden = !message;
+        box.classList.remove('ip-modal__alert--error');
+        box.classList.add('ip-modal__alert--info');
+    },
+
+    setBusy(busy) {
+        this.busy = busy;
+        const btn = this.$('network-ip-apply');
+        if (btn) {
+            btn.disabled = busy;
+            btn.textContent = busy ? t('ip_applying', getUiLang()) : t('btn_apply', getUiLang());
+        }
+    },
+
+    async open() {
+        if (this.busy) return;
+        this.showError('');
+        const modal = this.$('network-ip-modal');
+        if (!modal) return;
+        modal.hidden = false;
+        try {
+            const data = await fetchAPI('system/network/ipv4');
+            if (!data.success) throw new Error(data.error || 'Failed to load IPv4 settings');
+            const kindLabel = data.kind === 'wifi'
+                ? `Wi-Fi${data.ssid ? ' · ' + data.ssid : ''}`
+                : 'Ethernet';
+            const subtitle = this.$('network-ip-subtitle');
+            if (subtitle) subtitle.textContent = `${kindLabel} (${data.device || ''})`;
+            const cfg = data.ipv4 || {};
+            this.setMode(cfg.method === 'manual' ? 'manual' : 'auto');
+            this.$('network-ip-address').value = cfg.address || data.ip || '';
+            this.$('network-ip-prefix').value = cfg.prefix || data.prefix || 24;
+            this.$('network-ip-gateway').value = cfg.gateway || '';
+            this.$('network-ip-dns').value = Array.isArray(cfg.dns) ? cfg.dns.join(', ') : '';
+        } catch (err) {
+            this.showError(err.data?.error || err.message);
+        }
+    },
+
+    close() {
+        if (this.busy) return;
+        const modal = this.$('network-ip-modal');
+        if (modal) modal.hidden = true;
+        this.showError('');
+    },
+
+    async apply() {
+        if (this.busy) return;
+        this.showError('');
+        const payload = { method: this.mode, timeout: 45 };
+        if (this.mode === 'manual') {
+            const address = this.$('network-ip-address')?.value.trim() || '';
+            if (!address) {
+                this.showError(t('ip_field_address', getUiLang()));
+                return;
+            }
+            payload.address = address;
+            payload.prefix = this.$('network-ip-prefix')?.value.trim() || '24';
+            payload.gateway = this.$('network-ip-gateway')?.value.trim() || '';
+            payload.dns = this.$('network-ip-dns')?.value.trim() || '';
+        }
+
+        this.setBusy(true);
+        try {
+            const result = await fetchAPI('system/network/ipv4', { method: 'POST', body: payload });
+            if (!result.success) throw new Error(result.error || 'Failed to apply IPv4 settings');
+            const previous = result.previous_ip || window.location.hostname;
+            const next = result.new_ip || previous;
+            if (next && next !== window.location.hostname) {
+                this.showInfo(this.format('ip_confirm_redirect', {
+                    ip: next,
+                    sec: result.timeout_sec || 45,
+                    prev: previous,
+                }));
+                setTimeout(() => {
+                    window.location.href = `http://${next}/?ip_rollback=1`;
+                }, 1500);
+            } else {
+                this.setBusy(false);
+                this.close();
+                this.showBanner({
+                    new_ip: next,
+                    previous_ip: previous,
+                    remaining_sec: result.timeout_sec || 45,
+                    timeout_sec: result.timeout_sec || 45,
+                });
+            }
+        } catch (err) {
+            this.showError(err.data?.error || err.message);
+        } finally {
+            if (this.$('network-ip-modal')?.hidden) this.setBusy(false);
+        }
+    },
+
+    showBanner(pending) {
+        if (!pending) return;
+        this.pending = { ...pending };
+        const banner = this.$('ip-rollback-banner');
+        if (!banner) return;
+        banner.hidden = false;
+        const render = () => {
+            if (!this.pending) return;
+            const left = Math.max(0, Number(this.pending.remaining_sec ?? this.pending.timeout_sec ?? 45));
+            const text = this.$('ip-rollback-text');
+            if (text) {
+                text.textContent = this.format('ip_banner_text', {
+                    ip: this.pending.new_ip || window.location.hostname,
+                    sec: left,
+                    prev: this.pending.previous_ip || '',
+                });
+            }
+        };
+        render();
+        clearInterval(this.timer);
+        this.timer = setInterval(() => {
+            if (!this.pending) return;
+            this.pending.remaining_sec = Math.max(0, Number(this.pending.remaining_sec ?? 1) - 1);
+            render();
+            if (this.pending.remaining_sec <= 0) {
+                clearInterval(this.timer);
+                this.timer = null;
+                this.pending = null;
+                banner.hidden = true;
+            }
+        }, 1000);
+    },
+
+    hideBanner() {
+        clearInterval(this.timer);
+        this.timer = null;
+        this.pending = null;
+        const banner = this.$('ip-rollback-banner');
+        if (banner) banner.hidden = true;
+    },
+
+    async confirm() {
+        try {
+            const res = await fetchAPI('system/network/ipv4/confirm', { method: 'POST', body: {} });
+            if (!res.success) throw new Error(res.error || 'Confirm failed');
+            this.hideBanner();
+            showAlert(t('ip_confirmed', getUiLang()), 'success');
+        } catch (err) {
+            showError(err.data?.error || err.message);
+        }
+    },
+
+    async revert() {
+        const previous = this.pending?.previous_ip;
+        try {
+            const res = await fetchAPI('system/network/ipv4/rollback', { method: 'POST', body: {} });
+            if (!res.success) throw new Error(res.error || 'Rollback failed');
+            this.hideBanner();
+            showAlert(t('ip_reverted', getUiLang()), 'info');
+            if (previous && previous !== window.location.hostname) {
+                setTimeout(() => { window.location.href = `http://${previous}/`; }, 800);
+            } else {
+                setTimeout(() => window.location.reload(), 800);
+            }
+        } catch (err) {
+            showError(err.data?.error || err.message);
+        }
+    },
+
+    async checkPending() {
+        try {
+            const data = await fetchAPI('system/network/ipv4');
+            if (data?.pending_rollback) this.showBanner(data.pending_rollback);
+        } catch (err) {
+            console.warn('Failed to check pending IPv4 rollback:', err);
+        }
+    },
+
+    bind() {
+        elements.settingsPanel?.addEventListener('click', (e) => {
+            if (e.target.closest('#metric-ip-btn')) this.open();
+        });
+        this.$('network-ip-mode')?.addEventListener('click', (e) => {
+            if (e.target.dataset.mode) this.setMode(e.target.dataset.mode);
+        });
+        this.$('network-ip-apply')?.addEventListener('click', () => this.apply());
+        this.$('network-ip-cancel')?.addEventListener('click', () => this.close());
+        this.$('network-ip-modal')?.addEventListener('click', (e) => {
+            if (e.target.dataset.ipClose) this.close();
+        });
+        this.$('ip-rollback-confirm')?.addEventListener('click', () => this.confirm());
+        this.$('ip-rollback-revert')?.addEventListener('click', () => this.revert());
+    },
+};
+
 // Event handlers
 const handlers = {
     async init() {
@@ -988,6 +1217,8 @@ const handlers = {
             initSchedule({ getPlaylists: () => state.playlists });
             this.setupHomeTabs();
             this.setupEventListeners();
+            networkIpController.bind();
+            networkIpController.checkPending();
             document.addEventListener('dsign:language-changed', () => {
                 try {
                     ui.refreshLanguageUI();

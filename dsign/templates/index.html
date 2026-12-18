@@ -265,6 +265,54 @@
         </form>
     </div>
 </div>
+
+<div class="schedule-modal ip-modal" id="network-ip-modal" hidden>
+    <div class="schedule-modal__backdrop" data-ip-close="1"></div>
+    <div class="schedule-modal__card ip-modal__card" role="dialog" aria-modal="true" aria-labelledby="network-ip-title">
+        <h3 id="network-ip-title" data-i18n="ip_modal_title">IP address settings</h3>
+        <p class="ip-modal__subtitle" id="network-ip-subtitle"></p>
+
+        <div class="ip-modal__segmented" id="network-ip-mode" role="group" aria-label="IPv4 mode">
+            <button type="button" data-mode="auto" class="active" data-i18n="ip_mode_dhcp">DHCP (automatic)</button>
+            <button type="button" data-mode="manual" data-i18n="ip_mode_manual">Manual</button>
+        </div>
+
+        <div class="ip-modal__grid" id="network-ip-fields" hidden>
+            <div class="ip-modal__field">
+                <label for="network-ip-address" data-i18n="ip_field_address">IP address</label>
+                <input type="text" id="network-ip-address" placeholder="192.168.1.50" autocomplete="off">
+            </div>
+            <div class="ip-modal__field">
+                <label for="network-ip-prefix" data-i18n="ip_field_prefix">Prefix / mask</label>
+                <input type="text" id="network-ip-prefix" placeholder="24" autocomplete="off">
+            </div>
+            <div class="ip-modal__field ip-modal__field--full">
+                <label for="network-ip-gateway" data-i18n="ip_field_gateway">Gateway</label>
+                <input type="text" id="network-ip-gateway" placeholder="192.168.1.1" autocomplete="off">
+            </div>
+            <div class="ip-modal__field ip-modal__field--full">
+                <label for="network-ip-dns" data-i18n="ip_field_dns">DNS (comma-separated)</label>
+                <input type="text" id="network-ip-dns" placeholder="1.1.1.1, 8.8.8.8" autocomplete="off">
+            </div>
+        </div>
+
+        <p class="ip-modal__hint" data-i18n="ip_modal_hint">If the new address is unreachable, the previous settings will be restored automatically after 45 seconds.</p>
+        <div class="ip-modal__alert ip-modal__alert--error" id="network-ip-error" hidden></div>
+
+        <div class="schedule-modal__actions">
+            <button type="button" class="btn secondary" id="network-ip-cancel" data-i18n="btn_cancel">Cancel</button>
+            <button type="button" class="btn primary" id="network-ip-apply" data-i18n="btn_apply">Apply</button>
+        </div>
+    </div>
+</div>
+
+<div class="ip-rollback-banner" id="ip-rollback-banner" hidden>
+    <div class="ip-rollback-banner__text" id="ip-rollback-text"></div>
+    <div class="ip-rollback-banner__actions">
+        <button type="button" class="btn secondary" id="ip-rollback-revert" data-i18n="ip_revert">Revert</button>
+        <button type="button" class="btn primary" id="ip-rollback-confirm" data-i18n="ip_confirm">Confirm</button>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}

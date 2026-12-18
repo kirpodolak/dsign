@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""Apply IPv4 settings on the active NetworkManager link with automatic rollback."""
+import argparse
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROLLBACK_UNIT = "dsign-ipv4-rollback"
+
+
+def _state_path() -> Path:
+    return Path(os.environ.get("DSIGN_IPV4_ROLLBACK_STATE", "/run/dsign/ipv4-rollback.json"))
+
+
+def _self_bin() -> str:
+    return os.environ.get("DSIGN_NET_IPV4_BIN", os.path.realpath(__file__))
+
+
+def _load_nm():
+    root = Path(os.environ.get("DSIGN_PROJECT_ROOT", "/opt/dsign"))
+    mod_path = root / "dsign" / "services" / "network_manager.py"
+    spec = importlib.util.spec_from_file_location("dsign_network_manager", mod_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Cannot load {mod_path}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _emit(payload: dict, code: int = 0) -> int:
+    print(json.dumps(payload, ensure_ascii=False))
+    return code
+
+
+def _stop_timer() -> None:
+    subprocess.run(
+        ["systemctl", "stop", f"{ROLLBACK_UNIT}.timer", f"{ROLLBACK_UNIT}.service"],
+        check=False,
+        capture_output=True,
+        timeout=10,
+    )
+
+
+def _start_timer(timeout_sec: int) -> None:
+    _stop_timer()
+    subprocess.run(
+        [
+            "systemd-run", "--quiet",
+            f"--unit={ROLLBACK_UNIT}",
+            f"--on-active={timeout_sec}",
+            "--timer-property=AccuracySec=1s",
+            _self_bin(), "rollback",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+
+
+def _timer_active() -> bool:
+    res = subprocess.run(
+        ["systemctl", "is-active", f"{ROLLBACK_UNIT}.timer"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    return res.stdout.strip() == "active"
+
+
+def _pick_target_device(nm) -> dict:
+    st = nm.get_status()
+    devices = st.get("devices") or []
+    primary = st.get("primary_interface")
+    for dev in devices:
+        if dev.get("device") == primary and dev.get("connection"):
+            return dev
+    for dev in devices:
+        if dev.get("type") == "wifi" and dev.get("state") == "connected" and dev.get("connection"):
+            return dev
+    for dev in devices:
+        if dev.get("type") == "ethernet" and dev.get("carrier") and dev.get("connection"):
+            return dev
+    raise RuntimeError("Нет активного сетевого подключения для настройки IPv4")
+
+
+def _previous_ipv4(dev: dict) -> dict:
+    cfg = dev.get("ipv4") or {}
+    if cfg.get("method") == "manual" and cfg.get("addresses"):
+        addr = str(cfg["addresses"][0])
+        ip, _, prefix = addr.partition("/")
+        return {
+            "method": "manual",
+            "address": ip,
+            "prefix": int(prefix) if prefix.isdigit() else 24,
+            "gateway": cfg.get("gateway") or "",
+            "dns": list(cfg.get("dns") or []),
+        }
+    return {"method": "auto"}
+
+
+def _apply_config(nm, kind: str, device: str, cfg: dict):
+    dns = cfg.get("dns")
+    dns_arg = ",".join(dns) if isinstance(dns, list) else (dns or "")
+    return nm.configure_interface_ipv4(
+        kind,
+        cfg.get("method", "auto"),
+        address=cfg.get("address"),
+        prefix=cfg.get("prefix"),
+        gateway=cfg.get("gateway"),
+        dns=dns_arg,
+        device=device,
+    )
+
+
+def _has_ipv4(nm, device: str) -> str:
+    for item in nm.get_ipv4_addresses():
+        if item.get("interface") == device and item.get("ip"):
+            return item["ip"]
+    return ""
+
+
+def _load_state() -> dict:
+    path = _state_path()
+    if not path.exists():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _pending_payload() -> dict:
+    state = _load_state()
+    if not state or not _timer_active():
+        return {}
+    remaining = max(0, int(float(state.get("expires_at", 0)) - time.time()))
+    return {
+        "previous": state.get("previous") or {},
+        "previous_ip": state.get("previous_ip"),
+        "new_ip": state.get("new_ip"),
+        "connection": state.get("connection"),
+        "device": state.get("device"),
+        "remaining_sec": remaining,
+        "timeout_sec": state.get("timeout_sec", 45),
+    }
+
+
+def cmd_status(nm) -> int:
+    try:
+        dev = _pick_target_device(nm)
+        return _emit({
+            "success": True,
+            "device": dev.get("device"),
+            "kind": dev.get("type"),
+            "connection": dev.get("connection"),
+            "ssid": dev.get("ssid"),
+            "ip": dev.get("ip"),
+            "prefix": dev.get("prefix"),
+            "ipv4": _previous_ipv4(dev),
+            "pending_rollback": _pending_payload(),
+        })
+    except RuntimeError as exc:
+        return _emit({"success": False, "error": str(exc), "pending_rollback": _pending_payload()}, 1)
+
+
+def cmd_apply(nm, args) -> int:
+    try:
+        parsed = nm.validate_ipv4_settings(
+            args.method, args.address, args.prefix, args.gateway, args.dns
+        )
+    except ValueError as exc:
+        return _emit({"success": False, "error": str(exc)}, 2)
+
+    try:
+        dev = _pick_target_device(nm)
+    except RuntimeError as exc:
+        return _emit({"success": False, "error": str(exc)}, 1)
+
+    kind = dev["type"]
+    device = dev["device"]
+    previous = _previous_ipv4(dev)
+    previous_ip = dev.get("ip") or ""
+
+    if parsed["method"] == "manual" and parsed["address"] != previous_ip:
+        ping = subprocess.run(
+            ["ping", "-c", "1", "-W", "1", parsed["address"]],
+            check=False,
+            capture_output=True,
+            timeout=4,
+        )
+        if ping.returncode == 0:
+            return _emit({
+                "success": False,
+                "error": f"Адрес {parsed['address']} уже занят другим устройством в сети",
+            }, 1)
+
+    timeout_sec = max(20, min(int(args.timeout), 120))
+    state = {
+        "device": device,
+        "kind": kind,
+        "connection": dev.get("connection"),
+        "previous": previous,
+        "previous_ip": previous_ip,
+        "new_ip": parsed.get("address") or "dhcp",
+        "timeout_sec": timeout_sec,
+        "expires_at": time.time() + timeout_sec,
+    }
+    state_path = _state_path()
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    try:
+        _start_timer(timeout_sec)
+    except (OSError, subprocess.SubprocessError) as exc:
+        state_path.unlink(missing_ok=True)
+        return _emit({"success": False, "error": f"Не удалось запустить таймер отката: {exc}"}, 1)
+
+    ok, msg = _apply_config(nm, kind, device, parsed)
+    if ok:
+        for _ in range(10):
+            if _has_ipv4(nm, device):
+                break
+            time.sleep(0.5)
+        else:
+            ok, msg = False, "На новых настройках не назначен IPv4-адрес"
+
+    if not ok:
+        cmd_rollback(nm, quiet=True)
+        return _emit({
+            "success": False,
+            "error": f"{msg}. Выполнен откат на прежние настройки.",
+            "rolled_back": True,
+        }, 1)
+
+    new_ip = _has_ipv4(nm, device) or parsed.get("address") or ""
+    return _emit({
+        "success": True,
+        "device": device,
+        "connection": dev.get("connection"),
+        "previous_ip": previous_ip,
+        "new_ip": new_ip,
+        "timeout_sec": timeout_sec,
+    })
+
+
+def cmd_confirm() -> int:
+    _stop_timer()
+    _state_path().unlink(missing_ok=True)
+    subprocess.run(["logger", "-t", "dsign-net-ipv4", "IPv4 change confirmed"], check=False)
+    return _emit({"success": True})
+
+
+def cmd_rollback(nm, quiet: bool = False) -> int:
+    state = _load_state()
+    if not state:
+        _stop_timer()
+        return 1 if quiet else _emit({"success": False, "error": "Нет сохранённых настроек для отката"}, 1)
+    previous = state.get("previous") or {"method": "auto"}
+    ok, msg = _apply_config(nm, state["kind"], state["device"], previous)
+    _stop_timer()
+    _state_path().unlink(missing_ok=True)
+    subprocess.run(
+        ["logger", "-t", "dsign-net-ipv4", f"IPv4 rollback to {previous.get('method')}: {ok} {msg}"],
+        check=False,
+    )
+    if quiet:
+        return 0 if ok else 1
+    return _emit({"success": ok, "message": msg}, 0 if ok else 1)
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(prog="dsign-net-ipv4")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("status")
+    apply_p = sub.add_parser("apply")
+    apply_p.add_argument("--method", choices=["auto", "manual"], required=True)
+    apply_p.add_argument("--address")
+    apply_p.add_argument("--prefix")
+    apply_p.add_argument("--gateway")
+    apply_p.add_argument("--dns")
+    apply_p.add_argument("--timeout", type=int, default=45)
+    sub.add_parser("confirm")
+    sub.add_parser("rollback")
+    args = parser.parse_args(argv)
+
+    if getattr(os, "geteuid", lambda: 0)() != 0:
+        return _emit({"success": False, "error": "Must run as root"}, 2)
+
+    nm = _load_nm()
+    if args.command == "status":
+        return cmd_status(nm)
+    if args.command == "apply":
+        return cmd_apply(nm, args)
+    if args.command == "confirm":
+        return cmd_confirm()
+    if args.command == "rollback":
+        return cmd_rollback(nm)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
