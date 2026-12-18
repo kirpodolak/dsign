@@ -3,11 +3,13 @@
  */
 import { fetchAPI } from './utils/api.js';
 import { showAlert, showError } from './utils/alerts.js';
-import { t, getUiLang, applyI18n } from './i18n.js?v=20261217b';
+import { t, getUiLang, applyI18n } from './i18n.js?v=20261218';
 
 const HOUR_START = 0;
 const HOUR_END = 23;
-const SLOT_HEIGHT = 36;
+const MIN_SLOT_HEIGHT = 16;
+const MAX_SLOT_HEIGHT = 26;
+let slotHeight = 22;
 const MIN_STEP = 15;
 const MAGNET_THRESHOLD = 8;
 const OVERLAP_THRESHOLD = 4;
@@ -60,15 +62,38 @@ function isoDate(d) {
     return `${y}-${m}-${day}`;
 }
 
+function computeSlotHeight() {
+    if (typeof window === 'undefined') return 22;
+    const reserved = 285;
+    const available = window.innerHeight - reserved;
+    return Math.max(MIN_SLOT_HEIGHT, Math.min(MAX_SLOT_HEIGHT, Math.floor(available / 24)));
+}
+
+function minHeightPx() {
+    return Math.max(4, (MIN_STEP / 60) * slotHeight);
+}
+
+function snapMinutes(minutes) {
+    return Math.round(minutes / MIN_STEP) * MIN_STEP;
+}
+
 function snapToGrid(px) {
-    const stepPx = (MIN_STEP / 60) * SLOT_HEIGHT;
+    const stepPx = minHeightPx();
     return Math.round(px / stepPx) * stepPx;
 }
 
+function pxToMinutes(px) {
+    return (px / slotHeight) * 60 + HOUR_START * 60;
+}
+
+function minutesToPx(minutes) {
+    return ((minutes - HOUR_START * 60) / 60) * slotHeight;
+}
+
 function timeFromPosition(px, { isEnd = false } = {}) {
-    const rawMinutes = (px / SLOT_HEIGHT) * 60 + HOUR_START * 60;
+    const rawMinutes = pxToMinutes(px);
     const maxMinutes = isEnd ? 24 * 60 : 24 * 60 - MIN_STEP;
-    const total = Math.max(0, Math.min(maxMinutes, Math.round(rawMinutes / MIN_STEP) * MIN_STEP));
+    const total = Math.max(0, Math.min(maxMinutes, snapMinutes(rawMinutes)));
     return {
         minutes: total,
         str: minutesToTimeStr(total),
@@ -77,11 +102,34 @@ function timeFromPosition(px, { isEnd = false } = {}) {
 
 function positionFromTime(timeStr) {
     const [h, m] = String(timeStr || '00:00').split(':').map(Number);
-    return ((h - HOUR_START) * 60 + (m || 0)) / 60 * SLOT_HEIGHT;
+    return ((h - HOUR_START) * 60 + (m || 0)) / 60 * slotHeight;
 }
 
 function gridHeightPx() {
-    return (HOUR_END - HOUR_START + 1) * SLOT_HEIGHT;
+    return (HOUR_END - HOUR_START + 1) * slotHeight;
+}
+
+let tooltipEl = null;
+
+function showTimeTooltip(e, text) {
+    if (!tooltipEl) {
+        tooltipEl = document.createElement('div');
+        tooltipEl.className = 'schedule-drag-tooltip';
+        document.body.appendChild(tooltipEl);
+    }
+    tooltipEl.textContent = text;
+    tooltipEl.hidden = false;
+    const rect = tooltipEl.getBoundingClientRect();
+    let x = e.clientX + 16;
+    let y = e.clientY - rect.height - 12;
+    if (x + rect.width > window.innerWidth - 8) x = e.clientX - rect.width - 16;
+    if (y < 8) y = e.clientY + 18;
+    tooltipEl.style.left = `${Math.max(8, x)}px`;
+    tooltipEl.style.top = `${y}px`;
+}
+
+function hideTimeTooltip() {
+    if (tooltipEl) tooltipEl.hidden = true;
 }
 
 function parseTimeToMinutes(timeStr) {
@@ -237,7 +285,7 @@ function renderHours() {
         const hour = document.createElement('div');
         hour.className = 'timeline-hour';
         hour.textContent = `${String(h).padStart(2, '0')}:00`;
-        hour.style.height = `${SLOT_HEIGHT}px`;
+        hour.style.height = `${slotHeight}px`;
         els.timelineHours.appendChild(hour);
     }
     const endCap = document.createElement('div');
@@ -311,7 +359,7 @@ function renderSlots() {
         for (let h = HOUR_START; h <= HOUR_END; h += 1) {
             const line = document.createElement('div');
             line.className = 'timeline-slot-line';
-            line.style.height = `${SLOT_HEIGHT}px`;
+            line.style.height = `${slotHeight}px`;
             colEl.appendChild(line);
         }
 
@@ -335,10 +383,10 @@ function renderSlots() {
             const endMin = isTail
                 ? parseTimeToMinutes(inst.end_time)
                 : Math.min(24 * 60, endOffsetMinutes(inst.start_time, inst.end_time));
-            const top = isTail ? 0 : (startMin / 60) * SLOT_HEIGHT;
-            const bottom = (endMin / 60) * SLOT_HEIGHT;
+            const top = isTail ? 0 : minutesToPx(startMin);
+            const bottom = minutesToPx(endMin);
             slotEl.style.top = `${top}px`;
-            slotEl.style.height = `${Math.max(snapToGrid((MIN_STEP / 60) * SLOT_HEIGHT), bottom - top)}px`;
+            slotEl.style.height = `${Math.max(minHeightPx(), bottom - top)}px`;
 
             const title = document.createElement('div');
             title.className = 'schedule-item-title';
@@ -377,14 +425,18 @@ function renderSlots() {
                     showContextMenu(e, inst);
                 });
             } else {
-                const handle = document.createElement('div');
-                handle.className = 'schedule-item-resize-handle';
-                handle.dataset.edge = 'bottom';
-                slotEl.appendChild(handle);
+                const topHandle = document.createElement('div');
+                topHandle.className = 'schedule-item-resize-handle is-top';
+                topHandle.dataset.edge = 'top';
+                const bottomHandle = document.createElement('div');
+                bottomHandle.className = 'schedule-item-resize-handle is-bottom';
+                bottomHandle.dataset.edge = 'bottom';
+                slotEl.append(topHandle, bottomHandle);
 
                 if (!inst.is_expired) {
                     slotEl.addEventListener('mousedown', (e) => onSlotMouseDown(e, slotEl, inst));
-                    handle.addEventListener('mousedown', (e) => onResizeStart(e, slotEl, inst));
+                    topHandle.addEventListener('mousedown', (e) => onResizeStart(e, slotEl, inst));
+                    bottomHandle.addEventListener('mousedown', (e) => onResizeStart(e, slotEl, inst));
                     slotEl.addEventListener('contextmenu', (e) => {
                         e.preventDefault();
                         showContextMenu(e, inst);
@@ -407,7 +459,7 @@ function renderSlots() {
             if (nowMinutes >= startMin && nowMinutes <= endMin) {
                 const nowLine = document.createElement('div');
                 nowLine.className = 'now-line';
-                const px = ((nowMinutes - startMin) / 60) * SLOT_HEIGHT;
+                const px = ((nowMinutes - startMin) / 60) * slotHeight;
                 nowLine.style.top = `${px}px`;
                 colEl.appendChild(nowLine);
             }
@@ -418,6 +470,8 @@ function renderSlots() {
 }
 
 function renderGrid() {
+    slotHeight = computeSlotHeight();
+    document.documentElement.style.setProperty('--sched-slot-height', `${slotHeight}px`);
     renderHours();
     renderDayHeaders();
     renderSlots();
@@ -640,12 +694,18 @@ function onDragMove(e) {
         dragState.targetDay = dragState.originalDay;
         dragState.targetDate = dragState.originalDate;
     }
+
+    const startMin = timeFromPosition(snappedTop).minutes;
+    const endMin = startMin + (dragState.durationMinutes || MIN_STEP);
+    const overnightMark = endMin > 24 * 60 ? ' →' : '';
+    showTimeTooltip(e, `${minutesToTimeStr(startMin)}–${minutesToTimeStr(endMin)}${overnightMark}`);
 }
 
 async function onDragEnd() {
     if (!dragState) return;
     const state = dragState;
     dragState = null;
+    hideTimeTooltip();
 
     state.slotEl.classList.remove('is-dragging');
     document.body.style.cursor = '';
@@ -684,17 +744,27 @@ async function onDragEnd() {
 }
 
 function onResizeStart(e, slotEl, inst) {
+    if (inst.is_expired) return;
     e.preventDefault();
     e.stopPropagation();
+    const edge = e.currentTarget?.dataset?.edge === 'top' ? 'top' : 'bottom';
+    const startMin = parseTimeToMinutes(inst.start_time);
+    const endMin = Math.min(24 * 60, endOffsetMinutes(inst.start_time, inst.end_time));
     resizeState = {
         ruleId: inst.rule_id,
         slotEl,
+        edge,
         startY: e.clientY,
-        originalHeight: parseFloat(slotEl.style.height),
-        top: parseFloat(slotEl.style.top),
+        startMin,
+        endMin,
     };
     slotEl.classList.add('is-resizing');
     document.body.style.cursor = 'ns-resize';
+    const lang = getUiLang();
+    const label = edge === 'top'
+        ? `${t('schedule_tip_from', lang)} ${inst.start_time}`
+        : `${t('schedule_tip_to', lang)} ${inst.end_time}`;
+    showTimeTooltip(e, label);
 
     const moveHandler = (ev) => onResizeMove(ev);
     const upHandler = async () => {
@@ -708,21 +778,31 @@ function onResizeStart(e, slotEl, inst) {
 
 function onResizeMove(e) {
     if (!resizeState) return;
-    const { slotEl, startY, originalHeight, top } = resizeState;
-    const deltaY = e.clientY - startY;
-    const minHeight = (MIN_STEP / 60) * SLOT_HEIGHT;
-    const maxHeight = gridHeightPx() - top;
-    const newHeight = snapToGrid(originalHeight + deltaY);
-    slotEl.style.height = `${Math.max(minHeight, Math.min(newHeight, maxHeight))}px`;
+    const { slotEl, edge, startY, startMin, endMin } = resizeState;
+    const deltaMin = ((e.clientY - startY) / slotHeight) * 60;
+    const lang = getUiLang();
+    if (edge === 'top') {
+        const nextStart = Math.max(0, Math.min(endMin - MIN_STEP, snapMinutes(startMin + deltaMin)));
+        slotEl.style.top = `${minutesToPx(nextStart)}px`;
+        slotEl.style.height = `${Math.max(minHeightPx(), minutesToPx(endMin) - minutesToPx(nextStart))}px`;
+        showTimeTooltip(e, `${t('schedule_tip_from', lang)} ${minutesToTimeStr(nextStart)}`);
+    } else {
+        const nextEnd = Math.max(startMin + MIN_STEP, Math.min(24 * 60, snapMinutes(endMin + deltaMin)));
+        slotEl.style.top = `${minutesToPx(startMin)}px`;
+        slotEl.style.height = `${Math.max(minHeightPx(), minutesToPx(nextEnd) - minutesToPx(startMin))}px`;
+        showTimeTooltip(e, `${t('schedule_tip_to', lang)} ${minutesToTimeStr(nextEnd)}`);
+    }
 }
 
 async function onResizeEnd() {
     if (!resizeState) return;
-    const { ruleId, slotEl, top } = resizeState;
+    const { ruleId, slotEl } = resizeState;
     resizeState = null;
+    hideTimeTooltip();
     slotEl.classList.remove('is-resizing');
     document.body.style.cursor = '';
 
+    const top = parseFloat(slotEl.style.top);
     const height = parseFloat(slotEl.style.height);
     const startTime = timeFromPosition(top).str;
     const endTimeStr = timeFromPosition(top + height, { isEnd: true }).str;
@@ -1036,6 +1116,8 @@ function dismissDayDialog({ reload = true } = {}) {
 function dismissScheduleOverlays() {
     dragState = null;
     resizeState = null;
+    hideTimeTooltip();
+    document.body.style.cursor = '';
     dismissDayDialog({ reload: false });
     closePanel();
     hideContextMenu();
@@ -1251,6 +1333,15 @@ export function initSchedule(options = {}) {
         if (!weekMonday) return;
         if (viewMode === 'month') renderMonth();
         else renderGrid();
+    });
+
+    let resizeTimerId = null;
+    window.addEventListener('resize', () => {
+        if (!isVisible || viewMode !== 'week' || dragState || resizeState) return;
+        clearTimeout(resizeTimerId);
+        resizeTimerId = setTimeout(() => {
+            if (isVisible && viewMode === 'week' && !dragState && !resizeState) renderGrid();
+        }, 120);
     });
 }
 

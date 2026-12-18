@@ -24,7 +24,7 @@
     --sched-radius-sm: 8px;
     --sched-shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
     --sched-shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.04), 0 4px 6px -2px rgba(0, 0, 0, 0.02);
-    --sched-slot-height: 36px;
+    --sched-slot-height: 22px;
     --sched-hour-width: 56px;
     --sched-day-min-width: 140px;
 }
@@ -122,9 +122,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 16px;
-    padding-bottom: 16px;
+    gap: 12px;
+    margin-bottom: 12px;
+    padding-bottom: 12px;
     border-bottom: 1px solid var(--sched-border-light);
     flex-wrap: wrap;
 }
@@ -483,30 +483,65 @@
 
 .schedule-item-resize-handle {
     position: absolute;
-    bottom: 0;
     left: 0;
     right: 0;
-    height: 16px;
-    min-height: 16px;
+    height: 8px;
+    min-height: 8px;
     cursor: ns-resize;
     background: transparent;
     touch-action: none;
+    z-index: 2;
+}
+
+.schedule-item-resize-handle.is-top {
+    top: 0;
+}
+
+.schedule-item-resize-handle.is-bottom {
+    bottom: 0;
 }
 
 .schedule-item-resize-handle:hover {
-    background: rgba(0, 0, 0, 0.06);
+    background: rgba(0, 0, 0, 0.10);
 }
 
 .schedule-item-resize-handle::after {
     content: '';
     position: absolute;
-    bottom: 2px;
     left: 50%;
     transform: translateX(-50%);
-    width: 18px;
+    width: 20px;
     height: 3px;
     border-radius: 2px;
-    background: rgba(0, 0, 0, 0.12);
+    background: currentColor;
+    opacity: 0.35;
+}
+
+.schedule-item-resize-handle.is-top::after {
+    top: 2px;
+}
+
+.schedule-item-resize-handle.is-bottom::after {
+    bottom: 2px;
+}
+
+.schedule-drag-tooltip {
+    position: fixed;
+    z-index: 500;
+    pointer-events: none;
+    background: #0f172a;
+    color: #f8fafc;
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    padding: 5px 10px;
+    border-radius: 8px;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.28);
+    white-space: nowrap;
+}
+
+.schedule-drag-tooltip[hidden] {
+    display: none !important;
 }
 
 .now-line {
@@ -799,7 +834,7 @@
     border-radius: var(--sched-radius);
     box-shadow: var(--sched-shadow-lg);
     padding: 22px 24px;
-    max-width: 420px;
+    max-width: 470px;
     width: 100%;
     border: 1px solid var(--sched-border);
 }
@@ -821,7 +856,13 @@
     display: flex;
     gap: 8px;
     justify-content: flex-end;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+}
+
+.schedule-modal__actions .btn {
+    white-space: nowrap;
+    padding: 8px 14px;
+    font-size: 13px;
 }
 
 /* Month calendar view (D2.5) */
