@@ -307,6 +307,7 @@
     flex-shrink: 0;
     border-right: 1px solid var(--sched-border);
     background: var(--sched-surface-hover);
+    padding-bottom: 10px;
 }
 
 .timeline-hour {
