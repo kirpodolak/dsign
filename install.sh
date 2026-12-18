@@ -161,7 +161,10 @@ if [ -f "${DATA_DIR}/settings.json" ]; then
 else
   cp "${INSTALL_DIR}/deploy/config/settings.json.example" "${DATA_DIR}/settings.json"
 fi
-if [ ! -f "${DATA_DIR}/media/idle_logo.jpg" ]; then
+if ! sudo -u "$DSIGN_USER" "${VENV_DIR}/bin/python" -c \
+  'import sys; from PIL import Image; im = Image.open(sys.argv[1]); im.verify()' \
+  "${DATA_DIR}/media/idle_logo.jpg" >/dev/null 2>&1; then
+  log "Seeding default idle logo (missing or invalid existing file)..."
   cp "${INSTALL_DIR}/dsign/static/images/placeholder.jpg" "${DATA_DIR}/media/idle_logo.jpg"
 fi
 chown -R "$DSIGN_USER:$DSIGN_USER" "${DATA_DIR}/config" "${DATA_DIR}/settings.json" "${DATA_DIR}/media/idle_logo.jpg"

@@ -41,8 +41,8 @@ apply_switch() {
   [ "${EUID:-$(id -u)}" -eq 0 ] || { echo "Run as root" >&2; exit 1; }
   install_polkit_rule
 
-  if nmcli -t -f TYPE,STATE device status 2>/dev/null | awk -F: '$1=="wifi" && $2!="unmanaged" {found=1} END {exit !found}'; then
-    log "Wi-Fi is already managed by NetworkManager"
+  if nmcli -t -f TYPE,STATE device status 2>/dev/null | awk -F: '($1=="wifi" || $1=="ethernet") && $2=="unmanaged" {u=1} END {exit u ? 1 : 0}'; then
+    log "All network interfaces are already managed by NetworkManager"
     systemctl stop "${ROLLBACK_UNIT}.timer" 2>/dev/null || true
     exit 0
   fi
@@ -59,37 +59,23 @@ apply_switch() {
     [ -f "${f}.dsign-bak" ] || cp -p "$f" "${f}.dsign-bak"
   done
 
-  python3 - "${yamls[@]}" <<'PY'
+  DSIGN_PROJECT_ROOT="${DSIGN_PROJECT_ROOT:-/opt/dsign}" python3 - "${yamls[@]}" <<'PY'
+import os
 import sys
 from pathlib import Path
 
+root = os.environ.get("DSIGN_PROJECT_ROOT", "/opt/dsign")
+if os.path.isdir(os.path.join(root, "dsign")):
+    sys.path.insert(0, root)
+
+from dsign.services.network_manager import set_netplan_renderer_networkmanager
+
 for arg in sys.argv[1:]:
     p = Path(arg)
-    lines = p.read_text(encoding="utf-8").splitlines()
-    out = []
-    in_network = False
-    network_indent = 0
-    has_renderer = False
-    for line in lines:
-        stripped = line.strip()
-        indent = len(line) - len(line.lstrip())
-        if stripped.startswith("network:"):
-            in_network = True
-            network_indent = indent
-            out.append(line)
-            continue
-        if in_network:
-            if stripped and not stripped.startswith("#") and indent <= network_indent:
-                in_network = False
-            elif stripped.startswith("renderer:"):
-                has_renderer = True
-                out.append(" " * (network_indent + 2) + "renderer: NetworkManager")
-                continue
-        out.append(line)
-        if in_network and stripped.startswith("network:"):
-            if not has_renderer:
-                out.append(" " * (network_indent + 2) + "renderer: NetworkManager")
-    p.write_text("\n".join(out) + "\n", encoding="utf-8")
+    text = p.read_text(encoding="utf-8")
+    updated = set_netplan_renderer_networkmanager(text)
+    if updated != text:
+        p.write_text(updated, encoding="utf-8")
 PY
 
   systemctl stop "${ROLLBACK_UNIT}.timer" 2>/dev/null || true

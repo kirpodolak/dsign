@@ -15,6 +15,31 @@ from dsign.config.config import (
 )
 from dsign.services.logger import ServiceLogger
 
+
+def is_valid_image(path: Path) -> bool:
+    try:
+        if not path.is_file() or path.stat().st_size < 512:
+            return False
+        with Image.open(path) as img:
+            img.verify()
+        return True
+    except Exception:
+        return False
+
+
+def ensure_valid_idle_logo(logo_path: Path, bundled_placeholder: Optional[Path] = None) -> Path:
+    """Guarantee a readable idle-logo JPEG so a missing/0-byte asset cannot crash startup."""
+    if is_valid_image(logo_path):
+        return logo_path
+    logo_path.parent.mkdir(parents=True, exist_ok=True)
+    if bundled_placeholder is not None and is_valid_image(bundled_placeholder):
+        logo_path.write_bytes(bundled_placeholder.read_bytes())
+        return logo_path
+    img = Image.new("RGB", (1920, 1080), color=(15, 23, 42))
+    img.save(logo_path, format="JPEG", quality=90)
+    return logo_path
+
+
 class ThumbnailService:
     def __init__(
         self,

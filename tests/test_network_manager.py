@@ -101,6 +101,37 @@ def test_connection_wifi_ssid_unescapes_colon(monkeypatch):
     assert nm._connection_wifi_ssid("netplan-profile") == "Guest:WiFi"
 
 
+def test_set_netplan_renderer_networkmanager_subiquity_yaml():
+    import yaml
+
+    subiquity_yaml = """# This is the network config written by 'subiquity'
+network:
+  ethernets:
+    enp0s31f6:
+      match:
+        macaddress: 98:ee:cb:eb:57:14
+      set-name: enp0s31f6
+  version: 2
+  wifis:
+    wlp0s20f3:
+      access-points:
+        Guest WiFi: {}
+      dhcp4: true
+"""
+    updated = nm.set_netplan_renderer_networkmanager(subiquity_yaml)
+    parsed = yaml.safe_load(updated)
+    assert parsed["network"]["renderer"] == "NetworkManager"
+    assert parsed["network"]["wifis"]["wlp0s20f3"]["dhcp4"] is True
+    assert "# This is the network config written by 'subiquity'" in updated
+    # Idempotent
+    assert nm.set_netplan_renderer_networkmanager(updated) == updated
+
+    networkd_yaml = subiquity_yaml.replace("network:\n", "network:\n  renderer: networkd\n", 1)
+    switched = nm.set_netplan_renderer_networkmanager(networkd_yaml)
+    assert switched.count("renderer:") == 1
+    assert yaml.safe_load(switched)["network"]["renderer"] == "NetworkManager"
+
+
 def test_configure_ethernet_creates_profile_when_missing(monkeypatch):
     calls = []
 

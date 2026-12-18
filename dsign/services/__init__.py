@@ -398,19 +398,15 @@ def init_services(
         try:
             logger.info("Инициализация ThumbnailService...")
             
-            # Дополнительные проверки перед созданием
-            default_logo = Path(config['UPLOAD_FOLDER']) / config['DEFAULT_LOGO']
-            if not default_logo.exists():
-                logger.warning(f"Файл логотипа по умолчанию не найден: {default_logo}")
-                try:
-                    # Создаем временный логотип
-                    from PIL import Image
-                    Image.new('RGB', (100, 100), color='gray').save(default_logo)
-                    logger.info(f"Создан временный логотип: {default_logo}")
-                except Exception as e:
-                    logger.error(f"Не удалось создать временный логотип: {str(e)}")
+            # Гарантируем валидный логотип (в т.ч. восстановление пустого/битого файла)
+            from .thumbnail_service import ThumbnailService, ensure_valid_idle_logo
 
-            from .thumbnail_service import ThumbnailService
+            default_logo = Path(config['UPLOAD_FOLDER']) / config['DEFAULT_LOGO']
+            bundled_placeholder = Path(__file__).resolve().parent.parent / "static" / "images" / "placeholder.jpg"
+            if not default_logo.exists() or default_logo.stat().st_size < 512:
+                logger.warning(f"Файл логотипа по умолчанию отсутствует или повреждён: {default_logo}")
+            ensure_valid_idle_logo(default_logo, bundled_placeholder)
+
             thumbnail_service = ThumbnailService(
                 upload_folder=config['UPLOAD_FOLDER'],
                 thumbnail_folder=config['THUMBNAIL_FOLDER'],
@@ -418,20 +414,16 @@ def init_services(
                 default_thumbnail=config['DEFAULT_LOGO'],
                 logger=logger
             )
-            
-            # Тестовая генерация миниатюры
+
+            # Тестовая генерация миниатюры (не должна блокировать запуск веб-панели)
             try:
-                test_file = default_logo
-                thumb_path = thumbnail_service.generate_thumbnail(test_file.name)
+                thumb_path = thumbnail_service.generate_thumbnail(default_logo.name)
                 if not thumb_path or not Path(thumb_path).exists():
-                    raise RuntimeError("Тестовая генерация миниатюры не удалась")
-                logger.info("ThumbnailService прошел тестовую генерацию")
+                    logger.warning("Тестовая генерация миниатюры логотипа не удалась — продолжаем запуск")
+                else:
+                    logger.info("ThumbnailService прошел тестовую генерацию")
             except Exception as e:
-                logger.error("Тестовая генерация миниатюры провалилась", {
-                    'test_file': str(test_file),
-                    'error': str(e)
-                })
-                raise RuntimeError("ThumbnailService не прошел проверку работоспособности") from e
+                logger.warning(f"Тестовая генерация миниатюры пропущена: {e}")
                 
             logger.info("ThumbnailService успешно инициализирован")
             

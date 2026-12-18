@@ -482,6 +482,57 @@ def configure_interface_ipv4(
     return _apply_ipv4_to_connection(conn, parsed)
 
 
+def set_netplan_renderer_networkmanager(yaml_text: str) -> str:
+    """Return netplan YAML with top-level network.renderer=NetworkManager, preserving comments."""
+    import yaml
+
+    data = yaml.safe_load(yaml_text) or {}
+    if not isinstance(data, dict):
+        raise ValueError("Netplan YAML root must be a mapping")
+    net = data.get("network") or {}
+    if not isinstance(net, dict):
+        raise ValueError("Netplan 'network' section must be a mapping")
+    if str(net.get("renderer") or "").lower() == "networkmanager":
+        return yaml_text if yaml_text.endswith("\n") else yaml_text + "\n"
+
+    lines = yaml_text.splitlines()
+    start_idx: Optional[int] = None
+    for idx, line in enumerate(lines):
+        if re.match(r"^network:\s*(?:#.*)?$", line):
+            start_idx = idx
+            break
+
+    if start_idx is None:
+        lines.insert(0, "network:")
+        lines.insert(1, "  renderer: NetworkManager")
+    else:
+        base_indent = len(lines[start_idx]) - len(lines[start_idx].lstrip())
+        child_indent = base_indent + 2
+        end_idx = len(lines)
+        for idx in range(start_idx + 1, len(lines)):
+            stripped = lines[idx].strip()
+            indent = len(lines[idx]) - len(lines[idx].lstrip())
+            if stripped and not stripped.startswith("#") and indent <= base_indent:
+                end_idx = idx
+                break
+        replaced = False
+        for idx in range(start_idx + 1, end_idx):
+            stripped = lines[idx].strip()
+            indent = len(lines[idx]) - len(lines[idx].lstrip())
+            if indent == child_indent and re.match(r"^renderer\s*:", stripped):
+                lines[idx] = " " * child_indent + "renderer: NetworkManager"
+                replaced = True
+                break
+        if not replaced:
+            lines.insert(start_idx + 1, " " * child_indent + "renderer: NetworkManager")
+
+    result = "\n".join(lines) + "\n"
+    parsed = yaml.safe_load(result) or {}
+    if str((parsed.get("network") or {}).get("renderer") or "").lower() != "networkmanager":
+        raise ValueError("Failed to set network.renderer: NetworkManager in netplan YAML")
+    return result
+
+
 def _humanize_nmcli_error(msg: str) -> str:
     low = msg.lower()
     if "secrets were required" in low or "password" in low and "wrong" in low:
