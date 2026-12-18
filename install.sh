@@ -326,6 +326,7 @@ else
 fi
 
 systemctl daemon-reload
+systemctl stop digital-signage.service 2>/dev/null || true
 systemctl restart seatd.service
 systemctl restart dsign-network-assistant.service
 systemctl restart dsign-compositor.service
