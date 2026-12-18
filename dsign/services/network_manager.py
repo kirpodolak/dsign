@@ -500,8 +500,63 @@ def configure_interface_ipv4(
     return _apply_ipv4_to_connection(conn, parsed)
 
 
+def _mark_idle_ethernets_optional(yaml_text: str, net: dict) -> str:
+    """Mark unconfigured ethernet ports optional so wait-online ignores unplugged cables."""
+    ethernets = net.get("ethernets")
+    if not isinstance(ethernets, dict) or not ethernets:
+        return yaml_text
+    idle = {
+        str(name)
+        for name, cfg in ethernets.items()
+        if isinstance(cfg, dict)
+        and not cfg.get("optional")
+        and not cfg.get("addresses")
+        and not cfg.get("dhcp4")
+        and not cfg.get("dhcp6")
+    }
+    if not idle:
+        return yaml_text
+
+    lines = yaml_text.splitlines()
+    insertions = []
+    in_ethernets = False
+    current_name: Optional[str] = None
+    has_optional = False
+
+    def flush_current(pos: int) -> None:
+        if current_name in idle and not has_optional:
+            insertions.append((pos, "      optional: true"))
+
+    for idx, line in enumerate(lines):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip())
+        if not in_ethernets:
+            if indent == 2 and re.match(r"^ethernets:\s*(?:#.*)?$", stripped):
+                in_ethernets = True
+            continue
+        if indent <= 2:
+            flush_current(idx)
+            current_name = None
+            in_ethernets = False
+            continue
+        if indent == 4:
+            flush_current(idx)
+            m = re.match(r"^([^\s:]+):\s*(?:#.*)?$", stripped)
+            current_name = m.group(1) if m else None
+            has_optional = False
+        elif indent == 6 and re.match(r"^optional\s*:", stripped):
+            has_optional = True
+    flush_current(len(lines))
+
+    for pos, text in reversed(insertions):
+        lines.insert(pos, text)
+    return "\n".join(lines) + "\n"
+
+
 def set_netplan_renderer_networkmanager(yaml_text: str) -> str:
-    """Return netplan YAML with top-level network.renderer=NetworkManager, preserving comments."""
+    """Return netplan YAML with renderer=NetworkManager and idle ethernets optional."""
     import yaml
 
     data = yaml.safe_load(yaml_text) or {}
@@ -511,7 +566,7 @@ def set_netplan_renderer_networkmanager(yaml_text: str) -> str:
     if not isinstance(net, dict):
         raise ValueError("Netplan 'network' section must be a mapping")
     if str(net.get("renderer") or "").lower() == "networkmanager":
-        return yaml_text if yaml_text.endswith("\n") else yaml_text + "\n"
+        return _mark_idle_ethernets_optional(yaml_text, net)
 
     lines = yaml_text.splitlines()
     start_idx: Optional[int] = None
@@ -548,7 +603,7 @@ def set_netplan_renderer_networkmanager(yaml_text: str) -> str:
     parsed = yaml.safe_load(result) or {}
     if str((parsed.get("network") or {}).get("renderer") or "").lower() != "networkmanager":
         raise ValueError("Failed to set network.renderer: NetworkManager in netplan YAML")
-    return result
+    return _mark_idle_ethernets_optional(result, parsed.get("network") or {})
 
 
 def _humanize_nmcli_error(msg: str) -> str:

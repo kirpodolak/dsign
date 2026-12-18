@@ -51,10 +51,9 @@ apply_switch() {
   [ "${EUID:-$(id -u)}" -eq 0 ] || { echo "Run as root" >&2; exit 1; }
   install_polkit_rule
 
+  local already_nm=0
   if nmcli -t -f TYPE,STATE device status 2>/dev/null | awk -F: '($1=="wifi" || $1=="ethernet") && $2=="unmanaged" {u=1} END {exit u ? 1 : 0}'; then
-    log "All network interfaces are already managed by NetworkManager"
-    systemctl stop "${ROLLBACK_UNIT}.timer" 2>/dev/null || true
-    exit 0
+    already_nm=1
   fi
 
   shopt -s nullglob
@@ -62,6 +61,7 @@ apply_switch() {
   if [ "${#yamls[@]}" -eq 0 ]; then
     log "No netplan YAML found; reloading NetworkManager"
     nmcli device set "$(nmcli -t -f DEVICE,TYPE device status | awk -F: '$2=="wifi"{print $1; exit}')" managed yes 2>/dev/null || true
+    systemctl disable systemd-networkd-wait-online.service >/dev/null 2>&1 || true
     exit 0
   fi
 
@@ -92,7 +92,16 @@ for arg in sys.argv[1:]:
     updated = mod.set_netplan_renderer_networkmanager(text)
     if updated != text:
         p.write_text(updated, encoding="utf-8")
+        print(f"updated:{arg}")
 PY
+
+  systemctl disable systemd-networkd-wait-online.service >/dev/null 2>&1 || true
+
+  if [ "$already_nm" -eq 1 ]; then
+    log "All network interfaces are already managed by NetworkManager"
+    systemctl stop "${ROLLBACK_UNIT}.timer" 2>/dev/null || true
+    exit 0
+  fi
 
   systemctl stop "${ROLLBACK_UNIT}.timer" 2>/dev/null || true
   systemd-run --quiet --unit="$ROLLBACK_UNIT" --on-active=35 --timer-property=AccuracySec=1s \

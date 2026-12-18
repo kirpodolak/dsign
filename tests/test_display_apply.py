@@ -1,0 +1,96 @@
+"""Unit tests for dsign-display-apply x86 EDID generation and connector selection."""
+
+from __future__ import annotations
+
+import importlib.machinery
+import importlib.util
+import struct
+from pathlib import Path
+
+import pytest
+
+SCRIPT_PATH = Path(__file__).resolve().parents[1] / "scripts" / "dsign-display-apply"
+
+
+@pytest.fixture(scope="module")
+def display_apply():
+    loader = importlib.machinery.SourceFileLoader("dsign_display_apply", str(SCRIPT_PATH))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    assert spec is not None
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def _make_conn(root: Path, card: str, name: str, edid_bytes: int = 0) -> tuple[Path, Path]:
+    sys_conn = root / "sys" / card / name
+    dbg_conn = root / "dbg" / card.removeprefix("card") / name
+    sys_conn.mkdir(parents=True, exist_ok=True)
+    dbg_conn.mkdir(parents=True, exist_ok=True)
+    (sys_conn / "edid").write_bytes(b"\x00" * edid_bytes)
+    (sys_conn / "status").write_bytes(b"disconnected\n")
+    (dbg_conn / "edid_override").write_bytes(b"")
+    (dbg_conn / "force").write_bytes(b"unspecified\n")
+    return sys_conn, dbg_conn
+
+
+@pytest.mark.parametrize(
+    "preset,expected_khz",
+    [("1080p60", 148500), ("4k30", 297000), ("4k60", 594000)],
+)
+def test_build_edid_checksums_and_clock(display_apply, preset, expected_khz):
+    edid = display_apply.build_edid(preset)
+    assert len(edid) == 256
+    assert sum(edid[:128]) % 256 == 0
+    assert sum(edid[128:]) % 256 == 0
+    assert struct.unpack_from("<H", edid, 54)[0] * 10 == expected_khz
+    assert struct.unpack_from("<H", edid, 128 + 26)[0] * 10 == expected_khz
+    assert edid[0:8] == bytes.fromhex("00FFFFFFFFFFFF00")
+
+
+def test_apply_x86_forces_only_primary_hdmi(display_apply, tmp_path, monkeypatch):
+    monkeypatch.setenv("DSIGN_DRM_SYSFS", str(tmp_path / "sys"))
+    monkeypatch.setenv("DSIGN_DRM_DEBUGFS", str(tmp_path / "dbg"))
+
+    _, dbg_dp = _make_conn(tmp_path, "card1", "DP-1", edid_bytes=384)
+    _, dbg_hdmi1 = _make_conn(tmp_path, "card1", "HDMI-A-1", edid_bytes=0)
+    _, dbg_hdmi2 = _make_conn(tmp_path, "card1", "HDMI-A-2", edid_bytes=0)
+    _, dbg_hdmi3 = _make_conn(tmp_path, "card1", "HDMI-A-3", edid_bytes=128)
+
+    rc, lines = display_apply.apply_x86("4k60")
+    assert rc == 0
+    assert any("card1-HDMI-A-1 (forced)" in line for line in lines)
+
+    assert (dbg_hdmi1 / "edid_override").stat().st_size == 256
+    assert (dbg_hdmi1 / "force").read_bytes() == b"on"
+
+    assert (dbg_hdmi2 / "edid_override").read_bytes() == b""
+    assert (dbg_hdmi2 / "force").read_bytes() == b"unspecified\n"
+
+    assert (dbg_hdmi3 / "edid_override").stat().st_size == 256
+    assert (dbg_hdmi3 / "force").read_bytes() == b"unspecified\n"
+
+    assert (dbg_dp / "force").read_bytes() == b"unspecified\n"
+
+
+def test_apply_x86_auto_resets_overrides(display_apply, tmp_path, monkeypatch):
+    monkeypatch.setenv("DSIGN_DRM_SYSFS", str(tmp_path / "sys"))
+    monkeypatch.setenv("DSIGN_DRM_DEBUGFS", str(tmp_path / "dbg"))
+
+    _, dbg_hdmi1 = _make_conn(tmp_path, "card1", "HDMI-A-1")
+    (dbg_hdmi1 / "force").write_bytes(b"on")
+    (dbg_hdmi1 / "edid_override").write_bytes(b"\x01" * 256)
+
+    rc, _ = display_apply.apply_x86("auto")
+    assert rc == 0
+    assert (dbg_hdmi1 / "edid_override").read_bytes() == b"reset"
+    assert (dbg_hdmi1 / "force").read_bytes() == b"unspecified"
+
+
+def test_display_state_roundtrip(display_apply, tmp_path, monkeypatch):
+    state = tmp_path / "state" / "display-mode.json"
+    monkeypatch.setenv("DSIGN_DISPLAY_STATE", str(state))
+    assert display_apply._load_state() == ("auto", None)
+
+    display_apply._save_state("4k30", "HDMI-A-2")
+    assert display_apply._load_state() == ("4k30", "HDMI-A-2")

@@ -507,7 +507,7 @@ const ui = {
         if (actualMode) return actualMode;
         const preset = String(settings?.display?.hdmi_mode_preset || '').trim().toLowerCase();
         if (preset === '1080p60') return '1920x1080';
-        if (preset === '4k30') return '3840x2160';
+        if (preset === '4k30' || preset === '4k60') return '3840x2160';
         const explicitResolution = String(settings?.resolution || '').trim();
         if (explicitResolution) return explicitResolution;
         return preset === 'auto' ? t('value_auto', getUiLang()) : t('value_na', getUiLang());

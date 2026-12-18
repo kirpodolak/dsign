@@ -1772,8 +1772,9 @@ def init_api_routes(api_bp, services):
     @login_required
     def apply_display_mode():
         """
-        Apply HDMI output preset by calling /usr/local/bin/dsign-display-apply (sudo) and rebooting.
-        Requires sudoers rule allowing the helper script (and optionally reboot).
+        Apply display output preset via /usr/local/bin/dsign-display-apply (sudo).
+        On x86 applies EDID override and reloads the compositor without reboot;
+        on Raspberry Pi updates boot config and reboots (unless reboot=false).
         """
         try:
             if not (getattr(current_user, "is_admin", False) or current_user.username == "admin"):
@@ -1782,7 +1783,7 @@ def init_api_routes(api_bp, services):
             data = request.get_json(silent=True) or {}
             preset = data.get("preset", "auto")
             reboot = bool(data.get("reboot", True))
-            if preset not in {"auto", "1080p60", "4k30"}:
+            if preset not in {"auto", "1080p60", "4k30", "4k60"}:
                 return jsonify({"success": False, "error": "Invalid preset"}), 400
 
             # Persist selection in settings.json (so UI shows it even before reboot)

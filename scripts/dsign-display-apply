@@ -1,20 +1,31 @@
 #!/usr/bin/env python3
-"""Apply HDMI display preset on Raspberry Pi; safe no-op marker on x86 Ubuntu Server.
-
-On x86_64 Ubuntu Server (GRUB/systemd-boot, no /boot/firmware/config.txt) KMS uses
-monitor EDID directly; there is no config.txt/cmdline.txt to rewrite.
-"""
+"""Apply display preset on Raspberry Pi (config.txt + reboot) or x86 (DRM EDID override)."""
 import argparse
+import json
 import os
+import struct
 import subprocess
 import sys
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 BEGIN = "# DSIGN_DISPLAY_BEGIN"
 END = "# DSIGN_DISPLAY_END"
 EDID_DIR = Path("/lib/firmware/edid")
 EDID_FILE = EDID_DIR / "good-monitor.bin"
+PRESETS = ("auto", "1080p60", "4k30", "4k60")
+
+
+def _state_file() -> Path:
+    return Path(os.environ.get("DSIGN_DISPLAY_STATE", "/etc/dsign/display-mode.json"))
+
+
+def _drm_sysfs() -> Path:
+    return Path(os.environ.get("DSIGN_DRM_SYSFS", "/sys/class/drm"))
+
+
+def _drm_debugfs() -> Path:
+    return Path(os.environ.get("DSIGN_DRM_DEBUGFS", "/sys/kernel/debug/dri"))
 
 
 def _find_existing(candidates: Tuple[str, ...]) -> Optional[Path]:
@@ -38,6 +49,7 @@ def _upsert_config_block(path: Path, preset: str) -> None:
         "auto": "# Using EDID (auto)\n",
         "1080p60": "# Prefer 1080p60 via EDID override (no hdmi_mode force)\n",
         "4k30": "# Prefer 4K@30 via EDID override if supported (no hdmi_mode force)\n",
+        "4k60": "# Prefer 4K@60 via EDID override if supported (no hdmi_mode force)\n",
     }
     block = f"{BEGIN}\n{notes[preset]}{END}\n"
     content = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
@@ -62,10 +74,216 @@ def _set_cmdline_edid_override(path: Path, enable: bool) -> None:
     path.write_text(" ".join(parts).strip() + "\n", encoding="utf-8")
 
 
+def _dtd(
+    pclk_khz: int,
+    ha: int,
+    hb: int,
+    hso: int,
+    hsw: int,
+    va: int,
+    vb: int,
+    vso: int,
+    vsw: int,
+    hsize: int = 1600,
+    vsize: int = 900,
+    flags: int = 0x1E,
+) -> bytes:
+    pclk = pclk_khz // 10
+    return bytes([
+        pclk & 0xFF, (pclk >> 8) & 0xFF,
+        ha & 0xFF, hb & 0xFF, ((ha >> 4) & 0xF0) | ((hb >> 8) & 0x0F),
+        va & 0xFF, vb & 0xFF, ((va >> 4) & 0xF0) | ((vb >> 8) & 0x0F),
+        hso & 0xFF, hsw & 0xFF, ((vso & 0x0F) << 4) | (vsw & 0x0F),
+        ((hso >> 2) & 0xC0) | ((hsw >> 4) & 0x30) | ((vso >> 6) & 0x0C) | ((vsw >> 8) & 0x03),
+        hsize & 0xFF, vsize & 0xFF, ((hsize >> 4) & 0xF0) | ((vsize >> 8) & 0x0F),
+        0, 0, flags,
+    ])
+
+
+def _edid_checksum(block: bytes) -> bytes:
+    b = bytearray(block)
+    b[-1] = (-sum(b[:-1])) & 0xFF
+    return bytes(b)
+
+
+def build_edid(preset: str) -> bytes:
+    """Build a 256-byte EDID 1.4 + CTA-861 blob for a fixed HDMI preset."""
+    if preset == "1080p60":
+        dtd1 = _dtd(148500, 1920, 280, 88, 44, 1080, 45, 4, 5)
+        dtd2 = _dtd(74250, 1280, 370, 110, 40, 720, 30, 5, 5)
+        vics = [16, 4, 31, 3]
+        max_tmds = 0x22
+    elif preset == "4k30":
+        dtd1 = _dtd(297000, 3840, 560, 176, 88, 2160, 90, 8, 10)
+        dtd2 = _dtd(148500, 1920, 280, 88, 44, 1080, 45, 4, 5)
+        vics = [95, 16, 4, 31]
+        max_tmds = 0x44
+    elif preset == "4k60":
+        dtd1 = _dtd(594000, 3840, 560, 176, 88, 2160, 90, 8, 10)
+        dtd2 = _dtd(148500, 1920, 280, 88, 44, 1080, 45, 4, 5)
+        vics = [97, 96, 16, 95]
+        max_tmds = 0x78
+    else:
+        raise ValueError(f"Unsupported EDID preset: {preset}")
+
+    base = bytearray(128)
+    base[0:8] = bytes.fromhex("00FFFFFFFFFFFF00")
+    base[8:10] = struct.pack(">H", (4 << 10) | (19 << 5) | 7)
+    base[10:12] = struct.pack("<H", 1)
+    base[12:16] = struct.pack("<I", 1)
+    base[16], base[17] = 1, 34
+    base[18], base[19] = 1, 4
+    base[20] = 0x80
+    base[21], base[22] = 160, 90
+    base[23] = 0x78
+    base[24] = 0x0A
+    for i in range(38, 54, 2):
+        base[i] = 1
+        base[i + 1] = 1
+    base[54:72] = dtd1
+    base[72:90] = dtd2
+    base[126] = 1
+
+    cta = bytearray(128)
+    cta[0], cta[1], cta[2], cta[3] = 0x02, 0x03, 0x1A, 0x70
+    cta[4:9] = bytes([0x40 | len(vics), *vics])
+    cta[9:16] = bytes([0x66, 0x03, 0x0C, 0x00, 0x10, 0x00, max_tmds])
+    cta[26:44] = dtd1
+    cta[44:62] = dtd2
+    return _edid_checksum(base) + _edid_checksum(cta)
+
+
+def _ensure_debugfs(debugfs: Path) -> None:
+    if debugfs.is_dir() and any(debugfs.iterdir()):
+        return
+    if os.geteuid() == 0 and Path("/sys/kernel/debug").is_dir():
+        subprocess.run(
+            ["mount", "-t", "debugfs", "debugfs", "/sys/kernel/debug"],
+            check=False,
+            capture_output=True,
+            timeout=10,
+        )
+
+
+def _drm_cards(sysfs: Path, debugfs: Path) -> List[Tuple[Path, Path]]:
+    pairs = []
+    if not debugfs.is_dir():
+        return pairs
+    for dbg in sorted(debugfs.iterdir()):
+        if not dbg.name.isdigit() or not dbg.is_dir():
+            continue
+        sys_card = sysfs / f"card{dbg.name}"
+        if sys_card.is_dir():
+            pairs.append((sys_card, dbg))
+    return pairs
+
+
+def _hdmi_connectors(dbg_card: Path) -> List[Path]:
+    return sorted(
+        (p for p in dbg_card.iterdir() if p.is_dir() and p.name.startswith("HDMI-A-")),
+        key=lambda p: p.name,
+    )
+
+
+def _edid_size(sys_card: Path, conn_name: str) -> int:
+    try:
+        return (sys_card / conn_name / "edid").stat().st_size
+    except OSError:
+        return 0
+
+
+def _write_debugfs(path: Path, data: bytes) -> None:
+    with open(path, "wb", buffering=0) as f:
+        f.write(data)
+
+
+def _save_state(preset: str, connector: Optional[str]) -> None:
+    state = _state_file()
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(
+        json.dumps({"preset": preset, "connector": connector}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
+def _load_state() -> Tuple[str, Optional[str]]:
+    state = _state_file()
+    if not state.exists():
+        return "auto", None
+    try:
+        data = json.loads(state.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "auto", None
+    preset = data.get("preset")
+    connector = data.get("connector")
+    if preset not in PRESETS:
+        preset = "auto"
+    if connector is not None and not str(connector).startswith("HDMI-A-"):
+        connector = None
+    return preset, connector
+
+
+def apply_x86(preset: str, connector: Optional[str] = None) -> Tuple[int, List[str]]:
+    """Apply EDID override/force on x86 DRM connectors without rebooting."""
+    sysfs = _drm_sysfs()
+    debugfs = _drm_debugfs()
+    _ensure_debugfs(debugfs)
+
+    touched: List[str] = []
+    errors: List[str] = []
+    edid_blob = build_edid(preset) if preset != "auto" else b""
+
+    for sys_card, dbg_card in _drm_cards(sysfs, debugfs):
+        hdmi = _hdmi_connectors(dbg_card)
+        if not hdmi:
+            continue
+        if connector and not any(p.name == connector for p in hdmi):
+            continue
+
+        primary = None
+        if preset != "auto":
+            if connector:
+                primary = next(p for p in hdmi if p.name == connector)
+            else:
+                primary = next((p for p in hdmi if p.name == "HDMI-A-1"), hdmi[0])
+
+        for conn in hdmi:
+            force_on = conn == primary
+            has_edid = _edid_size(sys_card, conn.name) >= 128
+            if preset != "auto" and not force_on and not has_edid:
+                continue
+            try:
+                if preset == "auto":
+                    _write_debugfs(conn / "edid_override", b"reset")
+                    _write_debugfs(conn / "force", b"unspecified")
+                else:
+                    _write_debugfs(conn / "edid_override", edid_blob)
+                    if force_on:
+                        _write_debugfs(conn / "force", b"on")
+                touched.append(f"{sys_card.name}-{conn.name}" + (" (forced)" if force_on else ""))
+            except OSError as exc:
+                errors.append(f"{sys_card.name}-{conn.name}: {exc}")
+
+    if connector and not touched and not errors:
+        raise RuntimeError(f"HDMI connector {connector} not found")
+    return (0 if not errors else 1), touched + [f"ERROR: {e}" for e in errors]
+
+
+def _restart_compositor() -> None:
+    subprocess.run(
+        ["systemctl", "try-restart", "dsign-compositor.service"],
+        check=False,
+        capture_output=True,
+        timeout=30,
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="dsign-display-apply")
-    parser.add_argument("preset", nargs="?", choices=["auto", "1080p60", "4k30"])
+    parser.add_argument("preset", nargs="?", choices=list(PRESETS))
+    parser.add_argument("--connector", help="HDMI connector to force on x86 (e.g. HDMI-A-1)")
     parser.add_argument("--no-reboot", action="store_true")
+    parser.add_argument("--restore", action="store_true", help="Re-apply saved preset at boot without restarting compositor")
     parser.add_argument("--print-config-path", action="store_true")
     parser.add_argument("--print-cmdline-path", action="store_true")
     parser.add_argument("--print-edid-path", action="store_true")
@@ -84,18 +302,44 @@ def main() -> int:
         print(str(EDID_FILE))
         return 0
 
-    if not args.preset:
-        print("ERROR: preset is required (auto|1080p60|4k30)", file=sys.stderr)
-        return 2
     if os.geteuid() != 0:
         print("ERROR: must run as root (use sudo)", file=sys.stderr)
         return 2
 
+    if args.restore:
+        if cfg is not None or cmdline is not None:
+            return 0
+        preset, connector = _load_state()
+        try:
+            rc, lines = apply_x86(preset, connector)
+        except RuntimeError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
+        for line in lines:
+            print(line)
+        return rc
+
+    if not args.preset:
+        print("ERROR: preset is required (auto|1080p60|4k30|4k60)", file=sys.stderr)
+        return 2
+
     if cfg is None or cmdline is None:
-        print(f"Applied preset {args.preset} (x86/GRUB host: no config.txt/cmdline.txt to modify; EDID is used by KMS)")
+        try:
+            _save_state(args.preset, args.connector)
+            rc, lines = apply_x86(args.preset, args.connector)
+        except RuntimeError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
+        for line in lines:
+            print(line)
+        if rc != 0:
+            return rc
+        if not args.no_reboot:
+            _restart_compositor()
+        print(f"Applied preset {args.preset} on x86 (compositor reloaded, no reboot)")
         return 0
 
-    enable_override = args.preset in {"1080p60", "4k30"}
+    enable_override = args.preset in {"1080p60", "4k30", "4k60"}
     _upsert_config_block(cfg, args.preset)
     _set_cmdline_edid_override(cmdline, enable=enable_override)
     print(f"Applied preset {args.preset} (edid override: {'enabled' if enable_override else 'disabled'})")

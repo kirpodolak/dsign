@@ -27,7 +27,6 @@
     <keybind key="W-Right" onRelease="no" action="None"/>
     <keybind key="A-W-h">
       <action name="HideCursor"/>
-      <action name="WarpCursor" x="-1" y="-1"/>
     </keybind>
     <keybind key="C-A-n">
       <action name="Execute" command="/usr/local/bin/dsign-netsetup-toggle"/>

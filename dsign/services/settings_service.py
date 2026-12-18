@@ -31,8 +31,9 @@ class SettingsService:
             "theme": "light",
             "refresh_rate": 30,
             "logo": "default.png",
-            # HDMI output mode preset. "auto" relies on EDID; other values are applied via config.txt + reboot.
-            # Valid values: "auto" | "1080p60" | "4k30"
+            # HDMI output mode preset. "auto" relies on EDID; other values use EDID override
+            # (compositor reload on x86, config.txt + reboot on Raspberry Pi).
+            # Valid values: "auto" | "1080p60" | "4k30" | "4k60"
             "hdmi_mode_preset": "auto",
             # Auto preview capture interval (seconds). null/0 disables.
             "preview_auto_interval_sec": 0,
@@ -356,9 +357,9 @@ class SettingsService:
         """
         Persist HDMI mode preset in settings.json.
 
-        preset: "auto" | "1080p60" | "4k30"
+        preset: "auto" | "1080p60" | "4k30" | "4k60"
         """
-        if preset not in {"auto", "1080p60", "4k30"}:
+        if preset not in {"auto", "1080p60", "4k30", "4k60"}:
             raise ValueError("Invalid display preset")
 
         settings = self.load_settings()

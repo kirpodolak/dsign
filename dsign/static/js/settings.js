@@ -1720,7 +1720,7 @@ export class SettingsManager {
 
     async handleApplyDisplayMode() {
         const preset = this.elements.displayModeSelect?.value || 'auto';
-        if (!confirm(`Apply display mode "${preset}" and reboot now?`)) return;
+        if (!confirm(`Apply display mode "${preset}"? The player screen will reload (Raspberry Pi will reboot).`)) return;
 
         try {
             this.elements.applyDisplayModeBtn.disabled = true;
@@ -1740,14 +1740,14 @@ export class SettingsManager {
                 throw new Error(result.error || `HTTP ${response.status}`);
             }
 
-            showAlert('Applied. Rebooting…', 'success');
+            showAlert('Display mode applied', 'success');
         } catch (error) {
             console.error('Error applying display mode:', error);
             showAlert(error.message || 'Failed to apply display mode', 'error');
         } finally {
             if (this.elements.applyDisplayModeBtn) {
                 this.elements.applyDisplayModeBtn.disabled = false;
-                this.elements.applyDisplayModeBtn.textContent = 'Apply & reboot';
+                this.elements.applyDisplayModeBtn.textContent = 'Apply';
             }
         }
     }

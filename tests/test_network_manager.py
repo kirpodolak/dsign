@@ -122,6 +122,8 @@ network:
     parsed = yaml.safe_load(updated)
     assert parsed["network"]["renderer"] == "NetworkManager"
     assert parsed["network"]["wifis"]["wlp0s20f3"]["dhcp4"] is True
+    assert "optional" not in parsed["network"]["wifis"]["wlp0s20f3"]
+    assert parsed["network"]["ethernets"]["enp0s31f6"]["optional"] is True
     assert "# This is the network config written by 'subiquity'" in updated
     # Idempotent
     assert nm.set_netplan_renderer_networkmanager(updated) == updated
