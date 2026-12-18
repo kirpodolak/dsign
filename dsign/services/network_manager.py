@@ -420,6 +420,23 @@ def _apply_ipv4_to_connection(conn_name: str, ipv4: Dict[str, Any]) -> Tuple[boo
     return True, "OK"
 
 
+def _find_saved_wifi_connection(ssid: str) -> Optional[str]:
+    ok, out, _ = run_nmcli(["-t", "-f", "NAME,TYPE", "connection", "show"], timeout_sec=8)
+    if not ok or not out:
+        return None
+    fallback = None
+    for line in out.splitlines():
+        parts = split_terse_line(line)
+        if len(parts) < 2 or parts[1] != "802-11-wireless":
+            continue
+        name = parts[0]
+        if name == ssid:
+            return name
+        if _connection_wifi_ssid(name) == ssid:
+            fallback = fallback or name
+    return fallback
+
+
 def connect_wifi(
     ssid: str,
     password: Optional[str] = None,
@@ -435,32 +452,69 @@ def connect_wifi(
     if password and len(password) < 8:
         return False, "Wi-Fi password must be at least 8 characters"
 
-    wifi_dev = device or (get_wifi_device() or {}).get("device")
-    command = ["device", "wifi", "connect", ssid_clean]
-    if password:
-        command.extend(["password", password])
-    if hidden:
-        command.extend(["hidden", "yes"])
-    if wifi_dev:
-        command.extend(["ifname", wifi_dev])
-
-    ok, out, err = run_nmcli(command, timeout_sec=45)
-    if not ok:
-        msg = (err or out or "Failed to connect to Wi-Fi").strip()
-        return False, _humanize_nmcli_error(msg)
-
+    parsed_ipv4: Optional[Dict[str, Any]] = None
     if ipv4:
-        parsed = validate_ipv4_settings(
+        parsed_ipv4 = validate_ipv4_settings(
             ipv4.get("method", "auto"),
             ipv4.get("address"),
             ipv4.get("prefix"),
             ipv4.get("gateway"),
             ipv4.get("dns"),
         )
+
+    wifi_dev = device or (get_wifi_device() or {}).get("device")
+    active_conn = _find_connection_for_device(wifi_dev, "") if (wifi_dev and not password) else None
+    out = ""
+
+    if not password:
+        if active_conn and (active_conn == ssid_clean or _connection_wifi_ssid(active_conn) == ssid_clean):
+            if parsed_ipv4:
+                applied, msg = _apply_ipv4_to_connection(active_conn, parsed_ipv4)
+                if not applied:
+                    return False, msg
+            return True, f"Настройки сети {ssid_clean} сохранены"
+
+        saved_conn = _find_saved_wifi_connection(ssid_clean)
+        if saved_conn:
+            up_cmd = ["connection", "up", saved_conn]
+            if wifi_dev:
+                up_cmd.extend(["ifname", wifi_dev])
+            up_ok, up_out, up_err = run_nmcli(up_cmd, timeout_sec=45)
+            if not up_ok:
+                msg = (up_err or up_out or "Failed to activate Wi-Fi").strip()
+                return False, _humanize_nmcli_error(msg)
+            out = up_out
+            conn = saved_conn
+        else:
+            command = ["device", "wifi", "connect", ssid_clean]
+            if hidden:
+                command.extend(["hidden", "yes"])
+            if wifi_dev:
+                command.extend(["ifname", wifi_dev])
+            ok, out, err = run_nmcli(command, timeout_sec=45)
+            if not ok:
+                msg = (err or out or "Failed to connect to Wi-Fi").strip()
+                low = msg.lower()
+                if "key-mgmt" in low or "secrets" in low or "password" in low:
+                    return False, "Для подключения к защищённой сети введите пароль Wi-Fi"
+                return False, _humanize_nmcli_error(msg)
+            conn = _find_connection_for_device(wifi_dev or "", ssid_clean)
+    else:
+        command = ["device", "wifi", "connect", ssid_clean, "password", password]
+        if hidden:
+            command.extend(["hidden", "yes"])
+        if wifi_dev:
+            command.extend(["ifname", wifi_dev])
+        ok, out, err = run_nmcli(command, timeout_sec=45)
+        if not ok:
+            msg = (err or out or "Failed to connect to Wi-Fi").strip()
+            return False, _humanize_nmcli_error(msg)
         conn = _find_connection_for_device(wifi_dev or "", ssid_clean)
+
+    if parsed_ipv4:
         if not conn:
             return False, "Connected, but NetworkManager connection profile was not found"
-        applied, msg = _apply_ipv4_to_connection(conn, parsed)
+        applied, msg = _apply_ipv4_to_connection(conn, parsed_ipv4)
         if not applied:
             return False, msg
 

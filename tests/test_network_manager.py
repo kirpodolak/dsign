@@ -149,3 +149,67 @@ def test_configure_ethernet_creates_profile_when_missing(monkeypatch):
     ok, _ = nm.configure_interface_ipv4("ethernet", "manual", "10.0.2.70", "24", "10.0.2.1", "9.9.9.9")
     assert ok is True
     assert any(c[:2] == ["connection", "add"] and "DSign LAN" in c for c in calls)
+
+
+def test_connect_wifi_active_network_without_password_only_updates_ipv4(monkeypatch):
+    calls = []
+
+    def fake_run(args, timeout_sec=20):
+        calls.append(args)
+        if args[:3] == ["-t", "-f", "GENERAL.CONNECTION"]:
+            return True, "GENERAL.CONNECTION:Stream", ""
+        return True, "", ""
+
+    monkeypatch.setattr(nm, "run_nmcli", fake_run)
+    ok, _ = nm.connect_wifi(
+        "Stream",
+        password="",
+        device="wlp0s20f3",
+        ipv4={
+            "method": "manual",
+            "address": "172.16.0.120",
+            "prefix": "21",
+            "gateway": "172.16.0.1",
+            "dns": "172.16.0.12, 172.16.0.100",
+        },
+    )
+    assert ok is True
+    assert not any(c[:3] == ["device", "wifi", "connect"] for c in calls)
+    modify = next(c for c in calls if c[:3] == ["connection", "modify", "Stream"])
+    assert "manual" in modify
+    assert "172.16.0.120/21" in modify
+    assert ["connection", "up", "Stream"] in calls
+
+
+def test_connect_wifi_saved_profile_without_password_uses_connection_up(monkeypatch):
+    calls = []
+
+    def fake_run(args, timeout_sec=20):
+        calls.append(args)
+        if args[:3] == ["-t", "-f", "GENERAL.CONNECTION"]:
+            return True, "GENERAL.CONNECTION:--", ""
+        if args[:3] == ["-t", "-f", "NAME,TYPE"]:
+            return True, "Stream:802-11-wireless", ""
+        return True, "", ""
+
+    monkeypatch.setattr(nm, "run_nmcli", fake_run)
+    ok, _ = nm.connect_wifi("Stream", password=None, device="wlp0s20f3")
+    assert ok is True
+    assert not any(c[:3] == ["device", "wifi", "connect"] for c in calls)
+    assert ["connection", "up", "Stream", "ifname", "wlp0s20f3"] in calls
+
+
+def test_connect_wifi_new_secured_network_without_password_prompts_for_password(monkeypatch):
+    def fake_run(args, timeout_sec=20):
+        if args[:3] == ["-t", "-f", "GENERAL.CONNECTION"]:
+            return True, "GENERAL.CONNECTION:--", ""
+        if args[:3] == ["-t", "-f", "NAME,TYPE"]:
+            return True, "", ""
+        if args[:3] == ["device", "wifi", "connect"]:
+            return False, "", "802-11-wireless-security.key-mgmt: property is missing"
+        return True, "", ""
+
+    monkeypatch.setattr(nm, "run_nmcli", fake_run)
+    ok, msg = nm.connect_wifi("NewSecured", password="", device="wlp0s20f3")
+    assert ok is False
+    assert "введите пароль" in msg.lower()
