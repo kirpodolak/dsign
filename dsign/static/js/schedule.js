@@ -64,7 +64,7 @@ function isoDate(d) {
 
 function computeSlotHeight() {
     if (typeof window === 'undefined') return 22;
-    const reserved = 285;
+    const reserved = 302;
     const available = window.innerHeight - reserved;
     return Math.max(MIN_SLOT_HEIGHT, Math.min(MAX_SLOT_HEIGHT, Math.floor(available / 24)));
 }

@@ -26,7 +26,7 @@
     --sched-shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.04), 0 4px 6px -2px rgba(0, 0, 0, 0.02);
     --sched-slot-height: 22px;
     --sched-hour-width: 56px;
-    --sched-day-min-width: 140px;
+    --sched-day-min-width: 120px;
 }
 
 /* Main area tabs */
