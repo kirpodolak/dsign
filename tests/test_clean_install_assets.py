@@ -35,3 +35,24 @@ def test_install_sh_validates_existing_idle_logo():
     script = (Path(__file__).resolve().parents[1] / "install.sh").read_text(encoding="utf-8")
     assert "im.verify()" in script
     assert "placeholder.jpg" in script
+
+
+def test_netplan_helper_loads_standalone_without_package_import():
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    script = (root / "scripts" / "dsign-netplan-to-nm").read_text(encoding="utf-8")
+    assert "spec_from_file_location" in script
+    assert "from dsign.services" not in script
+
+    code = (
+        "import importlib.util, sys;"
+        f"p = r'{root / 'dsign' / 'services' / 'network_manager.py'}';"
+        "s = importlib.util.spec_from_file_location('nm_standalone', p);"
+        "m = importlib.util.module_from_spec(s); sys.modules[s.name] = m; s.loader.exec_module(m);"
+        "print(m.set_netplan_renderer_networkmanager('network:\\n  version: 2\\n'))"
+    )
+    proc = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=15)
+    assert proc.returncode == 0, proc.stderr
+    assert "renderer: NetworkManager" in proc.stdout

@@ -59,21 +59,27 @@ apply_switch() {
     [ -f "${f}.dsign-bak" ] || cp -p "$f" "${f}.dsign-bak"
   done
 
-  DSIGN_PROJECT_ROOT="${DSIGN_PROJECT_ROOT:-/opt/dsign}" python3 - "${yamls[@]}" <<'PY'
+  PY_BIN="${DSIGN_VENV:-/opt/dsign/.venv}/bin/python"
+  [ -x "$PY_BIN" ] || PY_BIN="python3"
+  DSIGN_PROJECT_ROOT="${DSIGN_PROJECT_ROOT:-/opt/dsign}" "$PY_BIN" - "${yamls[@]}" <<'PY'
+import importlib.util
 import os
 import sys
 from pathlib import Path
 
-root = os.environ.get("DSIGN_PROJECT_ROOT", "/opt/dsign")
-if os.path.isdir(os.path.join(root, "dsign")):
-    sys.path.insert(0, root)
-
-from dsign.services.network_manager import set_netplan_renderer_networkmanager
+root = Path(os.environ.get("DSIGN_PROJECT_ROOT", "/opt/dsign"))
+mod_path = root / "dsign" / "services" / "network_manager.py"
+spec = importlib.util.spec_from_file_location("dsign_network_manager", mod_path)
+if spec is None or spec.loader is None:
+    raise RuntimeError(f"Cannot load {mod_path}")
+mod = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = mod
+spec.loader.exec_module(mod)
 
 for arg in sys.argv[1:]:
     p = Path(arg)
     text = p.read_text(encoding="utf-8")
-    updated = set_netplan_renderer_networkmanager(text)
+    updated = mod.set_netplan_renderer_networkmanager(text)
     if updated != text:
         p.write_text(updated, encoding="utf-8")
 PY
