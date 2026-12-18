@@ -296,6 +296,12 @@
     overflow-x: auto;
 }
 
+@media (min-width: 901px) {
+    .timeline-body {
+        overflow-x: hidden;
+    }
+}
+
 .timeline-hours {
     width: var(--sched-hour-width);
     flex-shrink: 0;
