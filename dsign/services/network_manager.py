@@ -7,6 +7,7 @@ import re
 import shutil
 import socket
 import subprocess
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -393,7 +394,8 @@ def _find_connection_for_device(device: str, preferred: str = "") -> Optional[st
 
 
 def _apply_ipv4_to_connection(conn_name: str, ipv4: Dict[str, Any]) -> Tuple[bool, str]:
-    if ipv4["method"] == "auto":
+    expected_method = "auto" if ipv4["method"] == "auto" else "manual"
+    if expected_method == "auto":
         args = [
             "connection", "modify", conn_name,
             "ipv4.method", "auto",
@@ -414,6 +416,20 @@ def _apply_ipv4_to_connection(conn_name: str, ipv4: Dict[str, Any]) -> Tuple[boo
     ok, _out, err = run_nmcli(args, timeout_sec=15)
     if not ok:
         return False, err or f"Failed to update {conn_name}"
+
+    expected_addr = "" if expected_method == "auto" else f"{ipv4['address']}/{ipv4['prefix']}"
+    for attempt in range(3):
+        time.sleep(0.6)
+        current = _connection_ipv4_config(conn_name)
+        if not current or (
+            current.get("method") == expected_method
+            and (not expected_addr or expected_addr in (current.get("addresses") or []))
+        ):
+            break
+        if attempt == 2:
+            return False, f"NetworkManager/netplan did not keep IPv4 settings on {conn_name}"
+        run_nmcli(args, timeout_sec=15)
+
     up_ok, up_out, up_err = run_nmcli(["connection", "up", conn_name], timeout_sec=35)
     if not up_ok:
         return False, up_err or up_out or f"Failed to bring up {conn_name}"

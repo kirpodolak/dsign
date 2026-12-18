@@ -213,3 +213,25 @@ def test_connect_wifi_new_secured_network_without_password_prompts_for_password(
     ok, msg = nm.connect_wifi("NewSecured", password="", device="wlp0s20f3")
     assert ok is False
     assert "введите пароль" in msg.lower()
+
+
+def test_apply_ipv4_retries_when_netplan_restores_stale_config(monkeypatch):
+    monkeypatch.setattr(nm.time, "sleep", lambda _s: None)
+    calls = []
+    reads = {"n": 0}
+
+    def fake_run(args, timeout_sec=20):
+        calls.append(args)
+        if args[:3] == ["-t", "-f", "ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns"]:
+            reads["n"] += 1
+            if reads["n"] == 1:
+                return True, "ipv4.method:manual\nipv4.addresses:172.16.0.12/21", ""
+            return True, "ipv4.method:auto\nipv4.addresses:--", ""
+        return True, "", ""
+
+    monkeypatch.setattr(nm, "run_nmcli", fake_run)
+    ok, msg = nm._apply_ipv4_to_connection("Stream", {"method": "auto"})
+    assert ok is True, msg
+    modifies = [c for c in calls if c[:3] == ["connection", "modify", "Stream"]]
+    assert len(modifies) == 2
+    assert calls[-1] == ["connection", "up", "Stream"]
