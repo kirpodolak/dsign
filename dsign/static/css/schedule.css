@@ -77,6 +77,51 @@
     display: none !important;
 }
 
+.home-main--schedule {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    padding-top: 14px;
+    padding-bottom: 14px;
+}
+
+.home-main--schedule .home-view-tabs {
+    flex-shrink: 0;
+    margin-bottom: 12px;
+}
+
+#view-schedule:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+#view-schedule .timeline-wrap,
+#view-schedule .schedule-month-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+#view-schedule .timeline-body {
+    flex: 1;
+    min-height: 0;
+}
+
+#view-schedule .schedule-month-grid {
+    flex: 1;
+    min-height: 0;
+    grid-auto-rows: 1fr;
+}
+
+#view-schedule .schedule-month-cell {
+    min-height: 0;
+    overflow-y: auto;
+}
+
 /* Playback source badge (sidebar) */
 .playback-source-section {
     margin-top: -4px;

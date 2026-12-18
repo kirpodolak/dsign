@@ -1,8 +1,8 @@
 import { showAlert, showError } from './utils/alerts.js';
 import { toggleButtonState } from './utils/helpers.js';
 import { fetchAPI, getCSRFToken } from './utils/api.js';
-import { t, getUiLang } from './i18n.js?v=20261218b';
-import { initSchedule, showScheduleView, hideScheduleView, refreshScheduleIfVisible } from './schedule.js?v=20261218b';
+import { t, getUiLang } from './i18n.js?v=20261218c';
+import { initSchedule, showScheduleView, hideScheduleView, refreshScheduleIfVisible } from './schedule.js?v=20261218c';
 
 function setBtnIconText(btn, text) {
     if (!btn) return;
@@ -1040,6 +1040,8 @@ const handlers = {
             });
 
             const showPlaylists = next === 'playlists';
+            document.querySelector('.home-main')?.classList.toggle('home-main--schedule', !showPlaylists);
+            document.querySelector('.home-layout')?.classList.toggle('home-layout--schedule', !showPlaylists);
             viewPlaylists.hidden = !showPlaylists;
             viewPlaylists.classList.toggle('home-view-content--hidden', !showPlaylists);
             viewSchedule.hidden = showPlaylists;

@@ -3,12 +3,12 @@
  */
 import { fetchAPI } from './utils/api.js';
 import { showAlert, showError } from './utils/alerts.js';
-import { t, getUiLang, applyI18n } from './i18n.js?v=20261218b';
+import { t, getUiLang, applyI18n } from './i18n.js?v=20261218c';
 
 const HOUR_START = 0;
 const HOUR_END = 23;
-const MIN_SLOT_HEIGHT = 16;
-const MAX_SLOT_HEIGHT = 30;
+const MIN_SLOT_HEIGHT = 14;
+const MAX_SLOT_HEIGHT = 32;
 let slotHeight = 22;
 const MIN_STEP = 15;
 const MAGNET_THRESHOLD = 8;
@@ -64,9 +64,12 @@ function isoDate(d) {
 
 function computeSlotHeight() {
     if (typeof window === 'undefined') return 22;
-    const reserved = 284;
-    const available = window.innerHeight - reserved;
-    return Math.max(MIN_SLOT_HEIGHT, Math.min(MAX_SLOT_HEIGHT, Math.floor(available / 24)));
+    const body = els.timelineSlots?.parentElement;
+    if (body && body.clientHeight > 200) {
+        return Math.max(MIN_SLOT_HEIGHT, Math.min(MAX_SLOT_HEIGHT, (body.clientHeight - 17) / 24));
+    }
+    const available = window.innerHeight - 284;
+    return Math.max(MIN_SLOT_HEIGHT, Math.min(30, available / 24));
 }
 
 function minHeightPx() {
