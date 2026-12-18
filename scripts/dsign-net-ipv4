@@ -119,10 +119,13 @@ def _apply_config(nm, kind: str, device: str, cfg: dict):
     )
 
 
-def _has_ipv4(nm, device: str) -> str:
+def _has_ipv4(nm, device: str, expected_ip: str = "") -> str:
     for item in nm.get_ipv4_addresses():
-        if item.get("interface") == device and item.get("ip"):
-            return item["ip"]
+        if item.get("interface") != device or not item.get("ip"):
+            continue
+        if expected_ip and item["ip"] != expected_ip:
+            continue
+        return item["ip"]
     return ""
 
 
@@ -222,14 +225,19 @@ def cmd_apply(nm, args) -> int:
         state_path.unlink(missing_ok=True)
         return _emit({"success": False, "error": f"Не удалось запустить таймер отката: {exc}"}, 1)
 
+    expected_ip = (parsed.get("address") or "") if parsed["method"] == "manual" else ""
     ok, msg = _apply_config(nm, kind, device, parsed)
     if ok:
-        for _ in range(10):
-            if _has_ipv4(nm, device):
+        for _ in range(16):
+            if _has_ipv4(nm, device, expected_ip):
                 break
             time.sleep(0.5)
         else:
-            ok, msg = False, "На новых настройках не назначен IPv4-адрес"
+            ok, msg = (
+                False,
+                f"Адрес {expected_ip} не назначен на {device}"
+                if expected_ip else "На новых настройках не назначен IPv4-адрес",
+            )
 
     if not ok:
         cmd_rollback(nm, quiet=True)
@@ -239,7 +247,7 @@ def cmd_apply(nm, args) -> int:
             "rolled_back": True,
         }, 1)
 
-    new_ip = _has_ipv4(nm, device) or parsed.get("address") or ""
+    new_ip = _has_ipv4(nm, device, expected_ip) or expected_ip or ""
     return _emit({
         "success": True,
         "device": device,
