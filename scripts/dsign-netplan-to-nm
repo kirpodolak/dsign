@@ -14,6 +14,16 @@ has_global_ip() {
   ip -4 -o addr show scope global 2>/dev/null | grep -q 'inet '
 }
 
+has_connectivity() {
+  local gw
+  gw="$(ip -4 route show default 2>/dev/null | awk '{print $3; exit}')"
+  if [ -n "$gw" ]; then
+    ping -c 1 -W 2 "$gw" >/dev/null 2>&1
+  else
+    has_global_ip
+  fi
+}
+
 install_polkit_rule() {
   if [ -f "$POLKIT_SRC" ]; then
     install -d -m 0755 /etc/polkit-1/rules.d
@@ -25,8 +35,8 @@ install_polkit_rule() {
 }
 
 rollback() {
-  if has_global_ip; then
-    log "rollback check: IP present, keeping NetworkManager config"
+  if has_connectivity; then
+    log "rollback check: gateway reachable, keeping NetworkManager config"
     exit 0
   fi
   log "rollback: no global IPv4 after switch, restoring netplan backups"
@@ -88,17 +98,19 @@ PY
   systemd-run --quiet --unit="$ROLLBACK_UNIT" --on-active=35 --timer-property=AccuracySec=1s \
     /usr/local/bin/dsign-netplan-to-nm --rollback || true
 
+  # Generate NM keyfiles from netplan without running disruptive `netplan apply`.
   netplan generate
+  systemctl stop 'netplan-wpa-*' 2>/dev/null || true
+  systemctl start wpa_supplicant.service 2>/dev/null || true
   systemctl restart NetworkManager.service
   sleep 1
+  nmcli connection reload 2>/dev/null || true
   for dev in $(nmcli -t -f DEVICE,TYPE device status | awk -F: '$2=="wifi" || $2=="ethernet" {print $1}'); do
     nmcli device set "$dev" managed yes 2>/dev/null || true
   done
-  nmcli connection reload 2>/dev/null || true
-  netplan apply || true
 
   for _ in $(seq 1 20); do
-    if has_global_ip; then
+    if has_connectivity; then
       systemctl stop "${ROLLBACK_UNIT}.timer" 2>/dev/null || true
       log "NetworkManager active with IP: $(ip -4 -o addr show scope global | awk '{print $4}' | head -n 1)"
       exit 0

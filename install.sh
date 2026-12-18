@@ -327,10 +327,11 @@ fi
 
 systemctl daemon-reload
 systemctl restart seatd.service
+systemctl restart dsign-network-assistant.service
 systemctl restart dsign-compositor.service
 sleep 1
 systemctl restart dsign-logo.service dsign-cursor.service dsign-mpv.service
-systemctl restart dsign-network-assistant.service digital-signage.service dsign-netsetup.service
+systemctl restart digital-signage.service dsign-netsetup.service
 systemctl start dsign-show-startup-ip.service || true
 systemctl start --no-block dsign-netsetup-boot.service || true
 

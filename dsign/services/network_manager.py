@@ -150,10 +150,28 @@ def get_dns_servers() -> List[str]:
     try:
         for line in Path("/etc/resolv.conf").read_text(encoding="utf-8", errors="ignore").splitlines():
             parts = line.split()
-            if len(parts) >= 2 and parts[0] == "nameserver" and parts[1] != "127.0.0.53":
+            if len(parts) >= 2 and parts[0] == "nameserver" and not parts[1].startswith("127."):
                 if parts[1] not in servers:
                     servers.append(parts[1])
     except OSError:
+        pass
+    if servers or not shutil.which("resolvectl"):
+        return servers
+    try:
+        out = subprocess.check_output(
+            ["resolvectl", "dns"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=IP_ADDR_TIMEOUT_SEC,
+        )
+        for token in out.split():
+            try:
+                ip_obj = ipaddress.ip_address(token)
+                if not ip_obj.is_loopback and token not in servers:
+                    servers.append(token)
+            except ValueError:
+                continue
+    except Exception:
         pass
     return servers
 
