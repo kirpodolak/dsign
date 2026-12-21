@@ -42,6 +42,7 @@ class SettingsService:
             "auto_transcode_videos": False,
             "transcode_target_resolution": "1920x1080",
             "transcode_target_fps": 25,
+            "player_label": "",
         }
     }
 
@@ -369,6 +370,18 @@ class SettingsService:
         self.save_settings(settings)
 
         # Invalidate cache so UI immediately reflects the updated global setting.
+        self._cached_current_settings = None
+        self._cached_current_settings_ts = 0.0
+        return settings
+
+    def set_player_label(self, label: Any) -> Dict[str, Any]:
+        """Persist operator-defined player name/location in settings.json → display.player_label."""
+        clean = " ".join(str(label or "").split())[:120]
+        settings = self.load_settings()
+        display = settings.get("display") if isinstance(settings.get("display"), dict) else {}
+        display["player_label"] = clean
+        settings["display"] = display
+        self.save_settings(settings)
         self._cached_current_settings = None
         self._cached_current_settings_ts = 0.0
         return settings

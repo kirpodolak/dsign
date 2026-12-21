@@ -565,6 +565,7 @@ const ui = {
         const transcodeValue = transcodeEnabled ? t('transcode_on', lang) : t('transcode_off', lang);
 
         const ipValue = networkStatus?.primary_ip || t('value_na', lang);
+        playerLabelController.sync(settings?.display?.player_label);
 
         const screenDisplay = String(screenResolution).replace(/x/i, '×');
         const cpuLoadLabel = cpuLoad === null
@@ -673,6 +674,7 @@ const ui = {
             networkStatus: state.networkStatus,
         });
         this.renderPlaylists(state.playlists);
+        playerLabelController.renderDisplay();
         try {
             this.applyPlaybackStatusFromServer(state.playbackStatus, state.playlists);
         } catch (e) {
@@ -934,6 +936,97 @@ const ui = {
         btn.disabled = busy;
         btn.classList.toggle('is-uploading', Boolean(busy));
     }
+};
+
+const playerLabelController = {
+    savedValue: '',
+    editing: false,
+    saving: false,
+
+    $(id) {
+        return document.getElementById(id);
+    },
+
+    sync(rawValue) {
+        this.savedValue = String(rawValue ?? '');
+        if (!this.editing) this.renderDisplay();
+    },
+
+    renderDisplay() {
+        const textEl = this.$('player-label-text');
+        const btn = this.$('player-label-display');
+        if (!textEl || !btn) return;
+        const lang = getUiLang();
+        const hasValue = Boolean(this.savedValue);
+        textEl.textContent = hasValue ? this.savedValue : t('player_label_placeholder', lang);
+        btn.classList.toggle('is-empty', !hasValue);
+        btn.title = t('player_label_edit_hint', lang);
+    },
+
+    startEdit() {
+        if (this.editing || this.saving) return;
+        const btn = this.$('player-label-display');
+        const input = this.$('player-label-input');
+        if (!btn || !input) return;
+        this.editing = true;
+        input.value = this.savedValue;
+        btn.hidden = true;
+        input.hidden = false;
+        input.focus();
+        input.select();
+    },
+
+    async finishEdit(shouldSave) {
+        if (!this.editing) return;
+        const btn = this.$('player-label-display');
+        const input = this.$('player-label-input');
+        this.editing = false;
+        const nextValue = String(input?.value ?? '').trim();
+        if (input) input.hidden = true;
+        if (btn) btn.hidden = false;
+
+        if (!shouldSave || nextValue === this.savedValue) {
+            this.renderDisplay();
+            return;
+        }
+
+        this.saving = true;
+        try {
+            const res = await fetchAPI('settings/player_label', {
+                method: 'POST',
+                body: { player_label: nextValue },
+            });
+            if (!res?.success) throw new Error(res?.error || 'Save failed');
+            this.savedValue = String(res.player_label ?? nextValue);
+            if (state.currentSettings) {
+                state.currentSettings.display = {
+                    ...(state.currentSettings.display || {}),
+                    player_label: this.savedValue,
+                };
+            }
+            showSuccess(t('settings_saved_auto', getUiLang()));
+        } catch (err) {
+            showError(err.data?.error || err.message);
+        } finally {
+            this.saving = false;
+            this.renderDisplay();
+        }
+    },
+
+    bind() {
+        this.$('player-label-display')?.addEventListener('click', () => this.startEdit());
+        this.$('player-label-input')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                this.finishEdit(true);
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                this.finishEdit(false);
+            }
+        });
+        this.$('player-label-input')?.addEventListener('blur', () => this.finishEdit(true));
+        this.renderDisplay();
+    },
 };
 
 const networkIpController = {
@@ -1253,6 +1346,7 @@ const handlers = {
             this.setupHomeTabs();
             this.setupEventListeners();
             networkIpController.bind();
+            playerLabelController.bind();
             playlistOverridesController.bind();
             networkIpController.checkPending();
             document.addEventListener('dsign:language-changed', () => {

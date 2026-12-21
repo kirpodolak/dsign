@@ -1852,6 +1852,20 @@ def init_api_routes(api_bp, services):
                 'error': str(e)
             }), 500
 
+    @api_bp.route('/settings/player_label', methods=['POST'])
+    @login_required
+    def save_player_label():
+        if not _is_admin_user():
+            return jsonify({'success': False, 'error': 'Unauthorized'}), 403
+        try:
+            data = request.get_json(silent=True) or {}
+            updated = settings_service.set_player_label(data.get('player_label', ''))
+            label = (updated.get('display') or {}).get('player_label', '')
+            return jsonify({'success': True, 'player_label': label})
+        except Exception as e:
+            current_app.logger.error(f"Error saving player label: {str(e)}")
+            return jsonify({'success': False, 'error': str(e)}), 500
+
     @api_bp.route('/settings/mpv/global', methods=['POST'])
     @login_required
     def save_global_mpv():

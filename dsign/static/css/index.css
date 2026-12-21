@@ -425,6 +425,81 @@ body.page-home .app-main {
     margin-top: 8px !important;
 }
 
+/* Player name / location — click-to-edit single line, metric value typography */
+.sidebar-section--player-label {
+    flex: 0 0 auto;
+    min-height: 0;
+}
+
+.player-label-wrap {
+    width: 100%;
+    min-height: 20px;
+    display: flex;
+    align-items: center;
+}
+
+.player-label-display {
+    width: 100%;
+    padding: 1px 0;
+    border: none;
+    border-bottom: 1px dashed transparent;
+    background: transparent;
+    text-align: left;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--home-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: text;
+    border-radius: 3px;
+}
+
+.player-label-display:hover,
+.player-label-display:focus-visible {
+    border-bottom-color: var(--home-accent);
+    outline: none;
+}
+
+.player-label-display.is-empty {
+    color: var(--home-muted);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.player-label-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 1px 4px;
+    margin-left: -4px;
+    border: 1px solid var(--home-accent);
+    border-radius: 4px;
+    background: #fff;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--home-text);
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.12);
+}
+
+.player-label-input[hidden] {
+    display: none !important;
+}
+
+@media (max-height: 840px) and (min-width: 769px) {
+    .sidebar-section--player-label .sidebar-section__title {
+        margin-bottom: 4px;
+    }
+
+    .player-label-wrap {
+        min-height: 18px;
+    }
+}
+
 /* Waiting screen — 16:9 frame hugging the image, bottom aligned with calendar */
 .waiting-screen {
     flex-shrink: 0;

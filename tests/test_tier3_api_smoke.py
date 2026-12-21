@@ -176,3 +176,48 @@ def test_settings_update_with_csrf(api_client):
     assert rv.status_code == 200
     body = rv.get_json()
     assert body.get("success") is True
+
+
+def test_settings_player_label_endpoint(api_client):
+    client, app, user, _playlist = api_client
+    _login_session(client, user)
+
+    rv = client.post("/api/settings/player_label", json={"player_label": "Гимназия 10"})
+    assert rv.status_code == 400
+
+    view_fn = getattr(app.view_functions["api.save_player_label"], "__wrapped__", app.view_functions["api.save_player_label"])
+    closure = dict(zip(view_fn.__code__.co_freevars, view_fn.__closure__))
+    svc = closure["settings_service"].cell_contents
+    svc.set_player_label.return_value = {"display": {"player_label": "Гимназия 10 · Каб. 204"}}
+
+    rv = client.post(
+        "/api/settings/player_label",
+        json={"player_label": "Гимназия 10 · Каб. 204"},
+        headers=_csrf_headers(client),
+    )
+
+    assert rv.status_code == 200
+    body = rv.get_json()
+    assert body.get("success") is True
+    assert body.get("player_label") == "Гимназия 10 · Каб. 204"
+    svc.set_player_label.assert_called_once_with("Гимназия 10 · Каб. 204")
+
+
+def test_player_label_sanitizes_and_preserves_display(tmp_path):
+    from dsign.services.settings_service import SettingsService
+
+    upload = tmp_path / "upload"
+    upload.mkdir()
+    svc = SettingsService(str(tmp_path / "settings.json"), str(upload))
+    svc.save_settings(dict(SettingsService.DEFAULT_SETTINGS))
+    svc.set_display_mode_preset("1080p60")
+
+    updated = svc.set_player_label("  Гимназия 10\n  Кабинет   204  ")
+    assert updated["display"]["player_label"] == "Гимназия 10 Кабинет 204"
+    assert updated["display"]["hdmi_mode_preset"] == "1080p60"
+
+    long_label = svc.set_player_label("x" * 200)["display"]["player_label"]
+    assert len(long_label) == 120
+
+    cleared = svc.set_player_label("")["display"]["player_label"]
+    assert cleared == ""
