@@ -300,26 +300,23 @@ body.page-home .app-main {
     opacity: 0;
 }
 
-/* System metrics — compact 2-column grid centered in spare height without stretching rows */
+/* System metrics — compact 2-column grid aligned to the top */
 .sidebar-section--system {
-    flex: 1 1 auto;
+    flex: 0 0 auto;
     min-height: 0;
     display: flex;
     flex-direction: column;
 }
 
 .metrics-grid {
-    flex: 0 1 auto;
+    flex: 0 0 auto;
     width: 100%;
-    max-height: 230px;
-    margin: auto 0;
-    min-height: 0;
+    margin: 0;
     display: grid;
     grid-template-columns: 1fr 1fr;
     grid-template-rows: repeat(3, auto);
     align-items: center;
-    align-content: center;
-    gap: clamp(8px, 1.6vh, 18px) 12px;
+    gap: clamp(10px, 1.6vh, 18px) 12px;
 }
 
 @media (max-height: 840px) and (min-width: 769px) {
@@ -428,6 +425,7 @@ body.page-home .app-main {
 /* Waiting screen — 16:9 frame hugging the image, bottom aligned with calendar */
 .waiting-screen {
     flex-shrink: 0;
+    margin-top: auto;
 }
 
 .waiting-screen .sidebar-section__title {
@@ -845,21 +843,67 @@ body.page-home .home-btn--replace-logo:disabled {
         flex-direction: column;
     }
 
+    .home-main {
+        order: 1;
+        width: 100%;
+        min-width: 0;
+        padding: 12px 14px;
+    }
+
     .home-layout--schedule,
     .home-main--schedule {
         overflow: visible;
     }
 
     .home-sidebar {
+        order: 2;
         width: 100%;
         height: auto;
         overflow-y: visible;
         border-right: none;
-        border-bottom: 1px solid var(--home-border);
+        border-bottom: none;
+        border-top: 1px solid var(--home-border);
+        gap: 16px;
+        padding: 16px 14px;
+    }
+
+    .metrics-grid {
+        max-height: none;
+        margin: 0;
+        gap: 12px;
+    }
+
+    .waiting-screen {
+        margin-top: 0;
+    }
+
+    .home-topbar {
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 12px;
+    }
+
+    #view-playlists:not([hidden]) {
+        padding: 0;
+        overflow: visible;
     }
 
     .home-playlists {
-        padding: 20px;
+        padding: 14px;
+    }
+
+    .cards-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+    }
+
+    .icon-btn {
+        width: 40px;
+        height: 40px;
+    }
+
+    .btn {
+        min-height: 40px;
     }
 }
 

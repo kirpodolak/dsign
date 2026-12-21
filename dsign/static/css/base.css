@@ -369,6 +369,44 @@ body.page-login .app-main {
   }
 }
 
+@media (max-width: 768px) {
+  .app-nav--primary {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.4rem;
+    padding: 0.35rem 0.6rem;
+    min-height: 3rem;
+  }
+
+  .app-nav__center {
+    display: none;
+  }
+
+  .app-nav__left {
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .app-nav__right {
+    justify-content: flex-end;
+    gap: 0.35rem;
+    flex-shrink: 0;
+  }
+
+  .nav-pill {
+    padding: 0.45rem 0.6rem;
+    gap: 0.35rem;
+    font-size: 0.85rem;
+    min-height: 38px;
+  }
+
+  .lang-toggle__btn {
+    padding: 0.35rem 0.45rem;
+    min-height: 34px;
+  }
+}
+
 @media (max-width: 520px) {
   .lang-toggle__label {
     display: none;
@@ -379,6 +417,6 @@ body.page-login .app-main {
   }
 
   .nav-pill {
-    padding: 0.5rem 0.7rem;
+    padding: 0.5rem 0.65rem;
   }
 }

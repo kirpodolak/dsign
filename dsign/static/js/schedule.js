@@ -114,6 +114,11 @@ function gridHeightPx() {
     return (HOUR_END - HOUR_START + 1) * slotHeight;
 }
 
+function getEventPoint(e) {
+    const touch = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+    return touch || e;
+}
+
 let tooltipEl = null;
 
 function showTimeTooltip(e, text) {
@@ -122,13 +127,14 @@ function showTimeTooltip(e, text) {
         tooltipEl.className = 'schedule-drag-tooltip';
         document.body.appendChild(tooltipEl);
     }
+    const pt = getEventPoint(e);
     tooltipEl.textContent = text;
     tooltipEl.hidden = false;
     const rect = tooltipEl.getBoundingClientRect();
-    let x = e.clientX + 16;
-    let y = e.clientY - rect.height - 12;
-    if (x + rect.width > window.innerWidth - 8) x = e.clientX - rect.width - 16;
-    if (y < 8) y = e.clientY + 18;
+    let x = pt.clientX + 16;
+    let y = pt.clientY - rect.height - 12;
+    if (x + rect.width > window.innerWidth - 8) x = pt.clientX - rect.width - 16;
+    if (y < 8) y = pt.clientY + 18;
     tooltipEl.style.left = `${Math.max(8, x)}px`;
     tooltipEl.style.top = `${y}px`;
 }
@@ -442,6 +448,9 @@ function renderSlots() {
                     slotEl.addEventListener('mousedown', (e) => onSlotMouseDown(e, slotEl, inst));
                     topHandle.addEventListener('mousedown', (e) => onResizeStart(e, slotEl, inst));
                     bottomHandle.addEventListener('mousedown', (e) => onResizeStart(e, slotEl, inst));
+                    slotEl.addEventListener('touchstart', (e) => onSlotMouseDown(e, slotEl, inst), { passive: false });
+                    topHandle.addEventListener('touchstart', (e) => onResizeStart(e, slotEl, inst), { passive: false });
+                    bottomHandle.addEventListener('touchstart', (e) => onResizeStart(e, slotEl, inst), { passive: false });
                     slotEl.addEventListener('contextmenu', (e) => {
                         e.preventDefault();
                         showContextMenu(e, inst);
@@ -617,18 +626,22 @@ function findInstance(id) {
 }
 
 function onSlotMouseDown(e, slotEl, inst) {
-    if (e.button !== 0 || inst.is_expired) return;
+    const isTouch = e.type === 'touchstart';
+    if ((!isTouch && e.button !== 0) || inst.is_expired) return;
     if (e.target.classList.contains('schedule-item-resize-handle')) return;
     e.preventDefault();
     e.stopPropagation();
 
-    const startY = e.clientY;
-    const startX = e.clientX;
+    const startPt = getEventPoint(e);
+    const startY = startPt.clientY;
+    const startX = startPt.clientX;
     let dragging = false;
 
     const moveHandler = (ev) => {
-        const dy = Math.abs(ev.clientY - startY);
-        const dx = Math.abs(ev.clientX - startX);
+        if (isTouch && ev.cancelable) ev.preventDefault();
+        const pt = getEventPoint(ev);
+        const dy = Math.abs(pt.clientY - startY);
+        const dx = Math.abs(pt.clientX - startX);
         if (!dragging && (dy > MAGNET_THRESHOLD || dx > MAGNET_THRESHOLD)) {
             dragging = true;
             dragState = {
@@ -659,6 +672,9 @@ function onSlotMouseDown(e, slotEl, inst) {
     const upHandler = async (ev) => {
         document.removeEventListener('mousemove', moveHandler);
         document.removeEventListener('mouseup', upHandler);
+        document.removeEventListener('touchmove', moveHandler);
+        document.removeEventListener('touchend', upHandler);
+        document.removeEventListener('touchcancel', upHandler);
         if (!dragging) {
             openEditPanel(inst);
             return;
@@ -666,14 +682,21 @@ function onSlotMouseDown(e, slotEl, inst) {
         await onDragEnd(ev);
     };
 
-    document.addEventListener('mousemove', moveHandler);
-    document.addEventListener('mouseup', upHandler);
+    if (isTouch) {
+        document.addEventListener('touchmove', moveHandler, { passive: false });
+        document.addEventListener('touchend', upHandler);
+        document.addEventListener('touchcancel', upHandler);
+    } else {
+        document.addEventListener('mousemove', moveHandler);
+        document.addEventListener('mouseup', upHandler);
+    }
 }
 
 function onDragMove(e) {
     if (!dragState) return;
+    const pt = getEventPoint(e);
     const { slotEl, startY, originalTop } = dragState;
-    const deltaY = e.clientY - startY;
+    const deltaY = pt.clientY - startY;
     const rawTop = originalTop + deltaY;
     const maxTop = gridHeightPx() - parseFloat(slotEl.style.height);
     const snappedTop = snapToGrid(Math.max(0, Math.min(rawTop, maxTop)));
@@ -681,7 +704,7 @@ function onDragMove(e) {
 
     const gridRect = els.timelineSlots.getBoundingClientRect();
     const colWidth = gridRect.width / 7;
-    const relativeX = e.clientX - gridRect.left;
+    const relativeX = pt.clientX - gridRect.left;
     let newCol = Math.floor(relativeX / colWidth);
     newCol = Math.max(0, Math.min(6, newCol));
 
@@ -749,6 +772,7 @@ async function onDragEnd() {
 }
 
 function onResizeStart(e, slotEl, inst) {
+    const isTouch = e.type === 'touchstart';
     if (inst.is_expired) return;
     e.preventDefault();
     e.stopPropagation();
@@ -759,7 +783,7 @@ function onResizeStart(e, slotEl, inst) {
         ruleId: inst.rule_id,
         slotEl,
         edge,
-        startY: e.clientY,
+        startY: getEventPoint(e).clientY,
         startMin,
         endMin,
     };
@@ -771,20 +795,32 @@ function onResizeStart(e, slotEl, inst) {
         : `${t('schedule_tip_to', lang)} ${inst.end_time}`;
     showTimeTooltip(e, label);
 
-    const moveHandler = (ev) => onResizeMove(ev);
+    const moveHandler = (ev) => {
+        if (isTouch && ev.cancelable) ev.preventDefault();
+        onResizeMove(ev);
+    };
     const upHandler = async () => {
         document.removeEventListener('mousemove', moveHandler);
         document.removeEventListener('mouseup', upHandler);
+        document.removeEventListener('touchmove', moveHandler);
+        document.removeEventListener('touchend', upHandler);
+        document.removeEventListener('touchcancel', upHandler);
         await onResizeEnd();
     };
-    document.addEventListener('mousemove', moveHandler);
-    document.addEventListener('mouseup', upHandler);
+    if (isTouch) {
+        document.addEventListener('touchmove', moveHandler, { passive: false });
+        document.addEventListener('touchend', upHandler);
+        document.addEventListener('touchcancel', upHandler);
+    } else {
+        document.addEventListener('mousemove', moveHandler);
+        document.addEventListener('mouseup', upHandler);
+    }
 }
 
 function onResizeMove(e) {
     if (!resizeState) return;
     const { slotEl, edge, startY, startMin, endMin } = resizeState;
-    const deltaMin = ((e.clientY - startY) / slotHeight) * 60;
+    const deltaMin = ((getEventPoint(e).clientY - startY) / slotHeight) * 60;
     const lang = getUiLang();
     if (edge === 'top') {
         const nextStart = Math.max(0, Math.min(endMin - MIN_STEP, snapMinutes(startMin + deltaMin)));
