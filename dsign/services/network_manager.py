@@ -10,7 +10,6 @@ import shutil
 import socket
 import subprocess
 import time
-import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -427,182 +426,155 @@ def _find_netplan_keyfile(conn_name: str) -> Optional[Path]:
     return None
 
 
-def _unique_connection_name(preferred: str, current_name: str) -> str:
-    ok, out, _ = run_nmcli(["-t", "-f", "NAME", "connection", "show"], timeout_sec=8)
-    existing = set()
-    if ok and out:
-        for line in out.splitlines():
-            parts = split_terse_line(line)
-            if parts and parts[0] and parts[0] != current_name:
-                existing.add(parts[0])
-    if preferred not in existing:
-        return preferred
-    for idx in range(1, 20):
-        candidate = f"{preferred}-dsign" if idx == 1 else f"{preferred}-dsign-{idx}"
-        if candidate not in existing:
-            return candidate
-    return f"{preferred}-{uuid.uuid4().hex[:6]}"
+def _netplan_dedup_connection(conn_name: str) -> List[Tuple[Path, str]]:
+    """Drop duplicate/stale installer netplan stanzas for the active NM connection.
 
-
-def _strip_netplan_connection(
-    conn_name: str,
-    old_uuid: str,
-    conn_type: str,
-    ifname: str,
-    ssid: str,
-) -> None:
+    Subiquity writes wifis.<ifname>.access-points.<ssid> in 00-installer-config.yaml.
+    When NetworkManager also manages that SSID, netplan merges or regenerates the
+    /run profile with dhcp4: true and wipes nmcli IPv4 changes. Keep a single
+    90-NM-*.yaml owner (or let netplan-dbus write one) and back up edited files.
+    """
     import yaml
 
     netplan_dir = Path(os.environ.get("DSIGN_NETPLAN_DIR", "/etc/netplan"))
-    if not netplan_dir.is_dir():
-        return
-    changed_any = False
-    for yaml_path in sorted(netplan_dir.glob("*.yaml")):
-        try:
-            raw = yaml_path.read_text(encoding="utf-8")
-            data = yaml.safe_load(raw) or {}
-        except (OSError, ValueError):
-            continue
-        net = data.get("network")
-        if not isinstance(net, dict):
-            continue
-        changed = False
-        if conn_type == "wifi" and ssid:
-            wifis = net.get("wifis")
-            if isinstance(wifis, dict):
-                for dev_name in list(wifis.keys()):
-                    dev_cfg = wifis[dev_name]
-                    if not isinstance(dev_cfg, dict):
-                        continue
-                    aps = dev_cfg.get("access-points")
-                    if not isinstance(aps, dict):
-                        continue
-                    for ap_name in list(aps.keys()):
-                        ap_cfg = aps[ap_name] if isinstance(aps[ap_name], dict) else {}
-                        nm_meta = ap_cfg.get("networkmanager") or {}
-                        meta_uuid = str(nm_meta.get("uuid") or "")
-                        meta_name = str(nm_meta.get("name") or "")
-                        if (
-                            ap_name == ssid
-                            or (old_uuid and meta_uuid == old_uuid)
-                            or (meta_name and meta_name == conn_name)
-                        ):
-                            del aps[ap_name]
-                            changed = True
-                    if not aps:
-                        dev_cfg.pop("access-points", None)
-                        if not ifname or dev_name == ifname:
-                            wifis.pop(dev_name, None)
-                            changed = True
-                if not wifis:
-                    net.pop("wifis", None)
-        elif conn_type == "ethernet" and ifname:
-            eths = net.get("ethernets")
-            if isinstance(eths, dict) and ifname in eths:
-                eth_cfg = eths[ifname] if isinstance(eths[ifname], dict) else {}
-                nm_meta = eth_cfg.get("networkmanager") or {}
-                meta_uuid = str(nm_meta.get("uuid") or "")
-                meta_name = str(nm_meta.get("name") or "")
-                if (
-                    (old_uuid and meta_uuid == old_uuid)
-                    or (meta_name and meta_name == conn_name)
-                    or conn_name == f"netplan-{ifname}"
-                ):
-                    eths.pop(ifname, None)
-                    changed = True
-            if isinstance(eths, dict) and not eths:
-                net.pop("ethernets", None)
-        if not changed:
-            continue
-        try:
-            bak = yaml_path.with_name(yaml_path.name + ".dsign-bak")
-            if not bak.exists():
-                shutil.copy2(yaml_path, bak)
-            header = ""
-            for line in raw.splitlines():
-                if line.lstrip().startswith("#"):
-                    header += line + "\n"
-                elif line.strip():
-                    break
-            body = yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
-            yaml_path.write_text(header + body, encoding="utf-8")
-            os.chmod(yaml_path, 0o600)
-            changed_any = True
-        except OSError:
-            continue
-
-    if changed_any and shutil.which("netplan"):
-        subprocess.run(["netplan", "generate"], check=False, capture_output=True, timeout=20)
-
-
-def _detach_netplan_connection(conn_name: str) -> str:
-    """Replace a netplan-owned /run profile with an NM-managed profile so netplan stops resetting IPv4."""
     kf = _find_netplan_keyfile(conn_name)
-    if kf is None or not os.access(kf, os.R_OK):
-        return conn_name
-    if not os.access("/etc/netplan", os.W_OK) and not os.environ.get("DSIGN_NETPLAN_DIR"):
-        return conn_name
+    if kf is None or not os.access(kf, os.R_OK) or not netplan_dir.is_dir():
+        return []
+    if not os.access(netplan_dir, os.W_OK):
+        return []
 
     try:
         parser = configparser.ConfigParser(interpolation=None, allow_no_value=True)
         parser.optionxform = str
         parser.read(kf, encoding="utf-8")
         if "connection" not in parser:
-            return conn_name
-        if parser.has_section("802-1x"):
-            return conn_name
-
+            return []
         conn_sec = parser["connection"]
         old_uuid = conn_sec.get("uuid", "").strip()
         conn_type = conn_sec.get("type", "").strip()
         ifname = conn_sec.get("interface-name", "").strip()
         ssid = parser.get("wifi", "ssid", fallback="").strip() if parser.has_section("wifi") else ""
+    except (OSError, configparser.Error):
+        return []
 
-        if ssid:
-            base_name = ssid
-        elif conn_type == "ethernet":
-            base_name = "DSign LAN"
-        elif conn_name.startswith("netplan-"):
-            base_name = conn_name[len("netplan-"):]
-        else:
-            base_name = conn_name
-        new_name = _unique_connection_name(base_name, conn_name)
+    docs: List[Tuple[Path, str, dict]] = []
+    for yaml_path in sorted(netplan_dir.glob("*.yaml")):
+        try:
+            raw = yaml_path.read_text(encoding="utf-8")
+            data = yaml.safe_load(raw) or {}
+        except (OSError, ValueError):
+            continue
+        if isinstance(data.get("network"), dict):
+            docs.append((yaml_path, raw, data))
 
-        if conn_type == "wifi":
-            if not ssid:
-                return conn_name
-            hidden = parser.get("wifi", "hidden", fallback="false").strip().lower() in ("1", "true", "yes")
-            key_mgmt = parser.get("wifi-security", "key-mgmt", fallback="").strip()
-            psk = parser.get("wifi-security", "psk", fallback="")
-            add_args = ["connection", "add", "type", "wifi", "con-name", new_name, "ssid", ssid]
-            if ifname:
-                add_args += ["ifname", ifname]
-            add_args += ["--", "connection.autoconnect", "yes", "wifi.hidden", "yes" if hidden else "no"]
-            if key_mgmt and key_mgmt != "none":
-                add_args += ["wifi-sec.key-mgmt", key_mgmt]
-                if psk:
-                    add_args += ["wifi-sec.psk", psk]
-        elif conn_type == "ethernet":
-            add_args = ["connection", "add", "type", "ethernet", "con-name", new_name]
-            if ifname:
-                add_args += ["ifname", ifname]
-            add_args += ["--", "connection.autoconnect", "yes"]
-        else:
-            return conn_name
+    def _matches_wifi(dev_key: str, dev_cfg: dict) -> List[str]:
+        if not isinstance(dev_cfg, dict):
+            return []
+        dev_match = str((dev_cfg.get("match") or {}).get("name") or "")
+        if ifname and dev_key != ifname and dev_match != ifname and not dev_key.startswith("NM-"):
+            return []
+        aps = dev_cfg.get("access-points")
+        if not isinstance(aps, dict):
+            return []
+        hits = []
+        for ap_name, ap_cfg in aps.items():
+            meta = (ap_cfg or {}).get("networkmanager") or {} if isinstance(ap_cfg, dict) else {}
+            meta_uuid = str(meta.get("uuid") or "")
+            meta_name = str(meta.get("name") or "")
+            if (
+                ap_name == ssid
+                or (old_uuid and meta_uuid == old_uuid)
+                or (meta_name and meta_name == conn_name)
+            ):
+                hits.append(ap_name)
+        return hits
 
-        add_ok, _out, _err = run_nmcli(add_args, timeout_sec=15)
-        if not add_ok:
-            return conn_name
+    def _has_nm_owner(data: dict) -> bool:
+        for dev_cfg in ((data.get("network") or {}).get("wifis") or {}).values():
+            if not isinstance(dev_cfg, dict):
+                continue
+            meta = dev_cfg.get("networkmanager") or {}
+            if old_uuid and str(meta.get("uuid") or "") == old_uuid:
+                return True
+            for ap_cfg in (dev_cfg.get("access-points") or {}).values():
+                ap_meta = (ap_cfg or {}).get("networkmanager") or {} if isinstance(ap_cfg, dict) else {}
+                if old_uuid and str(ap_meta.get("uuid") or "") == old_uuid:
+                    return True
+        return False
 
-        _strip_netplan_connection(conn_name, old_uuid, conn_type, ifname, ssid)
-        run_nmcli(["connection", "reload"], timeout_sec=10)
-        return new_name
-    except (OSError, configparser.Error, subprocess.SubprocessError):
-        return conn_name
+    backups: List[Tuple[Path, str]] = []
+    changed_any = False
+
+    if conn_type == "wifi" and ssid:
+        matches = [
+            (path, raw, data, dev_key, ap_hits)
+            for path, raw, data in docs
+            for dev_key, dev_cfg in ((data["network"].get("wifis") or {}).items())
+            for ap_hits in [_matches_wifi(dev_key, dev_cfg)]
+            if ap_hits
+        ]
+        if not matches:
+            return []
+        keepers = {path for path, _raw, data, _dk, _ah in matches if _has_nm_owner(data)}
+        if not keepers and len(matches) == 1 and matches[0][0].name.startswith("90-NM-"):
+            keepers = {matches[0][0]}
+        if len(matches) == 1 and matches[0][0] in keepers:
+            return []
+
+        for path, raw, data, dev_key, ap_hits in matches:
+            if path in keepers:
+                continue
+            wifis = data["network"].get("wifis") or {}
+            dev_cfg = wifis.get(dev_key) or {}
+            aps = dev_cfg.get("access-points") or {}
+            for ap_name in ap_hits:
+                aps.pop(ap_name, None)
+            if not aps:
+                dev_cfg.pop("access-points", None)
+                wifis.pop(dev_key, None)
+            if not wifis:
+                data["network"].pop("wifis", None)
+            backups.append((path, raw))
+            header = ""
+            for line in raw.splitlines():
+                if line.lstrip().startswith("#"):
+                    header += line + "\n"
+                elif line.strip():
+                    break
+            try:
+                bak = path.with_name(path.name + ".dsign-bak")
+                if not bak.exists():
+                    shutil.copy2(path, bak)
+                path.write_text(header + yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+                os.chmod(path, 0o600)
+                changed_any = True
+            except OSError:
+                return []
+
+    if changed_any:
+        if shutil.which("netplan"):
+            res = subprocess.run(["netplan", "generate"], check=False, capture_output=True, timeout=20)
+            if res.returncode != 0:
+                _restore_netplan_backups(backups)
+                return []
+    return backups
+
+
+def _restore_netplan_backups(backups: List[Tuple[Path, str]]) -> None:
+    if not backups:
+        return
+    for path, raw in backups:
+        try:
+            path.write_text(raw, encoding="utf-8")
+            os.chmod(path, 0o600)
+        except OSError:
+            continue
+    if shutil.which("netplan"):
+        subprocess.run(["netplan", "generate"], check=False, capture_output=True, timeout=20)
 
 
 def _apply_ipv4_to_connection(conn_name: str, ipv4: Dict[str, Any]) -> Tuple[bool, str]:
-    conn_name = _detach_netplan_connection(conn_name)
+    netplan_backups = _netplan_dedup_connection(conn_name)
     expected_method = "auto" if ipv4["method"] == "auto" else "manual"
     if expected_method == "auto":
         args = [
@@ -624,6 +596,7 @@ def _apply_ipv4_to_connection(conn_name: str, ipv4: Dict[str, Any]) -> Tuple[boo
         ]
     ok, _out, err = run_nmcli(args, timeout_sec=15)
     if not ok:
+        _restore_netplan_backups(netplan_backups)
         return False, err or f"Failed to update {conn_name}"
 
     expected_addr = "" if expected_method == "auto" else f"{ipv4['address']}/{ipv4['prefix']}"
@@ -636,11 +609,13 @@ def _apply_ipv4_to_connection(conn_name: str, ipv4: Dict[str, Any]) -> Tuple[boo
         ):
             break
         if attempt == 2:
+            _restore_netplan_backups(netplan_backups)
             return False, f"NetworkManager/netplan did not keep IPv4 settings on {conn_name}"
         run_nmcli(args, timeout_sec=15)
 
     up_ok, up_out, up_err = run_nmcli(["connection", "up", conn_name], timeout_sec=35)
     if not up_ok:
+        _restore_netplan_backups(netplan_backups)
         return False, up_err or up_out or f"Failed to bring up {conn_name}"
     return True, "OK"
 
