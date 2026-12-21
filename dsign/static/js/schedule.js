@@ -64,6 +64,9 @@ function isoDate(d) {
 
 function computeSlotHeight() {
     if (typeof window === 'undefined') return 22;
+    if (window.matchMedia('(max-width: 900px)').matches) {
+        return 22;
+    }
     const body = els.timelineSlots?.parentElement;
     if (body && body.clientHeight > 100) {
         const endCap = els.timelineHours?.querySelector('.timeline-hour--end');
@@ -1405,21 +1408,10 @@ export function initSchedule(options = {}) {
     });
 
     const timelineBody = els.timelineSlots?.parentElement;
-    const timelineHeader = els.timelineDays?.parentElement;
-    if (timelineBody && timelineHeader) {
-        const syncScroll = (source, target) => {
-            if (Math.abs(target.scrollLeft - source.scrollLeft) > 0.5) {
-                target.scrollLeft = source.scrollLeft;
-            }
-        };
-        timelineBody.addEventListener('scroll', () => syncScroll(timelineBody, timelineHeader), { passive: true });
-        timelineHeader.addEventListener('scroll', () => syncScroll(timelineHeader, timelineBody), { passive: true });
-    }
     if (timelineBody && typeof ResizeObserver !== 'undefined') {
         const observer = new ResizeObserver(() => {
             if (!isVisible || viewMode !== 'week' || dragState || resizeState) return;
             if (computeSlotHeight() !== slotHeight) renderGrid();
-            if (timelineHeader) timelineHeader.scrollLeft = timelineBody.scrollLeft;
         });
         observer.observe(timelineBody);
     }
