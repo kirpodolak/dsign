@@ -1384,11 +1384,21 @@ function bindPanelInputs() {
         syncAllDayButton();
         refreshConflict();
     });
+    const syncRepeatTypeForSelection = () => {
+        if (!els.slotRepeat || els.slotRepeat.value !== 'once') return;
+        if (popcount(collectDaysMask()) > 1 || Boolean(els.slotValidUntil?.value)) {
+            els.slotRepeat.value = 'weekly';
+        }
+    };
     els.slotStart?.addEventListener('change', () => { syncAllDayButton(); refreshConflict(); });
     els.slotEnd?.addEventListener('change', () => { syncAllDayButton(); refreshConflict(); });
+    els.slotValidUntil?.addEventListener('change', syncRepeatTypeForSelection);
     els.slotPlaylist?.addEventListener('change', updatePlaylistSwatch);
     els.dayToggles?.querySelectorAll('.schedule-day-btn').forEach((btn) => {
-        btn.addEventListener('click', () => btn.classList.toggle('is-active'));
+        btn.addEventListener('click', () => {
+            btn.classList.toggle('is-active');
+            syncRepeatTypeForSelection();
+        });
     });
 }
 
