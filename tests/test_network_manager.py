@@ -245,8 +245,9 @@ def _write_netplan_keyfile(run_dir, uuid_str: str, name: str = "netplan-wlp0s20f
     )
 
 
-def test_netplan_dedup_removes_installer_duplicate_and_keeps_nm_owner(monkeypatch, tmp_path):
+def test_apply_ipv4_via_netplan_writes_static_ip_and_dedups_installer(monkeypatch, tmp_path):
     import yaml
+    from types import SimpleNamespace
 
     run_dir = tmp_path / "run"
     netplan_dir = tmp_path / "netplan"
@@ -270,7 +271,7 @@ def test_netplan_dedup_removes_installer_duplicate_and_keeps_nm_owner(monkeypatc
         "          password: '123456789'\n",
         encoding="utf-8",
     )
-    nm_yaml = (
+    (netplan_dir / f"90-NM-{old_uuid}.yaml").write_text(
         "network:\n"
         "  version: 2\n"
         "  wifis:\n"
@@ -278,69 +279,106 @@ def test_netplan_dedup_removes_installer_duplicate_and_keeps_nm_owner(monkeypatc
         "      renderer: NetworkManager\n"
         "      match:\n"
         "        name: wlp0s20f3\n"
+        "      networkmanager:\n"
+        f"        uuid: {old_uuid}\n"
+        "        name: netplan-wlp0s20f3-Stream\n"
         "      access-points:\n"
         "        Stream:\n"
+        "          password: '123456789'\n"
         "          networkmanager:\n"
         f"            uuid: {old_uuid}\n"
-        "            name: netplan-wlp0s20f3-Stream\n"
+        "            name: netplan-wlp0s20f3-Stream\n",
+        encoding="utf-8",
     )
-    (netplan_dir / f"90-NM-{old_uuid}.yaml").write_text(nm_yaml, encoding="utf-8")
 
     monkeypatch.setenv("DSIGN_NM_RUN_DIR", str(run_dir))
     monkeypatch.setenv("DSIGN_NETPLAN_DIR", str(netplan_dir))
-    monkeypatch.setattr(
-        nm,
-        "run_nmcli",
-        lambda args, timeout_sec=20: (True, f"connection.uuid:{old_uuid}", "")
-        if args[:4] == ["-t", "-f", "connection.uuid", "connection"]
-        else (True, "", ""),
-    )
-
-    backups = nm._netplan_dedup_connection("netplan-wlp0s20f3-Stream")
-    assert [p.name for p, _ in backups] == ["00-installer-config.yaml"]
-    installer_path = netplan_dir / "00-installer-config.yaml"
-    assert (netplan_dir / "00-installer-config.yaml.dsign-bak").exists()
-    installer = yaml.safe_load(installer_path.read_text(encoding="utf-8"))
-    assert "wifis" not in installer["network"]
-    assert installer["network"]["ethernets"]["enp0s31f6"]["dhcp4"] is True
-    assert "# This is the network config written by 'subiquity'" in installer_path.read_text(encoding="utf-8")
-    assert (netplan_dir / f"90-NM-{old_uuid}.yaml").read_text(encoding="utf-8") == nm_yaml
-
-
-def test_netplan_dedup_single_nm_owner_is_noop(monkeypatch, tmp_path):
-    run_dir = tmp_path / "run"
-    netplan_dir = tmp_path / "netplan"
-    netplan_dir.mkdir()
-    old_uuid = "cd81ee54-e316-3c82-9542-89b60bdb3a99"
-    _write_netplan_keyfile(run_dir, old_uuid, name="Stream")
-
-    installer_yaml = "network:\n  wifis:\n    wlp0s20f3:\n      access-points:\n        Guest WiFi: {}\n"
-    nm_yaml = (
-        "network:\n"
-        "  wifis:\n"
-        f"    NM-{old_uuid}:\n"
-        "      match: {name: wlp0s20f3}\n"
-        "      networkmanager: {uuid: " + old_uuid + ", name: Stream}\n"
-        "      access-points:\n"
-        "        Stream: {}\n"
-    )
-    (netplan_dir / "00-installer-config.yaml").write_text(installer_yaml, encoding="utf-8")
-    (netplan_dir / f"90-NM-{old_uuid}.yaml").write_text(nm_yaml, encoding="utf-8")
-
-    monkeypatch.setenv("DSIGN_NM_RUN_DIR", str(run_dir))
-    monkeypatch.setenv("DSIGN_NETPLAN_DIR", str(netplan_dir))
+    monkeypatch.setattr(nm.shutil, "which", lambda cmd: "/usr/sbin/netplan" if cmd == "netplan" else None)
     monkeypatch.setattr(
         nm,
         "run_nmcli",
         lambda args, timeout_sec=20: (True, f"connection.uuid:{old_uuid}", ""),
     )
+    netplan_calls = []
+    monkeypatch.setattr(
+        nm.subprocess,
+        "run",
+        lambda cmd, *a, **k: netplan_calls.append(cmd) or SimpleNamespace(returncode=0, stdout="", stderr=""),
+    )
+    monkeypatch.setattr(
+        nm,
+        "get_ipv4_addresses",
+        lambda: [{"interface": "wlp0s20f3", "ip": "172.16.0.170", "prefix": 21}],
+    )
 
-    assert nm._netplan_dedup_connection("Stream") == []
-    assert (netplan_dir / "00-installer-config.yaml").read_text(encoding="utf-8") == installer_yaml
-    assert not (netplan_dir / "00-installer-config.yaml.dsign-bak").exists()
+    ok, msg = nm._apply_ipv4_to_connection(
+        "netplan-wlp0s20f3-Stream",
+        {"method": "manual", "address": "172.16.0.170", "prefix": 21, "gateway": "172.16.0.1", "dns": ["172.16.0.12", "172.16.0.100"]},
+    )
+    assert ok is True, msg
+    assert netplan_calls == [["netplan", "apply"]]
+
+    installer_path = netplan_dir / "00-installer-config.yaml"
+    installer = yaml.safe_load(installer_path.read_text(encoding="utf-8"))
+    assert "wifis" not in installer["network"]
+    assert installer["network"]["ethernets"]["enp0s31f6"]["dhcp4"] is True
+    assert "# This is the network config written by 'subiquity'" in installer_path.read_text(encoding="utf-8")
+
+    nm_doc = yaml.safe_load((netplan_dir / f"90-NM-{old_uuid}.yaml").read_text(encoding="utf-8"))
+    dev = nm_doc["network"]["wifis"][f"NM-{old_uuid}"]
+    assert dev["dhcp4"] is False
+    assert dev["addresses"] == ["172.16.0.170/21"]
+    assert dev["routes"] == [{"to": "default", "via": "172.16.0.1"}]
+    assert "gateway4" not in dev
+    assert dev["nameservers"] == {"addresses": ["172.16.0.12", "172.16.0.100"]}
+    assert dev["access-points"]["Stream"]["password"] == "123456789"
 
 
-def test_apply_ipv4_restores_netplan_backup_when_modify_fails(monkeypatch, tmp_path):
+def test_apply_ipv4_via_netplan_dhcp_clears_static_fields(monkeypatch, tmp_path):
+    import yaml
+    from types import SimpleNamespace
+
+    run_dir = tmp_path / "run"
+    netplan_dir = tmp_path / "netplan"
+    netplan_dir.mkdir()
+    old_uuid = "11111111-2222-3333-4444-555555555555"
+    _write_netplan_keyfile(run_dir, old_uuid)
+    (netplan_dir / "00-installer-config.yaml").write_text(
+        "network:\n"
+        "  renderer: NetworkManager\n"
+        "  wifis:\n"
+        "    wlp0s20f3:\n"
+        "      dhcp4: false\n"
+        "      addresses: ['172.16.0.170/21']\n"
+        "      gateway4: 172.16.0.1\n"
+        "      nameservers: {addresses: [172.16.0.12]}\n"
+        "      access-points:\n"
+        "        Stream:\n"
+        "          password: '123456789'\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("DSIGN_NM_RUN_DIR", str(run_dir))
+    monkeypatch.setenv("DSIGN_NETPLAN_DIR", str(netplan_dir))
+    monkeypatch.setattr(nm.shutil, "which", lambda cmd: "/usr/sbin/netplan" if cmd == "netplan" else None)
+    monkeypatch.setattr(nm, "run_nmcli", lambda args, timeout_sec=20: (True, f"connection.uuid:{old_uuid}", ""))
+    monkeypatch.setattr(nm.subprocess, "run", lambda cmd, *a, **k: SimpleNamespace(returncode=0, stdout="", stderr=""))
+    monkeypatch.setattr(nm, "get_ipv4_addresses", lambda: [{"interface": "wlp0s20f3", "ip": "172.16.1.160", "prefix": 21}])
+
+    ok, msg = nm._apply_ipv4_to_connection("netplan-wlp0s20f3-Stream", {"method": "auto"})
+    assert ok is True, msg
+    dev = yaml.safe_load((netplan_dir / "00-installer-config.yaml").read_text(encoding="utf-8"))["network"]["wifis"]["wlp0s20f3"]
+    assert dev["dhcp4"] is True
+    assert "addresses" not in dev
+    assert "gateway4" not in dev
+    assert "routes" not in dev
+    assert "nameservers" not in dev
+    assert dev["access-points"]["Stream"]["password"] == "123456789"
+
+
+def test_apply_ipv4_via_netplan_restores_backup_on_failure(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
     run_dir = tmp_path / "run"
     netplan_dir = tmp_path / "netplan"
     netplan_dir.mkdir()
@@ -360,37 +398,35 @@ def test_apply_ipv4_restores_netplan_backup_when_modify_fails(monkeypatch, tmp_p
 
     monkeypatch.setenv("DSIGN_NM_RUN_DIR", str(run_dir))
     monkeypatch.setenv("DSIGN_NETPLAN_DIR", str(netplan_dir))
+    monkeypatch.setattr(nm.shutil, "which", lambda cmd: "/usr/sbin/netplan" if cmd == "netplan" else None)
+    monkeypatch.setattr(nm, "run_nmcli", lambda args, timeout_sec=20: (True, f"connection.uuid:{old_uuid}", ""))
     monkeypatch.setattr(nm.time, "sleep", lambda _s: None)
 
-    def fake_run(args, timeout_sec=20):
-        if args[:4] == ["-t", "-f", "connection.uuid", "connection"]:
-            return True, f"connection.uuid:{old_uuid}", ""
-        if args[:2] == ["connection", "modify"]:
-            return False, "", "netplan-dbus failed"
-        return True, "", ""
+    def fake_subprocess(cmd, *a, **k):
+        if cmd == ["netplan", "apply"]:
+            return SimpleNamespace(returncode=1, stdout="", stderr="invalid config")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
 
-    monkeypatch.setattr(nm, "run_nmcli", fake_run)
-    ok, _msg = nm._apply_ipv4_to_connection(
+    monkeypatch.setattr(nm.subprocess, "run", fake_subprocess)
+    ok, msg = nm._apply_ipv4_to_connection(
         "netplan-wlp0s20f3-Stream",
         {"method": "manual", "address": "172.16.0.170", "prefix": 21, "gateway": "172.16.0.1", "dns": []},
     )
     assert ok is False
+    assert "invalid config" in msg
     assert (netplan_dir / "00-installer-config.yaml").read_text(encoding="utf-8") == original_yaml
 
 
-def test_apply_ipv4_succeeds_after_dedup(monkeypatch, tmp_path):
+def test_apply_ipv4_falls_back_to_nmcli_when_not_in_netplan(monkeypatch, tmp_path):
     run_dir = tmp_path / "run"
     netplan_dir = tmp_path / "netplan"
     netplan_dir.mkdir()
     old_uuid = "11111111-2222-3333-4444-555555555555"
     _write_netplan_keyfile(run_dir, old_uuid)
-    (netplan_dir / "00-installer-config.yaml").write_text(
-        "network:\n  wifis:\n    wlp0s20f3:\n      access-points:\n        Stream: {}\n",
-        encoding="utf-8",
-    )
 
     monkeypatch.setenv("DSIGN_NM_RUN_DIR", str(run_dir))
     monkeypatch.setenv("DSIGN_NETPLAN_DIR", str(netplan_dir))
+    monkeypatch.setattr(nm.shutil, "which", lambda cmd: "/usr/sbin/netplan" if cmd == "netplan" else None)
     monkeypatch.setattr(nm.time, "sleep", lambda _s: None)
 
     calls = []
@@ -409,6 +445,5 @@ def test_apply_ipv4_succeeds_after_dedup(monkeypatch, tmp_path):
         {"method": "manual", "address": "172.16.0.170", "prefix": 21, "gateway": "172.16.0.1", "dns": ["172.16.0.12"]},
     )
     assert ok is True, msg
-    assert not any(c[:2] == ["connection", "add"] for c in calls)
     assert any(c[:3] == ["connection", "modify", "netplan-wlp0s20f3-Stream"] for c in calls)
     assert ["connection", "up", "netplan-wlp0s20f3-Stream"] in calls
