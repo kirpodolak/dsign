@@ -545,6 +545,7 @@ export class SettingsManager {
             { key: 'digital-signage', name: t('svc_dgs_name', lang), unit: t('service_digital_signage_full', lang), desc: t('svc_dgs_desc', lang) },
             { key: 'mpv', name: t('svc_mpv_name', lang), unit: t('service_mpv_full', lang), desc: t('svc_mpv_desc', lang) },
             { key: 'compositor', name: t('svc_compositor_name', lang), unit: t('service_compositor_full', lang), desc: t('svc_compositor_desc', lang) },
+            { key: 'logo', name: t('svc_logo_name', lang), unit: t('service_logo_full', lang), desc: t('svc_logo_desc', lang) },
             { key: 'network-assistant', name: t('svc_nta_name', lang), unit: t('service_network_assistant_full', lang), desc: t('svc_nta_desc', lang), extraToggle: true },
             { key: 'screenshot', name: t('svc_scs_name', lang), unit: t('service_screenshot_full', lang), desc: t('svc_scs_desc', lang) },
         ];
@@ -552,12 +553,14 @@ export class SettingsManager {
         grid.innerHTML = entries.map((e) => {
             const st = services[e.key] || {};
             const act = String(st.active_state || '').toLowerCase();
-            const badgeCls = act === 'active' ? 'is-ok' : act === 'failed' ? 'is-bad' : 'is-warn';
+            const badgeCls = act === 'active' ? 'is-ok' : act === 'failed' ? 'is-bad' : act === 'inactive' ? 'is-idle' : 'is-warn';
             const badgeText = act === 'active'
                 ? t('svc_status_active', lang)
                 : act === 'failed'
                     ? t('svc_status_dead', lang)
-                    : (st.active_state || '—');
+                    : act === 'inactive'
+                        ? t('svc_status_idle', lang)
+                        : (st.active_state || '—');
             const nextNa = this._networkAssistCycle(bootMode);
             const toggleBlock = e.extraToggle
                 ? `<button type="button"

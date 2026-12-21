@@ -167,6 +167,7 @@ def init_api_routes(api_bp, services):
         "digital-signage": "digital-signage.service",
         "mpv": "dsign-mpv.service",
         "compositor": "dsign-compositor.service",
+        "logo": "dsign-logo.service",
         "network-assistant": "dsign-network-assistant.service",
         "screenshot": "screenshot.service",
     }

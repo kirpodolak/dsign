@@ -1364,6 +1364,11 @@
     color: #b45309;
 }
 
+.svc-status-badge.is-idle {
+    background: #f1f5f9;
+    color: #64748b;
+}
+
 .svc-list-item__actions {
     display: flex;
     align-items: center;
