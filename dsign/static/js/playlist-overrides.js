@@ -1,4 +1,4 @@
-import { showAlert } from './utils/alerts.js';
+import { showSuccess } from './utils/alerts.js';
 import { fetchAPI } from './utils/api.js';
 import { t, getUiLang } from './i18n.js?v=20261221a';
 
@@ -127,7 +127,7 @@ export function createPlaylistOverridesController({ onSaved } = {}) {
             const savedId = currentPlaylistId;
             setBusy(false);
             close();
-            showAlert(t('pl_ov_saved', getUiLang()), 'success');
+            showSuccess(t('pl_ov_saved', getUiLang()));
             if (typeof onSaved === 'function') {
                 onSaved({ playlist_id: savedId, has_overrides: enabled });
             }

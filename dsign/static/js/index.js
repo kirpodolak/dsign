@@ -1,4 +1,4 @@
-import { showAlert, showError } from './utils/alerts.js';
+import { showAlert, showError, showSuccess } from './utils/alerts.js';
 import { toggleButtonState } from './utils/helpers.js';
 import { fetchAPI, getCSRFToken } from './utils/api.js';
 import { t, getUiLang } from './i18n.js?v=20261221a';
@@ -1115,7 +1115,7 @@ const networkIpController = {
             const res = await fetchAPI('system/network/ipv4/confirm', { method: 'POST', body: {} });
             if (!res.success) throw new Error(res.error || 'Confirm failed');
             this.hideBanner();
-            showAlert(t('ip_confirmed', getUiLang()), 'success');
+            showSuccess(t('ip_confirmed', getUiLang()));
         } catch (err) {
             showError(err.data?.error || err.message);
         }
@@ -1127,7 +1127,7 @@ const networkIpController = {
             const res = await fetchAPI('system/network/ipv4/rollback', { method: 'POST', body: {} });
             if (!res.success) throw new Error(res.error || 'Rollback failed');
             this.hideBanner();
-            showAlert(t('ip_reverted', getUiLang()), 'info');
+            showSuccess(t('ip_reverted', getUiLang()));
             if (previous && previous !== window.location.hostname) {
                 setTimeout(() => { window.location.href = `http://${previous}/`; }, 800);
             } else {
@@ -1167,7 +1167,7 @@ const networkIpController = {
             try {
                 const res = await fetchAPI('system/network/wifi/setup-on-display', { method: 'POST', body: {} });
                 if (!res?.success) throw new Error(res?.error || 'Failed');
-                showAlert(t('network_setup_on_display_opened', getUiLang()), 'success');
+                showSuccess(t('network_setup_on_display_opened', getUiLang()));
             } catch (err) {
                 showError(err.data?.error || err.message);
             } finally {
