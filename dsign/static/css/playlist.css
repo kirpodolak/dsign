@@ -70,9 +70,60 @@
     white-space: nowrap;
 }
 
+.playlist-table__th--drag {
+    width: 2.5rem;
+    text-align: center;
+}
+
 .playlist-table__th--num {
     width: 3rem;
     text-align: center;
+}
+
+.playlist-table td.playlist-col-drag {
+    width: 2.5rem;
+    text-align: center;
+    padding-left: 0.5rem;
+    padding-right: 0.25rem;
+}
+
+.pl-row-drag {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    padding: 6px 5px;
+    border-radius: 6px;
+    cursor: grab;
+    touch-action: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+.pl-row-drag:hover,
+.pl-row-drag:focus-visible {
+    background: rgba(79, 70, 229, 0.1);
+    color: var(--primary-color, #4f46e5);
+    outline: none;
+}
+
+.pl-row-drag:active {
+    cursor: grabbing;
+}
+
+.playlist-table tbody tr.is-dragging {
+    opacity: 0.45;
+    background: rgba(79, 70, 229, 0.08);
+}
+
+.playlist-table tbody tr.is-drop-before td {
+    border-top: 2px solid var(--primary-color, #4f46e5);
+}
+
+.playlist-table tbody tr.is-drop-after td {
+    border-bottom: 2px solid var(--primary-color, #4f46e5);
 }
 
 .playlist-table__th--remove {

@@ -21,6 +21,8 @@ let monthAnchor = null;
 let viewMode = 'week';
 let instances = [];
 let dragState = null;
+let monthDragState = null;
+let suppressMonthClickUntil = 0;
 let resizeState = null;
 let contextInstance = null;
 let panelMode = 'edit';
@@ -539,6 +541,7 @@ function renderMonth() {
         const dom = cell - leadPad + 1;
         const date = new Date(year, month, dom);
         const dateIso = isoDate(date);
+        cellEl.dataset.date = dateIso;
         if (dateIso === todayIso) cellEl.classList.add('is-today');
 
         const dayNum = document.createElement('div');
@@ -575,6 +578,7 @@ function renderMonth() {
                 : `${inst.start_time} ${inst.playlist_name || `#${inst.playlist_id}`}`;
             chip.addEventListener('click', (e) => {
                 e.stopPropagation();
+                if (Date.now() < suppressMonthClickUntil) return;
                 openEditPanel(inst);
             });
             chip.addEventListener('contextmenu', (e) => {
@@ -582,6 +586,12 @@ function renderMonth() {
                 e.stopPropagation();
                 showContextMenu(e, inst);
             });
+            if (!inst.is_expired && !inst.isTail) {
+                chip.draggable = true;
+                chip.addEventListener('dragstart', (e) => onMonthChipDragStart(e, chip, inst));
+                chip.addEventListener('dragend', () => cleanupMonthDrag());
+                chip.addEventListener('touchstart', (e) => onMonthChipTouchStart(e, chip, inst), { passive: true });
+            }
             slotsWrap.appendChild(chip);
         });
         if (dayInstances.length > maxChips) {
@@ -592,7 +602,14 @@ function renderMonth() {
         }
         cellEl.appendChild(slotsWrap);
 
+        cellEl.addEventListener('dragover', (e) => onMonthCellDragOver(e, cellEl));
+        cellEl.addEventListener('dragleave', () => {
+            cellEl.classList.remove('is-drop-target');
+            if (monthDragState?.targetCell === cellEl) monthDragState.targetCell = null;
+        });
+        cellEl.addEventListener('drop', (e) => onMonthCellDrop(e, cellEl));
         cellEl.addEventListener('click', () => {
+            if (Date.now() < suppressMonthClickUntil) return;
             weekMonday = mondayOf(date);
             setViewMode('week');
         });
@@ -601,7 +618,148 @@ function renderMonth() {
     }
 }
 
+function clearMonthDropTargets() {
+    els.monthGrid?.querySelectorAll('.schedule-month-cell.is-drop-target').forEach((el) => {
+        el.classList.remove('is-drop-target');
+    });
+}
+
+function cleanupMonthDrag() {
+    clearMonthDropTargets();
+    if (monthDragState) suppressMonthClickUntil = Date.now() + 400;
+    if (monthDragState?.chipEl) monthDragState.chipEl.classList.remove('is-dragging');
+    document.body.style.cursor = '';
+    hideTimeTooltip();
+    monthDragState = null;
+}
+
+function formatShortDate(iso) {
+    const [y, m, d] = String(iso || '').split('-').map(Number);
+    if (!y || !m || !d) return iso || '';
+    const locale = getUiLang() === 'en' ? 'en-US' : 'ru-RU';
+    return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(new Date(y, m - 1, d));
+}
+
+function onMonthChipDragStart(e, chipEl, inst) {
+    if (inst.is_expired || inst.isTail) {
+        e.preventDefault();
+        return;
+    }
+    hideContextMenu();
+    monthDragState = { inst, chipEl, targetCell: null, suppressClick: true };
+    chipEl.classList.add('is-dragging');
+    document.body.style.cursor = 'grabbing';
+    e.dataTransfer.effectAllowed = 'copyMove';
+    e.dataTransfer.setData('text/plain', String(inst.id));
+}
+
+function onMonthCellDragOver(e, cellEl) {
+    if (!monthDragState) return;
+    e.preventDefault();
+    const copy = e.ctrlKey || e.metaKey || e.altKey;
+    e.dataTransfer.dropEffect = copy ? 'copy' : 'move';
+    clearMonthDropTargets();
+    cellEl.classList.add('is-drop-target');
+    monthDragState.targetCell = cellEl;
+    const verb = copy ? t('schedule_drop_copy', getUiLang()) : t('schedule_drop_move', getUiLang());
+    showTimeTooltip(e, `${verb}: ${formatShortDate(cellEl.dataset.date)}`);
+}
+
+function onMonthCellDrop(e, cellEl) {
+    if (!monthDragState) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const { inst } = monthDragState;
+    const targetDate = cellEl.dataset.date;
+    cleanupMonthDrag();
+    requestMonthDayMove(inst, targetDate);
+}
+
+function onMonthChipTouchStart(e, chipEl, inst) {
+    if (inst.is_expired || inst.isTail || monthDragState) return;
+    const startPt = getEventPoint(e);
+    const startX = startPt.clientX;
+    const startY = startPt.clientY;
+    let dragging = false;
+    let cancelled = false;
+
+    const beginTouchDrag = () => {
+        if (cancelled || dragging) return;
+        dragging = true;
+        hideContextMenu();
+        monthDragState = { inst, chipEl, targetCell: null, suppressClick: true };
+        chipEl.classList.add('is-dragging');
+        if (navigator.vibrate) {
+            try { navigator.vibrate(15); } catch { /* ignore */ }
+        }
+    };
+
+    const moveHandler = (ev) => {
+        const pt = getEventPoint(ev);
+        if (!dragging) {
+            if (Math.abs(pt.clientX - startX) > 10 || Math.abs(pt.clientY - startY) > 10) {
+                cancelled = true;
+                clearTimeout(timerId);
+            }
+            return;
+        }
+        if (ev.cancelable) ev.preventDefault();
+        const under = document.elementFromPoint(pt.clientX, pt.clientY);
+        const cellEl = under?.closest?.('.schedule-month-cell');
+        clearMonthDropTargets();
+        if (cellEl && els.monthGrid?.contains(cellEl) && cellEl.dataset.date) {
+            cellEl.classList.add('is-drop-target');
+            monthDragState.targetCell = cellEl;
+            showTimeTooltip(ev, `${t('schedule_drop_move', getUiLang())}: ${formatShortDate(cellEl.dataset.date)}`);
+        } else {
+            monthDragState.targetCell = null;
+            hideTimeTooltip();
+        }
+    };
+
+    const upHandler = () => {
+        clearTimeout(timerId);
+        document.removeEventListener('touchmove', moveHandler);
+        document.removeEventListener('touchend', upHandler);
+        document.removeEventListener('touchcancel', upHandler);
+        if (!dragging) return;
+        const targetDate = monthDragState?.targetCell?.dataset?.date;
+        const draggedInst = monthDragState?.inst;
+        cleanupMonthDrag();
+        setTimeout(() => {
+            if (draggedInst && targetDate) requestMonthDayMove(draggedInst, targetDate);
+        }, 0);
+    };
+
+    const timerId = setTimeout(beginTouchDrag, 300);
+    document.addEventListener('touchmove', moveHandler, { passive: false });
+    document.addEventListener('touchend', upHandler);
+    document.addEventListener('touchcancel', upHandler);
+}
+
+function requestMonthDayMove(inst, targetDate) {
+    if (!inst || !targetDate || targetDate === inst.date || !isVisible) return;
+    const [y, m, d] = targetDate.split('-').map(Number);
+    const targetDay = (new Date(y, m - 1, d).getDay() + 6) % 7;
+    pendingDayMove = {
+        ruleId: inst.rule_id,
+        originalDay: inst.day_of_week,
+        targetDay,
+        targetDate,
+        daysOfWeek: inst.days_of_week,
+        repeatType: inst.repeat_type || 'weekly',
+        start_time: inst.start_time,
+        end_time: inst.end_time,
+        playlistId: inst.playlist_id,
+        priority: inst.priority,
+    };
+    const canTransfer = popcount(inst.days_of_week) === 1;
+    if (els.dayTransferBtn) els.dayTransferBtn.hidden = !canTransfer;
+    if (els.dayDialog) els.dayDialog.hidden = false;
+}
+
 function setViewMode(mode) {
+    cleanupMonthDrag();
     viewMode = mode === 'month' ? 'month' : 'week';
     els.viewWeekTab?.classList.toggle('active', viewMode === 'week');
     els.viewMonthTab?.classList.toggle('active', viewMode === 'month');
@@ -655,7 +813,7 @@ function onSlotMouseDown(e, slotEl, inst) {
             originalDay: inst.day_of_week,
             originalDate: inst.date,
             daysOfWeek: inst.days_of_week,
-            repeatType: inst.repeat_type,
+            repeatType: inst.repeat_type || 'weekly',
             startTime: inst.start_time,
             endTime: inst.end_time,
             durationMinutes: endOffsetMinutes(inst.start_time, inst.end_time) - parseTimeToMinutes(inst.start_time),
@@ -770,6 +928,7 @@ async function onDragEnd() {
     if (dayChanged) {
         pendingDayMove = {
             ...state,
+            repeatType: state.repeatType || 'weekly',
             start_time: startTime.str,
             end_time: endTimeStr,
         };
@@ -960,6 +1119,7 @@ function openEditPanel(inst) {
     updatePlaylistSwatch();
     if (els.slotStart) els.slotStart.value = inst.start_time;
     if (els.slotEnd) els.slotEnd.value = inst.end_time;
+    syncAllDayButton();
     if (els.slotRepeat) els.slotRepeat.value = inst.repeat_type || 'weekly';
     if (els.slotValidFrom) els.slotValidFrom.value = inst.valid_from || inst.date || '';
     if (els.slotValidUntil) els.slotValidUntil.value = inst.valid_until || '';
@@ -988,6 +1148,7 @@ function openCreatePanel(initial) {
     updatePlaylistSwatch();
     if (els.slotStart) els.slotStart.value = initial.start_time;
     if (els.slotEnd) els.slotEnd.value = initial.end_time;
+    syncAllDayButton();
     if (els.slotRepeat) els.slotRepeat.value = 'once';
     if (els.slotValidFrom) els.slotValidFrom.value = initial.date;
     if (els.slotValidUntil) els.slotValidUntil.value = '';
@@ -1132,13 +1293,17 @@ async function commitDayTransfer(mode) {
             const oldBit = 1 << move.originalDay;
             const newBit = 1 << move.targetDay;
             const newMask = (move.daysOfWeek ^ oldBit) | newBit;
+            const body = {
+                days_of_week: newMask,
+                start_time: move.start_time,
+                end_time: move.end_time,
+            };
+            if (move.repeatType === 'once') {
+                body.valid_from = move.targetDate;
+            }
             const resp = await fetchAPI(`schedule/rules/${move.ruleId}`, {
                 method: 'PUT',
-                body: {
-                    days_of_week: newMask,
-                    start_time: move.start_time,
-                    end_time: move.end_time,
-                },
+                body,
             });
             if (!resp?.success) throw new Error(resp?.error || 'Transfer failed');
         } else if (mode === 'duplicate') {
@@ -1179,6 +1344,7 @@ function dismissDayDialog({ reload = true } = {}) {
 function dismissScheduleOverlays() {
     dragState = null;
     resizeState = null;
+    cleanupMonthDrag();
     hideTimeTooltip();
     document.body.style.cursor = '';
     dismissDayDialog({ reload: false });
@@ -1188,6 +1354,14 @@ function dismissScheduleOverlays() {
 
 function cancelDayDialog() {
     dismissDayDialog({ reload: true });
+}
+
+function syncAllDayButton() {
+    const start = els.slotStart?.value;
+    const end = els.slotEnd?.value;
+    const active = start === '00:00' && (end === '23:59' || end === '00:00');
+    els.slotAllDay?.classList.toggle('is-active', active);
+    els.slotAllDay?.setAttribute('aria-pressed', active ? 'true' : 'false');
 }
 
 function bindPanelInputs() {
@@ -1204,8 +1378,14 @@ function bindPanelInputs() {
             end_time: els.slotEnd?.value,
         });
     };
-    els.slotStart?.addEventListener('change', refreshConflict);
-    els.slotEnd?.addEventListener('change', refreshConflict);
+    els.slotAllDay?.addEventListener('click', () => {
+        if (els.slotStart) els.slotStart.value = '00:00';
+        if (els.slotEnd) els.slotEnd.value = '23:59';
+        syncAllDayButton();
+        refreshConflict();
+    });
+    els.slotStart?.addEventListener('change', () => { syncAllDayButton(); refreshConflict(); });
+    els.slotEnd?.addEventListener('change', () => { syncAllDayButton(); refreshConflict(); });
     els.slotPlaylist?.addEventListener('change', updatePlaylistSwatch);
     els.dayToggles?.querySelectorAll('.schedule-day-btn').forEach((btn) => {
         btn.addEventListener('click', () => btn.classList.toggle('is-active'));
@@ -1325,7 +1505,7 @@ function bindChrome() {
 function startProgressTimer() {
     stopProgressTimer();
     progressTimerId = setInterval(() => {
-        if (!isVisible) return;
+        if (!isVisible || dragState || resizeState || monthDragState || pendingDayMove) return;
         reloadCurrentView().catch(() => {});
     }, 5000);
 }
@@ -1363,6 +1543,7 @@ function cacheElements() {
     els.slotPlaylistSwatch = document.getElementById('slot-playlist-swatch');
     els.slotStart = document.getElementById('slot-start');
     els.slotEnd = document.getElementById('slot-end');
+    els.slotAllDay = document.getElementById('slot-all-day');
     els.slotRepeat = document.getElementById('slot-repeat');
     els.slotValidFrom = document.getElementById('slot-valid-from');
     els.slotValidUntil = document.getElementById('slot-valid-until');

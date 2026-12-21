@@ -218,9 +218,9 @@ export class PlaylistManager {
             e.preventDefault();
             const tr = btn.closest('tr');
             tr?.remove();
-            this._renumberPlaylistRows();
-            sessionStorage.removeItem(`playlist-editor-files-${this.playlistId}`);
+            this._onPlaylistOrderChanged();
         });
+        this._bindRowReorder();
 
         document.addEventListener('dsign:language-changed', () => {
             applyI18n();
@@ -254,6 +254,138 @@ export class PlaylistManager {
         } else if (this.emptyMessage) {
             this.emptyMessage.style.display = 'none';
         }
+    }
+
+    _onPlaylistOrderChanged() {
+        this._renumberPlaylistRows();
+        sessionStorage.removeItem(`playlist-editor-files-${this.playlistId}`);
+    }
+
+    _clearRowDropIndicators() {
+        if (!this.fileListEl) return;
+        this.fileListEl.querySelectorAll('tr').forEach((tr) => {
+            tr.classList.remove('is-dragging', 'is-drop-before', 'is-drop-after');
+        });
+    }
+
+    _markDropTarget(targetRow, clientY) {
+        this._clearRowDropIndicators();
+        if (this._dragRow) this._dragRow.classList.add('is-dragging');
+        if (!targetRow || targetRow === this._dragRow) {
+            this._dropTargetRow = null;
+            this._dropAfter = false;
+            return;
+        }
+        const rect = targetRow.getBoundingClientRect();
+        this._dropAfter = clientY > rect.top + rect.height / 2;
+        targetRow.classList.add(this._dropAfter ? 'is-drop-after' : 'is-drop-before');
+        this._dropTargetRow = targetRow;
+    }
+
+    _commitRowDrop() {
+        const row = this._dragRow;
+        const target = this._dropTargetRow;
+        if (row && target && row !== target) {
+            if (this._dropAfter) target.after(row);
+            else target.before(row);
+            this._onPlaylistOrderChanged();
+        }
+        this._dragRow = null;
+        this._dropTargetRow = null;
+        this._dropAfter = false;
+        this._clearRowDropIndicators();
+    }
+
+    _createDragHandle(row) {
+        const lang = getUiLang();
+        const td = document.createElement('td');
+        td.className = 'playlist-col-drag';
+        const handle = document.createElement('button');
+        handle.type = 'button';
+        handle.className = 'pl-row-drag';
+        handle.draggable = true;
+        const label = t('pl_drag_handle', lang);
+        handle.title = label;
+        handle.setAttribute('aria-label', label);
+        handle.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M9 5h2v2H9V5zm4 0h2v2h-2V5zM9 11h2v2H9v-2zm4 0h2v2h-2v-2zM9 17h2v2H9v-2zm4 0h2v2h-2v-2z"/></svg>';
+
+        handle.addEventListener('dragstart', (e) => {
+            this._dragRow = row;
+            this._dropTargetRow = null;
+            row.classList.add('is-dragging');
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', row.dataset.filename || '');
+        });
+        handle.addEventListener('dragend', () => {
+            this._dragRow = null;
+            this._dropTargetRow = null;
+            this._clearRowDropIndicators();
+        });
+        handle.addEventListener('keydown', (e) => {
+            if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+            e.preventDefault();
+            if (e.key === 'ArrowUp' && row.previousElementSibling) {
+                row.parentElement.insertBefore(row, row.previousElementSibling);
+                this._onPlaylistOrderChanged();
+                handle.focus();
+            } else if (e.key === 'ArrowDown' && row.nextElementSibling) {
+                row.parentElement.insertBefore(row.nextElementSibling, row);
+                this._onPlaylistOrderChanged();
+                handle.focus();
+            }
+        });
+
+        handle.addEventListener('touchstart', (e) => {
+            const pt = e.touches[0];
+            this._dragRow = row;
+            this._dropTargetRow = null;
+            this._touchDragActive = false;
+            this._touchStartY = pt.clientY;
+            row.classList.add('is-dragging');
+        }, { passive: true });
+
+        handle.addEventListener('touchmove', (e) => {
+            if (this._dragRow !== row) return;
+            e.preventDefault();
+            this._touchDragActive = true;
+            const pt = e.touches[0];
+            const under = document.elementFromPoint(pt.clientX, pt.clientY);
+            const targetRow = under?.closest?.('tr');
+            this._markDropTarget(targetRow && this.fileListEl.contains(targetRow) ? targetRow : null, pt.clientY);
+            if (pt.clientY < 90) window.scrollBy(0, -12);
+            else if (pt.clientY > window.innerHeight - 90) window.scrollBy(0, 12);
+        }, { passive: false });
+
+        const finishTouch = () => {
+            if (this._dragRow !== row) return;
+            if (this._touchDragActive) this._commitRowDrop();
+            else {
+                this._dragRow = null;
+                this._dropTargetRow = null;
+                this._clearRowDropIndicators();
+            }
+            this._touchDragActive = false;
+        };
+        handle.addEventListener('touchend', finishTouch);
+        handle.addEventListener('touchcancel', finishTouch);
+
+        td.appendChild(handle);
+        return td;
+    }
+
+    _bindRowReorder() {
+        this.fileListEl.addEventListener('dragover', (e) => {
+            if (!this._dragRow) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            const targetRow = e.target.closest('tr');
+            this._markDropTarget(targetRow && this.fileListEl.contains(targetRow) ? targetRow : null, e.clientY);
+        });
+        this.fileListEl.addEventListener('drop', (e) => {
+            if (!this._dragRow) return;
+            e.preventDefault();
+            this._commitRowDrop();
+        });
     }
 
     // Загрузка медиафайлов с кэшированием
@@ -470,6 +602,7 @@ export class PlaylistManager {
                 durTd.appendChild(inp);
             }
 
+            row.appendChild(this._createDragHandle(row));
             row.appendChild(numTd);
             row.appendChild(rmTd);
             row.appendChild(prevTd);
