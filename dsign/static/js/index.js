@@ -1135,7 +1135,12 @@ const networkIpController = {
     async checkPending() {
         try {
             const data = await fetchAPI('system/network/ipv4');
-            if (data?.pending_rollback) this.showBanner(data.pending_rollback);
+            const pending = data?.pending_rollback;
+            if (pending && typeof pending === 'object' && Object.keys(pending).length > 0) {
+                this.showBanner(pending);
+            } else {
+                this.hideBanner();
+            }
         } catch (err) {
             console.warn('Failed to check pending IPv4 rollback:', err);
         }

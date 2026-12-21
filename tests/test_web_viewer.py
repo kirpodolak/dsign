@@ -103,6 +103,76 @@ def test_slideshow_plays_web_item_via_web_viewer(null_logger, tmp_path):
     pm._issue_loadfile.assert_not_called()
 
 
+def test_web_viewer_reuses_active_browser_for_same_url(tmp_path, monkeypatch):
+    monkeypatch.setattr(WebViewer, "PID_FILE", tmp_path / "web.pid")
+    monkeypatch.setattr("os.killpg", MagicMock(), raising=False)
+    monkeypatch.setattr("os.kill", MagicMock(), raising=False)
+    import signal
+
+    monkeypatch.setattr(signal, "SIGKILL", signal.SIGTERM, raising=False)
+    viewer = WebViewer(logger=MagicMock(), mpv_manager=MagicMock())
+    proc = MagicMock()
+    proc.poll.return_value = None
+    proc.pid = 4242
+
+    with patch("dsign.services.web_viewer.subprocess.Popen", return_value=proc) as popen:
+        assert viewer.start("https://screens.example/school/") is True
+        assert viewer.start("https://screens.example/school/") is True
+        assert popen.call_count == 1
+        proc.kill.assert_not_called()
+        import os
+
+        os.killpg.assert_not_called()
+
+        assert viewer.start("https://screens.example/other/") is True
+        assert popen.call_count == 2
+        assert os.killpg.called
+        viewer.stop()
+        assert viewer.is_active() is False
+
+
+def test_slideshow_keeps_single_web_item_open_across_cycles(null_logger, tmp_path):
+    pm = PlaylistManager(null_logger, None, str(tmp_path), MagicMock(), MagicMock(), MagicMock())
+    pm._app = Flask(__name__)
+    pm._active_playlist_id = 1
+    pm._playback_run_id = 1
+    pm._stop_event.clear()
+    pm._web_viewer = MagicMock()
+    pm._web_viewer.extract_url.return_value = "https://screens.example/school/"
+    pm._web_viewer.start.return_value = True
+    pm._set_loop_position = MagicMock()
+    pm._on_playlist_item_start = MagicMock()
+    pm._set_last_good_playback = MagicMock()
+    pm._refresh_item_playback_path = MagicMock(return_value=True)
+    pm._apply_remote_skip_after_item = MagicMock(return_value=None)
+
+    cycles = {"n": 0, "stop_calls_during_loop": None}
+
+    def two_cycles_then_stop(_deadline, step=0.5):
+        cycles["n"] += 1
+        if cycles["n"] >= 2:
+            pm._stop_event.set()
+            cycles["stop_calls_during_loop"] = pm._web_viewer.stop.call_count
+
+    pm._sleep_until = two_cycles_then_stop
+
+    items = [{
+        "key": "ext-3",
+        "path": "web://https://screens.example/school/",
+        "page_url": "https://screens.example/school/",
+        "provider": "webpage",
+        "is_web": True,
+        "is_video": False,
+        "duration": 30,
+    }]
+    PlaybackSlideshowLoop(pm).run(1, items, 0, playback_run_id=1)
+
+    assert cycles["n"] == 2
+    assert pm._web_viewer.start.call_count == 2
+    assert cycles["stop_calls_during_loop"] == 0
+    assert pm._web_viewer.stop.called
+
+
 def test_fetch_page_title_decodes_utf8_without_charset(tmp_path):
     svc = ExternalMediaService(MagicMock(), str(tmp_path), MagicMock())
     resp = MagicMock()

@@ -210,9 +210,20 @@ class PlaybackSlideshowLoop:
                         self._pm._set_last_good_playback(
                             playlist_id, item_index, media_key, len(items)
                         )
+                        keep_web_open = False
+                        if not single_pass and len(items) > 0:
+                            next_item = items[(item_index + 1) % len(items)]
+                            next_path = str(next_item.get("path") or "")
+                            if next_item.get("is_web") or next_path.startswith("web://"):
+                                keep_web_open = (
+                                    self._pm._web_viewer.extract_url(next_item) == web_url
+                                )
                         if self._pm._web_viewer.start(web_url):
+                            skip_start = None
                             try:
                                 self._pm._sleep_until(time.monotonic() + dur_web, step=0.5)
+                                if self._pm._stop_event.is_set():
+                                    break
                                 skip_start = self._pm._apply_remote_skip_after_item(
                                     item_index, len(items)
                                 )
@@ -220,7 +231,12 @@ class PlaybackSlideshowLoop:
                                     start_index = skip_start
                                     break
                             finally:
-                                self._pm._web_viewer.stop()
+                                if (
+                                    skip_start is not None
+                                    or not keep_web_open
+                                    or self._pm._stop_event.is_set()
+                                ):
+                                    self._pm._web_viewer.stop()
                         else:
                             self._pm._brief_idle_logo_on_skip()
                             self._pm._stop_event.wait(timeout=3.0)

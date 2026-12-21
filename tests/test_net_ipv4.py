@@ -87,6 +87,7 @@ def test_apply_rejects_occupied_ip_without_changes(net_ipv4, monkeypatch, tmp_pa
     assert "уже занят" in out["error"]
     nm.configure_interface_ipv4.assert_not_called()
     assert not (tmp_path / "state.json").exists()
+    assert net_ipv4._pending_payload() is None
 
 
 def test_apply_saves_rollback_state_and_confirm_clears_it(net_ipv4, monkeypatch, tmp_path, capsys):

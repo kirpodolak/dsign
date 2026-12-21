@@ -145,10 +145,10 @@ def _load_state() -> dict:
         return {}
 
 
-def _pending_payload() -> dict:
+def _pending_payload() -> dict | None:
     state = _load_state()
     if not state or not _timer_active():
-        return {}
+        return None
     remaining = max(0, int(float(state.get("expires_at", 0)) - time.time()))
     return {
         "previous": state.get("previous") or {},

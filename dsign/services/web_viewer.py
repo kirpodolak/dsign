@@ -18,6 +18,7 @@ class WebViewer:
         self.logger = logger
         self._mpv_manager = mpv_manager
         self._proc: Optional[subprocess.Popen] = None
+        self._current_url: Optional[str] = None
 
     @staticmethod
     def is_web_item(item: Optional[Dict[str, Any]]) -> bool:
@@ -68,6 +69,10 @@ class WebViewer:
             self._log("warning", "WebViewer rejected non-http URL", {"url": url[:120]})
             return False
 
+        if self._current_url == url and self.is_active():
+            self._set_mpv_paused(True)
+            return True
+
         self.stop()
         self._set_mpv_paused(True)
 
@@ -88,6 +93,7 @@ class WebViewer:
                 start_new_session=True,
                 env=env,
             )
+            self._current_url = url
             try:
                 self.PID_FILE.parent.mkdir(parents=True, exist_ok=True)
                 self.PID_FILE.write_text(str(self._proc.pid), encoding="utf-8")
@@ -98,10 +104,12 @@ class WebViewer:
         except Exception as exc:
             self._log("error", "WebViewer start failed", {"url": url[:200], "error": str(exc)})
             self._proc = None
+            self._current_url = None
             self._set_mpv_paused(False)
             return False
 
     def stop(self) -> None:
+        self._current_url = None
         pids = set()
         if self._proc is not None and self._proc.poll() is None:
             pids.add(int(self._proc.pid))
