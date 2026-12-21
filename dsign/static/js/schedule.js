@@ -629,60 +629,79 @@ function onSlotMouseDown(e, slotEl, inst) {
     const isTouch = e.type === 'touchstart';
     if ((!isTouch && e.button !== 0) || inst.is_expired) return;
     if (e.target.classList.contains('schedule-item-resize-handle')) return;
-    e.preventDefault();
+    if (!isTouch) e.preventDefault();
     e.stopPropagation();
 
     const startPt = getEventPoint(e);
     const startY = startPt.clientY;
     const startX = startPt.clientX;
     let dragging = false;
+    let scrollCancelled = false;
+    let longPressTimer = null;
+
+    const beginDrag = () => {
+        if (dragging || scrollCancelled) return;
+        dragging = true;
+        dragState = {
+            instanceId: inst.id,
+            ruleId: inst.rule_id,
+            slotEl,
+            startY,
+            startX,
+            originalTop: parseFloat(slotEl.style.top),
+            originalDay: inst.day_of_week,
+            originalDate: inst.date,
+            daysOfWeek: inst.days_of_week,
+            repeatType: inst.repeat_type,
+            startTime: inst.start_time,
+            endTime: inst.end_time,
+            durationMinutes: endOffsetMinutes(inst.start_time, inst.end_time) - parseTimeToMinutes(inst.start_time),
+            playlistId: inst.playlist_id,
+            priority: inst.priority,
+            targetDay: inst.day_of_week,
+            targetDate: inst.date,
+        };
+        slotEl.classList.add('is-dragging');
+        document.body.style.cursor = 'grabbing';
+        if (isTouch && navigator.vibrate) {
+            try { navigator.vibrate(15); } catch { /* ignore */ }
+        }
+    };
 
     const moveHandler = (ev) => {
-        if (isTouch && ev.cancelable) ev.preventDefault();
         const pt = getEventPoint(ev);
         const dy = Math.abs(pt.clientY - startY);
         const dx = Math.abs(pt.clientX - startX);
+        if (isTouch && !dragging) {
+            if (dx > 10 || dy > 10) {
+                scrollCancelled = true;
+                clearTimeout(longPressTimer);
+            }
+            return;
+        }
+        if (dragging && isTouch && ev.cancelable) ev.preventDefault();
         if (!dragging && (dy > MAGNET_THRESHOLD || dx > MAGNET_THRESHOLD)) {
-            dragging = true;
-            dragState = {
-                instanceId: inst.id,
-                ruleId: inst.rule_id,
-                slotEl,
-                startY,
-                startX,
-                originalTop: parseFloat(slotEl.style.top),
-                originalDay: inst.day_of_week,
-                originalDate: inst.date,
-                daysOfWeek: inst.days_of_week,
-                repeatType: inst.repeat_type,
-                startTime: inst.start_time,
-                endTime: inst.end_time,
-                durationMinutes: endOffsetMinutes(inst.start_time, inst.end_time) - parseTimeToMinutes(inst.start_time),
-                playlistId: inst.playlist_id,
-                priority: inst.priority,
-                targetDay: inst.day_of_week,
-                targetDate: inst.date,
-            };
-            slotEl.classList.add('is-dragging');
-            document.body.style.cursor = 'grabbing';
+            beginDrag();
         }
         if (dragging) onDragMove(ev);
     };
 
     const upHandler = async (ev) => {
+        clearTimeout(longPressTimer);
         document.removeEventListener('mousemove', moveHandler);
         document.removeEventListener('mouseup', upHandler);
         document.removeEventListener('touchmove', moveHandler);
         document.removeEventListener('touchend', upHandler);
         document.removeEventListener('touchcancel', upHandler);
         if (!dragging) {
-            openEditPanel(inst);
+            if (!isTouch || !scrollCancelled) openEditPanel(inst);
             return;
         }
         await onDragEnd(ev);
     };
 
     if (isTouch) {
+        longPressTimer = setTimeout(beginDrag, 300);
         document.addEventListener('touchmove', moveHandler, { passive: false });
         document.addEventListener('touchend', upHandler);
         document.addEventListener('touchcancel', upHandler);

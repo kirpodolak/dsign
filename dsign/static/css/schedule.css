@@ -424,7 +424,9 @@
     z-index: 2;
     min-height: 18px;
     user-select: none;
-    touch-action: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: pan-x pan-y;
 }
 
 .schedule-item:hover {

@@ -314,9 +314,10 @@ body.page-home .app-main {
     margin: 0;
     display: grid;
     grid-template-columns: 1fr 1fr;
-    grid-template-rows: repeat(3, auto);
+    grid-template-rows: repeat(3, 52px);
     align-items: center;
-    gap: clamp(10px, 1.6vh, 18px) 12px;
+    column-gap: 12px;
+    row-gap: 6px;
 }
 
 @media (max-height: 840px) and (min-width: 769px) {
@@ -326,7 +327,8 @@ body.page-home .app-main {
     }
 
     .metrics-grid {
-        gap: 6px 12px;
+        grid-template-rows: repeat(3, 44px);
+        row-gap: 4px;
     }
 }
 
@@ -336,6 +338,7 @@ body.page-home .app-main {
     column-gap: 6px;
     row-gap: 2px;
     align-items: center;
+    align-content: center;
     min-width: 0;
 }
 
@@ -868,9 +871,9 @@ body.page-home .home-btn--replace-logo:disabled {
     }
 
     .metrics-grid {
-        max-height: none;
         margin: 0;
-        gap: 12px;
+        grid-template-rows: repeat(3, 48px);
+        row-gap: 6px;
     }
 
     .waiting-screen {

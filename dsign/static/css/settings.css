@@ -1046,3 +1046,168 @@
         width: 100%;
     }
 }
+
+@media (max-width: 768px) {
+    .settings-container {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 10px;
+        gap: 12px;
+    }
+
+    .current-settings-panel,
+    .playlist-overrides-panel {
+        grid-column: auto;
+        min-width: 0;
+    }
+
+    .settings-panel {
+        padding: 14px 12px;
+        gap: 14px;
+        border-radius: 10px;
+    }
+
+    .settings-panel h2 {
+        font-size: 1.15rem;
+        margin-bottom: 8px;
+        padding-bottom: 8px;
+    }
+
+    .settings-tiles-row,
+    .settings-tiles-row--secondary {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+        margin: 10px 0;
+    }
+
+    .settings-tile {
+        min-height: 0;
+        padding: 12px;
+        gap: 8px;
+    }
+
+    .status-dashboard {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .status-tile {
+        padding: 10px;
+        gap: 6px;
+        min-width: 0;
+    }
+
+    .status-tile--donut,
+    .status-tile--audio {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+    }
+
+    .status-tile__value {
+        font-size: 17px;
+    }
+
+    .donut {
+        width: 64px;
+        height: 64px;
+    }
+
+    .donut::before {
+        width: 48px;
+        height: 48px;
+    }
+
+    .volume-knob,
+    .volume-knob .donut {
+        width: 72px;
+        height: 72px;
+    }
+
+    .volume-knob .donut::before {
+        width: 54px;
+        height: 54px;
+    }
+
+    .system-services-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .svc-tile {
+        padding: 8px;
+    }
+
+    .svc-name {
+        font-size: 12px;
+        white-space: normal;
+    }
+
+    .playlist-overrides-panel {
+        overflow-x: hidden;
+    }
+
+    .playlist-ov-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+        padding: 10px 0;
+    }
+
+    .playlist-ov-row > * {
+        min-width: 0;
+        grid-column: auto !important;
+    }
+
+    .form-control,
+    .settings-input,
+    .settings-select {
+        font-size: 16px;
+        padding: 9px 10px;
+        min-width: 0;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+
+    .playlist-ov-row .form-control {
+        padding: 9px 10px;
+        font-size: 16px;
+    }
+
+    .segmented {
+        gap: 6px;
+        width: 100%;
+    }
+
+    .segmented-btn {
+        padding: 8px 10px;
+        font-size: 12px;
+    }
+
+    .mpv-advanced-backdrop {
+        padding: 8px;
+    }
+
+    .mpv-advanced-dialog {
+        width: 100%;
+        max-height: 94dvh;
+        padding: 14px 12px;
+    }
+
+    #mpv-settings-form {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+        margin-top: 14px;
+    }
+
+    #mpv-settings-form input,
+    #mpv-settings-form select {
+        min-width: 0;
+        max-width: 100%;
+        font-size: 16px;
+    }
+}
+
+@media (max-width: 420px) {
+    .system-services-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
