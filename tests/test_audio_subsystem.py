@@ -244,3 +244,28 @@ def test_reapply_effective_mute_to_mpv(tmp_path, null_logger):
     mpv._send_command.assert_called_once()
     payload = mpv._send_command.call_args[0][0]
     assert payload["command"] == ["set_property", "mute", "yes"]
+
+
+def test_save_global_mpv_audio_route_merges_existing_mpv_settings(tmp_path, null_logger, monkeypatch):
+    svc = _settings_service(tmp_path, null_logger)
+    settings = svc.load_settings()
+    settings["mpv"] = {"hwdec": "auto-safe", "audio-route": "auto"}
+    svc.save_settings(settings)
+
+    monkeypatch.setattr(svc, "unmute_pch_digital_outputs", lambda: None)
+    monkeypatch.setattr(
+        svc,
+        "build_mpv_audio_updates",
+        lambda **kwargs: {"ao": "alsa", "audio-device": "alsa/hdmi:CARD=PCH,DEV=0"},
+    )
+    mpv = MagicMock()
+
+    assert svc.save_global_mpv_and_apply({"audio-route": "hdmi"}, mpv) is True
+
+    saved = svc.load_settings()["mpv"]
+    assert saved["hwdec"] == "auto-safe"
+    assert saved["audio-route"] == "hdmi"
+    mpv.update_settings.assert_called_once()
+    applied = mpv.update_settings.call_args[0][0]
+    assert applied["ao"] == "alsa"
+    assert applied["audio-device"] == "alsa/hdmi:CARD=PCH,DEV=0"

@@ -8,7 +8,8 @@
 
 {% block content %}
 <div class="settings-container">
-    <div class="settings-panel current-settings-panel">
+    <!-- Status panel (kept in its original visual form) -->
+    <section class="settings-panel current-settings-panel" aria-labelledby="settings-status-heading">
         <div class="settings-panel-heading-row">
             <h2 id="settings-status-heading" data-i18n="settings_status_h">Status</h2>
             <button type="button" id="btn-mpv-advanced" class="btn-mpv-advanced" data-i18n="btn_advanced_mpv">Advanced MPV…</button>
@@ -17,56 +18,18 @@
         <div id="system-dashboard" class="status-dashboard">
             <!-- Filled by JS -->
         </div>
+    </section>
 
-        <div id="system-services-panel" class="system-services-panel" aria-live="polite">
-            <div class="system-services-heading-row">
-                <h3 data-i18n="metric_services_title">System services</h3>
-            </div>
-            <div id="system-services-grid" class="system-services-grid">
-                <!-- Filled by JS -->
-            </div>
-        </div>
+    <!-- Display & audio -->
+    <section class="settings-panel settings-card" aria-labelledby="settings-display-heading">
+        <header class="settings-card__header">
+            <h2 id="settings-display-heading" data-i18n="settings_sec_display">Display &amp; audio</h2>
+            <p class="settings-card__lead" data-i18n="settings_sec_display_hint">Video output mode, audio route and idle screen orientation.</p>
+        </header>
 
-        <!-- Quick tiles row -->
-        <div class="settings-tiles-row">
-            <div class="settings-tile">
-                <h3>Preview</h3>
-                <div class="segmented" data-seg="preview_auto_interval_sec">
-                    <button type="button" class="segmented-btn" data-value="0">Off</button>
-                    <button type="button" class="segmented-btn" data-value="300">5m</button>
-                    <button type="button" class="segmented-btn" data-value="600">10m</button>
-                    <button type="button" class="segmented-btn" data-value="900">15m</button>
-                </div>
-                <input type="hidden" id="preview-auto-select" value="0">
-                <p class="text-muted">Background capture job (keep Off on Pi 3B+). Saves automatically.</p>
-            </div>
-
-            <div class="settings-tile">
-                <h3>Transcoding</h3>
-                <div class="segmented" data-seg="auto_transcode_videos">
-                    <button type="button" class="segmented-btn" data-value="true">On</button>
-                    <button type="button" class="segmented-btn" data-value="false">Off</button>
-                </div>
-                <input type="hidden" id="transcode-enabled" value="false">
-
-                <div class="segmented" data-seg="transcode_target_resolution">
-                    <button type="button" class="segmented-btn" data-value="1920x1080">1080p</button>
-                    <button type="button" class="segmented-btn" data-value="1280x720">720p</button>
-                </div>
-                <input type="hidden" id="transcode-resolution" value="1920x1080">
-
-                <div class="segmented" data-seg="transcode_target_fps">
-                    <button type="button" class="segmented-btn" data-value="24">24</button>
-                    <button type="button" class="segmented-btn" data-value="25">25</button>
-                    <button type="button" class="segmented-btn" data-value="30">30</button>
-                </div>
-                <input type="hidden" id="transcode-fps" value="25">
-
-                <p class="text-muted">FFmpeg can be very slow on Pi. Saves automatically.</p>
-            </div>
-
-            <div class="settings-tile">
-                <h3>Display</h3>
+        <div class="settings-form-grid">
+            <div class="settings-field">
+                <label class="settings-field__label" data-i18n="settings_display_mode">Display mode</label>
                 <div class="segmented" data-seg="hdmi_mode_preset">
                     <button type="button" class="segmented-btn" data-value="auto">Auto</button>
                     <button type="button" class="segmented-btn" data-value="1080p60">1080p60</button>
@@ -74,16 +37,26 @@
                     <button type="button" class="segmented-btn" data-value="4k60">4k60</button>
                 </div>
                 <input type="hidden" id="display-mode-select" value="auto">
-                <div class="tile-actions">
-                    <button id="apply-display-mode" class="submit-btn" type="button">Apply</button>
+                <div class="settings-field__actions">
+                    <button id="apply-display-mode" class="submit-btn" type="button" data-i18n="btn_apply">Apply</button>
                 </div>
-                <p class="text-muted" id="display-mode-hint">Reloads player screen on x86; reboots on Raspberry Pi. Use a fixed preset if the display does not report EDID.</p>
+                <p class="settings-field__hint" data-i18n="settings_display_mode_hint">Applies without rebooting. Choose a fixed mode if the display does not report EDID.</p>
             </div>
-        </div>
 
-        <div class="settings-tiles-row settings-tiles-row--secondary">
-            <div class="settings-tile settings-tile--compact">
-                <h3>Idle screen</h3>
+            <div class="settings-field">
+                <label class="settings-field__label" data-i18n="settings_audio_output">Audio output</label>
+                <div class="segmented" data-seg="audio-route">
+                    <button type="button" class="segmented-btn" data-value="auto" data-i18n="pl_ov_out_auto">Auto</button>
+                    <button type="button" class="segmented-btn" data-value="hdmi">HDMI</button>
+                    <button type="button" class="segmented-btn" data-value="dp">DisplayPort</button>
+                    <button type="button" class="segmented-btn" data-value="headphones">3.5 mm</button>
+                </div>
+                <input type="hidden" id="audio-route-select" value="auto">
+                <p class="settings-field__hint" data-i18n="settings_audio_output_hint">Where playback audio is routed. Saves automatically.</p>
+            </div>
+
+            <div class="settings-field">
+                <label class="settings-field__label" data-i18n="settings_idle_screen">Idle screen rotation</label>
                 <div class="segmented" data-seg="idle_logo_rotate">
                     <button type="button" class="segmented-btn" data-value="0">0°</button>
                     <button type="button" class="segmented-btn" data-value="90">90°</button>
@@ -91,33 +64,87 @@
                     <button type="button" class="segmented-btn" data-value="270">270°</button>
                 </div>
                 <input type="hidden" id="idle-logo-rotate" value="0">
-                <p class="text-muted">Idle logo rotation. Saves automatically.</p>
-            </div>
-
-            <div class="settings-tile settings-tile--compact">
-                <h3>Audio output</h3>
-                <div class="segmented" data-seg="audio-route">
-                    <button type="button" class="segmented-btn" data-value="hdmi">HDMI</button>
-                    <button type="button" class="segmented-btn" data-value="dp">DP</button>
-                    <button type="button" class="segmented-btn" data-value="headphones">3.5 mm</button>
-                </div>
-                <input type="hidden" id="audio-route-select" value="auto">
-                <p class="text-muted">Select where MPV outputs audio. Saves automatically.</p>
-            </div>
-
-            <div class="settings-tile settings-tile--compact settings-tile--schedule-time">
-                <h3 data-i18n="settings_schedule_time_h">Schedule &amp; clock</h3>
-                <label class="settings-field-label" for="schedule-timezone-select" data-i18n="settings_timezone_label">Timezone</label>
-                <select id="schedule-timezone-select" class="settings-select"></select>
-                <label class="settings-field-label" for="schedule-ntp-server" data-i18n="settings_ntp_server_label">NTP server</label>
-                <input type="text" id="schedule-ntp-server" class="settings-input" maxlength="255" autocomplete="off" spellcheck="false">
-                <div class="tile-actions">
-                    <button type="button" id="schedule-ntp-sync-btn" class="submit-btn" data-i18n="settings_ntp_sync_btn">Sync time</button>
-                </div>
-                <p class="text-muted" data-i18n="settings_schedule_time_hint">Schedule grid uses this timezone. NTP sync is best-effort and may require sudo.</p>
+                <p class="settings-field__hint" data-i18n="settings_idle_screen_hint">Orientation of the idle logo on screen.</p>
             </div>
         </div>
-    </div>
+    </section>
+
+    <!-- Schedule & media -->
+    <section class="settings-panel settings-card" aria-labelledby="settings-media-heading">
+        <header class="settings-card__header">
+            <h2 id="settings-media-heading" data-i18n="settings_sec_media">Schedule &amp; media</h2>
+            <p class="settings-card__lead" data-i18n="settings_sec_media_hint">Timezone, clock sync and background media processing.</p>
+        </header>
+
+        <div class="settings-form-grid">
+            <div class="settings-field settings-field--wide">
+                <label class="settings-field__label" for="schedule-timezone-select" data-i18n="settings_timezone_label">Timezone</label>
+                <select id="schedule-timezone-select" class="settings-select"></select>
+                <label class="settings-field__label" for="schedule-ntp-server" data-i18n="settings_ntp_server_label">NTP server</label>
+                <input type="text" id="schedule-ntp-server" class="settings-input" maxlength="255" autocomplete="off" spellcheck="false">
+                <div class="settings-field__actions">
+                    <button type="button" id="schedule-ntp-sync-btn" class="submit-btn submit-btn--secondary" data-i18n="settings_ntp_sync_btn">Sync time</button>
+                </div>
+                <p class="settings-field__hint" data-i18n="settings_schedule_time_hint">Schedule grid uses this timezone.</p>
+            </div>
+
+            <div class="settings-field">
+                <label class="settings-field__label" data-i18n="settings_preview_auto">Auto screen preview</label>
+                <div class="segmented" data-seg="preview_auto_interval_sec">
+                    <button type="button" class="segmented-btn" data-value="0" data-i18n="value_off">Off</button>
+                    <button type="button" class="segmented-btn" data-value="300">5 min</button>
+                    <button type="button" class="segmented-btn" data-value="600">10 min</button>
+                    <button type="button" class="segmented-btn" data-value="900">15 min</button>
+                </div>
+                <input type="hidden" id="preview-auto-select" value="0">
+                <p class="settings-field__hint" data-i18n="settings_preview_auto_hint">Periodic screenshot capture for the web dashboard preview.</p>
+            </div>
+
+            <div class="settings-field">
+                <label class="settings-field__label" data-i18n="settings_transcoding">Video optimization</label>
+                <div class="segmented" data-seg="auto_transcode_videos">
+                    <button type="button" class="segmented-btn" data-value="true" data-i18n="value_on">On</button>
+                    <button type="button" class="segmented-btn" data-value="false" data-i18n="value_off">Off</button>
+                </div>
+                <input type="hidden" id="transcode-enabled" value="false">
+                <div class="segmented" data-seg="transcode_target_resolution">
+                    <button type="button" class="segmented-btn" data-value="1920x1080">1080p</button>
+                    <button type="button" class="segmented-btn" data-value="1280x720">720p</button>
+                </div>
+                <input type="hidden" id="transcode-resolution" value="1920x1080">
+                <div class="segmented" data-seg="transcode_target_fps">
+                    <button type="button" class="segmented-btn" data-value="24">24 fps</button>
+                    <button type="button" class="segmented-btn" data-value="25">25 fps</button>
+                    <button type="button" class="segmented-btn" data-value="30">30 fps</button>
+                </div>
+                <input type="hidden" id="transcode-fps" value="25">
+                <p class="settings-field__hint" data-i18n="settings_transcoding_hint">Transcode uploaded videos to the target resolution and frame rate.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- System & maintenance -->
+    <section class="settings-panel settings-card" id="system-services-panel" aria-labelledby="settings-system-heading" aria-live="polite">
+        <header class="settings-card__header">
+            <h2 id="settings-system-heading" data-i18n="settings_sec_system">System &amp; maintenance</h2>
+            <p class="settings-card__lead" data-i18n="settings_sec_system_hint">Diagnostics and service restarts for troubleshooting.</p>
+        </header>
+
+        <div id="system-services-grid" class="system-services-list">
+            <!-- Filled by JS -->
+        </div>
+
+        <div class="settings-system-actions">
+            <button type="button" id="btn-open-netsetup" class="submit-btn submit-btn--secondary">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+                <span data-i18n="net_open_on_display_btn">Network setup on display</span>
+            </button>
+            <button type="button" id="btn-reboot-system" class="submit-btn submit-btn--danger">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                <span data-i18n="reboot_player_btn">Reboot player</span>
+            </button>
+        </div>
+    </section>
 
     <div id="mpv-advanced-backdrop" class="mpv-advanced-backdrop" hidden>
         <div class="mpv-advanced-dialog" role="dialog" aria-modal="true" aria-labelledby="mpv-advanced-title">
@@ -134,17 +161,6 @@
                 <button type="button" id="mpv-advanced-save" class="submit-btn">Save &amp; close</button>
                 <button type="button" id="mpv-advanced-cancel" class="submit-btn submit-btn--secondary">Cancel</button>
             </div>
-        </div>
-    </div>
-
-    <!-- Playlist playback settings (overrides) -->
-    <div class="settings-panel playlist-overrides-panel">
-        <h2 id="settings-playback-heading" data-i18n="settings_playback_h">Playlist playback settings</h2>
-        <p class="text-muted" data-i18n="settings_playback_lead" id="settings-playback-lead">
-            Override playback per playlist. Changes save automatically.
-        </p>
-        <div id="playlist-overrides" class="playlist-overrides">
-            <!-- Filled by JS -->
         </div>
     </div>
 </div>

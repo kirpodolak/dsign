@@ -52,7 +52,6 @@ export class SettingsManager {
             mpvSettingsForm: document.getElementById('mpv-settings-form'),
             profilesGrid: document.getElementById('profiles-grid'),
             playlistAssignments: document.getElementById('playlist-assignments'),
-            playlistOverrides: document.getElementById('playlist-overrides'),
             systemDashboard: document.getElementById('system-dashboard'),
             systemServicesGrid: document.getElementById('system-services-grid'),
             currentProfileIndicator: document.getElementById('current-profile-indicator'),
@@ -71,13 +70,14 @@ export class SettingsManager {
             scheduleTimezoneSelect: document.getElementById('schedule-timezone-select'),
             scheduleNtpServer: document.getElementById('schedule-ntp-server'),
             scheduleNtpSyncBtn: document.getElementById('schedule-ntp-sync-btn'),
+            openNetsetupBtn: document.getElementById('btn-open-netsetup'),
+            rebootSystemBtn: document.getElementById('btn-reboot-system'),
         };
 
         this.state = {
             currentProfile: null,
             currentSettings: {},
             playlists: [],
-            playlistOverrides: [],
             settingsSchema: {},
             systemStatus: null,
             systemServicesStatus: null,
@@ -92,7 +92,6 @@ export class SettingsManager {
             audioLocal: { volume: null, muted: null },
             /** After user sets volume, ignore polled audio for this many ms */
             audioUiHoldUntil: 0,
-            _overrideSaveTimers: new Map(),
             _globalSaveTimer: null,
             scheduleTimezones: [],
         };
@@ -128,10 +127,6 @@ export class SettingsManager {
         this.state.initStarted = true;
         this.performance.mark('init-start');
         try {
-            await this.loadPlaylistOverrides().catch(() => []);
-            this.performance.mark('overrides-loaded');
-            this.renderPlaylistOverrides();
-
             await Promise.all([
                 this.loadCurrentSettings(),
                 this.loadSettingsSchema(),
@@ -159,15 +154,6 @@ export class SettingsManager {
             this.state.initStarted = false;
             this.performance.flush('init-failed');
         }
-    }
-
-    async loadPlaylistOverrides() {
-        const response = await fetch('/api/playlists/overrides', { credentials: 'include' });
-        if (!response.ok) throw new Error('Failed to load playlist overrides');
-        const data = await response.json();
-        if (!data.success) throw new Error(data.error || 'Invalid playlist overrides data');
-        this.state.playlistOverrides = Array.isArray(data.playlists) ? data.playlists : [];
-        return this.state.playlistOverrides;
     }
 
     async loadIdleLogoRotation() {
@@ -553,101 +539,57 @@ export class SettingsManager {
         if (!grid) return;
         const lang = getUiLang();
         const services = payload?.services || {};
-        const os = payload?.os || {};
         const bootMode = this.state.networkAssistBootMode || 'auto';
 
         const entries = [
-            {
-                key: 'digital-signage',
-                label: t('service_digital_signage_short', lang),
-                nameFull: t('service_digital_signage_full', lang),
-                st: services['digital-signage'],
-            },
-            {
-                key: 'mpv',
-                label: t('service_mpv_short', lang),
-                nameFull: t('service_mpv_full', lang),
-                nameClass: 'svc-name svc-name--mpv',
-                st: services['mpv'],
-            },
-            {
-                key: 'network-assistant',
-                label: t('service_network_assistant_short', lang),
-                nameFull: t('service_network_assistant_full', lang),
-                st: services['network-assistant'],
-                extraToggle: true,
-            },
-            {
-                key: 'screenshot',
-                label: t('service_screenshot_short', lang),
-                nameFull: t('service_screenshot_full', lang),
-                st: services['screenshot'],
-            },
+            { key: 'digital-signage', name: t('svc_dgs_name', lang), unit: t('service_digital_signage_full', lang), desc: t('svc_dgs_desc', lang) },
+            { key: 'mpv', name: t('svc_mpv_name', lang), unit: t('service_mpv_full', lang), desc: t('svc_mpv_desc', lang) },
+            { key: 'compositor', name: t('svc_compositor_name', lang), unit: t('service_compositor_full', lang), desc: t('svc_compositor_desc', lang) },
+            { key: 'network-assistant', name: t('svc_nta_name', lang), unit: t('service_network_assistant_full', lang), desc: t('svc_nta_desc', lang), extraToggle: true },
+            { key: 'screenshot', name: t('svc_scs_name', lang), unit: t('service_screenshot_full', lang), desc: t('svc_scs_desc', lang) },
         ];
 
-        const restartSvg = `<svg class="svc-action-btn__svg" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M1 4v6h6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>`;
-
-        const osAccent = os?.available && os?.active ? 'svc-tile--accent-good' : 'svc-tile--accent-bad';
-        const osTile = `
-            <div class="svc-tile ${osAccent}" data-svc="os">
-                <div class="svc-row svc-row--top">
-                    <div class="svc-name" data-i18n="os_linux_short" data-i18n-title="os_linux_full"></div>
-                    <button type="button"
-                            class="svc-action-btn svc-action-btn--danger"
-                            data-action="reboot"
-                            data-i18n-title="reboot_system"
-                            data-i18n-aria="reboot_system">${restartSvg}</button>
-                </div>
-            </div>
-        `;
-
-        const html = entries.map((e) => {
-            const st = e.st || {};
-            const accent = this._svcAccentClass(st.active_state, st.sub_state);
-            const nmCls = e.nameClass || 'svc-name';
+        grid.innerHTML = entries.map((e) => {
+            const st = services[e.key] || {};
+            const act = String(st.active_state || '').toLowerCase();
+            const badgeCls = act === 'active' ? 'is-ok' : act === 'failed' ? 'is-bad' : 'is-warn';
+            const badgeText = act === 'active'
+                ? t('svc_status_active', lang)
+                : act === 'failed'
+                    ? t('svc_status_dead', lang)
+                    : (st.active_state || '—');
             const nextNa = this._networkAssistCycle(bootMode);
             const toggleBlock = e.extraToggle
                 ? `<button type="button"
                         class="svc-mini-toggle"
                         data-action="netassist-cycle"
                         data-next-mode="${nextNa}"
-                        data-i18n-title="network_assistant_boot_tooltip"
                         title="${t('network_assistant_boot_tooltip', lang)}"
                         aria-label="${t('network_assistant_boot_tooltip', lang)}"><span class="svc-mini-toggle__text">${this._networkAssistToggleLabel(bootMode, lang)}</span></button>`
                 : '';
-            const netsetupBlock = e.key === 'network-assistant'
-                ? `<button type="button"
-                        class="svc-action-btn"
-                        data-action="open-netsetup"
-                        data-i18n-title="network_setup_on_display_tooltip"
-                        data-i18n-aria="network_setup_on_display_tooltip"
-                        title="${t('network_setup_on_display_tooltip', lang)}"
-                        aria-label="${t('network_setup_on_display_tooltip', lang)}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></button>`
-                : '';
             return `
-                <div class="svc-tile ${accent}" data-svc="${e.key}">
-                    <div class="svc-row svc-row--top">
-                        <div class="${nmCls}" title="${e.nameFull}">${e.label}</div>
-                        <div class="svc-actions">
-                            ${toggleBlock}
-                            ${netsetupBlock}
-                            <button type="button"
-                                    class="svc-action-btn"
-                                    data-action="restart"
-                                    data-service-key="${e.key}"
-                                    data-i18n-title="restart_service"
-                                    data-i18n-aria="restart_service">${restartSvg}</button>
+                <div class="svc-list-item" data-svc="${e.key}">
+                    <div class="svc-list-item__info">
+                        <div class="svc-list-item__title-row">
+                            <span class="svc-list-item__name">${e.name}</span>
+                            <span class="svc-status-badge ${badgeCls}">${badgeText}</span>
                         </div>
+                        <div class="svc-list-item__desc">${e.desc} <span class="svc-list-item__unit">${e.unit}</span></div>
+                    </div>
+                    <div class="svc-list-item__actions">
+                        ${toggleBlock}
+                        <button type="button"
+                                class="btn secondary svc-restart-btn"
+                                data-action="restart"
+                                data-service-key="${e.key}"
+                                data-service-name="${e.name}">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                            <span>${t('svc_restart_btn', lang)}</span>
+                        </button>
                     </div>
                 </div>
             `;
-        }).join('') + osTile;
-
-        grid.innerHTML = html;
-        applyI18n();
+        }).join('');
     }
 
     async _openNetworkSetupOnDisplay(btnEl) {
@@ -758,8 +700,8 @@ export class SettingsManager {
         clearTimeout(this._autosavePreviewT);
         clearTimeout(this._autosaveTranscodeT);
         clearTimeout(this._autosaveIdleT);
-        this.state._overrideSaveTimers.forEach((timerId) => clearTimeout(timerId));
-        this.state._overrideSaveTimers.clear();
+        clearTimeout(this._autosaveScheduleTimeT);
+        clearTimeout(this._audioRouteSaveT);
     }
 
     _applyAudioToDashboard(audio) {
@@ -951,157 +893,6 @@ export class SettingsManager {
         }
     }
 
-    renderPlaylistOverrides() {
-        if (!this.elements.playlistOverrides) return;
-        const el = this.elements.playlistOverrides;
-        el.innerHTML = '';
-
-        // Header (desktop)
-        const header = document.createElement('div');
-        header.className = 'playlist-ov-header';
-        header.innerHTML = `
-            <div>Playlist</div>
-            <div>Override</div>
-            <div>Output</div>
-            <div>Rotate</div>
-            <div>Fit</div>
-            <div>Mute</div>
-            <div>Status</div>
-        `;
-        el.appendChild(header);
-
-        (this.state.playlistOverrides || []).forEach((row) => {
-            const wrapper = document.createElement('div');
-            wrapper.className = 'playlist-ov-row';
-            wrapper.dataset.playlistId = String(row.playlist_id);
-
-            const enabled = Boolean(row.has_overrides);
-            const rotate = Number(row.overrides?.video_rotate ?? 0);
-            const panscan = Number(row.overrides?.panscan ?? 0);
-            const mute = Boolean(row.overrides?.mute ?? false);
-            const dwidth = row.overrides?.dwidth ?? null;
-            const dheight = row.overrides?.dheight ?? null;
-            const disabledClass = enabled ? '' : 'ov-muted';
-            const isDefault = !enabled;
-            const outPreset =
-                (dwidth === 1920 && dheight === 1080) ? '1080p'
-                : (dwidth === 1280 && dheight === 720) ? '720p'
-                : 'auto';
-
-            wrapper.innerHTML = `
-                <div class="playlist-ov-name">
-                  <span class="playlist-name"></span>
-                </div>
-
-                <label class="checkbox-row">
-                  <input type="checkbox" class="ov-enabled" ${enabled ? 'checked' : ''} data-playlist-id="${row.playlist_id}">
-                  <span>On</span>
-                </label>
-
-                <div class="segmented ${disabledClass}" data-ov="out" data-playlist-id="${row.playlist_id}">
-                  <button type="button" class="segmented-btn ${outPreset==='auto'?'is-active':''}" data-value="auto">Auto</button>
-                  <button type="button" class="segmented-btn ${outPreset==='1080p'?'is-active':''}" data-value="1080p">1080p</button>
-                  <button type="button" class="segmented-btn ${outPreset==='720p'?'is-active':''}" data-value="720p">720p</button>
-                </div>
-
-                <div class="segmented ${disabledClass}" data-ov="rotate" data-playlist-id="${row.playlist_id}">
-                  <button type="button" class="segmented-btn ${rotate===0?'is-active':''}" data-value="0">0°</button>
-                  <button type="button" class="segmented-btn ${rotate===90?'is-active':''}" data-value="90">90°</button>
-                  <button type="button" class="segmented-btn ${rotate===180?'is-active':''}" data-value="180">180°</button>
-                  <button type="button" class="segmented-btn ${rotate===270?'is-active':''}" data-value="270">270°</button>
-                </div>
-
-                <div class="segmented ${disabledClass}" data-ov="fit" data-playlist-id="${row.playlist_id}">
-                  <button type="button" class="segmented-btn ${panscan<=0.01?'is-active':''}" data-value="0">Fit</button>
-                  <button type="button" class="segmented-btn ${panscan>=0.99?'is-active':''}" data-value="1">Fill</button>
-                </div>
-
-                <div class="segmented ${disabledClass}" data-ov="pmute" data-playlist-id="${row.playlist_id}">
-                  <button type="button" class="segmented-btn ${!mute?'is-active':''}" data-value="0">Sound</button>
-                  <button type="button" class="segmented-btn ${mute?'is-active':''}" data-value="1">Mute</button>
-                </div>
-
-                <div class="playlist-ov-status">
-                  ${isDefault ? '<span class="badge badge--default">Default</span>' : '<span class="badge">Override</span>'}
-                </div>
-            `;
-            el.appendChild(wrapper);
-            const nameEl = wrapper.querySelector('.playlist-name');
-            if (nameEl) {
-                const nm = String(row.playlist_name ?? '');
-                nameEl.textContent = nm;
-                nameEl.title = nm;
-            }
-        });
-
-        el.querySelectorAll('.ov-enabled').forEach((cb) => {
-            cb.addEventListener('change', () => {
-                const pid = Number(cb.dataset.playlistId);
-                if (pid) this._schedulePlaylistOverrideSave(pid);
-            });
-        });
-    }
-
-    _collectPlaylistOverridePayload(playlistId) {
-        const row = document.querySelector(`.playlist-ov-row[data-playlist-id="${playlistId}"]`);
-        if (!row) return null;
-        const enabled = Boolean(row.querySelector('.ov-enabled')?.checked);
-        const outVal = row.querySelector('.segmented[data-ov="out"] .segmented-btn.is-active')?.dataset?.value || 'auto';
-        const rotate = Number(row.querySelector('.segmented[data-ov="rotate"] .segmented-btn.is-active')?.dataset?.value || 0);
-        const fit = Number(row.querySelector('.segmented[data-ov="fit"] .segmented-btn.is-active')?.dataset?.value || 0);
-        const pmute = row.querySelector('.segmented[data-ov="pmute"] .segmented-btn.is-active')?.dataset?.value || '0';
-        const mute = pmute === '1';
-        const outMap = {
-            auto: { dwidth: null, dheight: null },
-            '1080p': { dwidth: 1920, dheight: 1080 },
-            '720p': { dwidth: 1280, dheight: 720 },
-        };
-        const out = outMap[outVal] || outMap.auto;
-        return {
-            playlist_id: playlistId,
-            enabled,
-            video_rotate: rotate,
-            panscan: fit,
-            mute,
-            dwidth: out.dwidth,
-            dheight: out.dheight,
-        };
-    }
-
-    _schedulePlaylistOverrideSave(playlistId) {
-        const timers = this.state._overrideSaveTimers;
-        const prev = timers.get(playlistId);
-        if (prev) clearTimeout(prev);
-        timers.set(
-            playlistId,
-            setTimeout(() => {
-                timers.delete(playlistId);
-                this._postPlaylistOverride(playlistId).catch((err) => {
-                    console.error(err);
-                    showAlert(err?.message || 'Failed to save playlist overrides', 'error');
-                });
-            }, 450),
-        );
-    }
-
-    async _postPlaylistOverride(playlistId) {
-        const payload = this._collectPlaylistOverridePayload(playlistId);
-        if (!payload) return;
-        const resp = await fetch('/api/playlists/overrides', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': getCSRFToken(),
-            },
-            credentials: 'include',
-            body: JSON.stringify(payload),
-        });
-        const data = await resp.json().catch(() => ({}));
-        if (!resp.ok || !data.success) throw new Error(data.error || `HTTP ${resp.status}`);
-        await this.loadPlaylistOverrides();
-        this.renderPlaylistOverrides();
-    }
-
     applyGlobalSettingsToControls() {
         // Display preset (global)
         const preset = this.state.currentSettings?.display?.hdmi_mode_preset || 'auto';
@@ -1116,6 +907,11 @@ export class SettingsManager {
         if (this.elements.transcodeResolution) this.elements.transcodeResolution.value = String(display.transcode_target_resolution || '1920x1080');
         if (this.elements.transcodeFps) this.elements.transcodeFps.value = String(display.transcode_target_fps || 25);
 
+        const mpvCfg = this.state.currentSettings?.mpv || {};
+        const audioRoute = String(mpvCfg['audio-route'] || 'auto');
+        const audioRouteInput = document.getElementById('audio-route-select');
+        if (audioRouteInput) audioRouteInput.value = audioRoute;
+
         // Reflect hidden inputs into segmented UI
         document.querySelectorAll('.segmented[data-seg]').forEach((seg) => {
             const key = seg.dataset.seg;
@@ -1126,6 +922,7 @@ export class SettingsManager {
             if (key === 'transcode_target_fps') v = this.elements.transcodeFps?.value;
             if (key === 'hdmi_mode_preset') v = this.elements.displayModeSelect?.value;
             if (key === 'idle_logo_rotate') v = this.elements.idleLogoRotate?.value;
+            if (key === 'audio-route') v = audioRouteInput?.value || 'auto';
             if (v != null) this._setSegmentedValue(seg, v);
         });
 
@@ -1291,6 +1088,14 @@ export class SettingsManager {
         this.elements.scheduleNtpSyncBtn?.addEventListener('click', () => {
             this.handleNtpSync().catch(() => {});
         });
+        this.elements.openNetsetupBtn?.addEventListener('click', () => {
+            this._openNetworkSetupOnDisplay(this.elements.openNetsetupBtn).catch(() => {});
+        });
+        this.elements.rebootSystemBtn?.addEventListener('click', () => {
+            if (confirm(t('reboot_player_confirm', getUiLang()))) {
+                this._rebootOs(this.elements.rebootSystemBtn).catch(() => {});
+            }
+        });
 
         document.addEventListener('click', (e) => {
             const segBtn = e.target?.closest?.('.segmented-btn');
@@ -1298,12 +1103,6 @@ export class SettingsManager {
                 const seg = segBtn.closest('.segmented');
                 if (seg?.dataset?.seg) {
                     this._handleSegmentedGlobal(seg, segBtn);
-                    return;
-                }
-                const plId = seg?.dataset?.playlistId;
-                if (seg?.dataset?.ov && plId) {
-                    this._setSegmentedValue(seg, segBtn.dataset.value);
-                    this._schedulePlaylistOverrideSave(Number(plId));
                     return;
                 }
             }
@@ -1322,22 +1121,12 @@ export class SettingsManager {
                 return;
             }
 
-            const svcBtn = e.target?.closest?.('.svc-action-btn');
-            if (svcBtn?.dataset?.action === 'open-netsetup') {
-                this._svcActionRipple(svcBtn, e);
-                this._openNetworkSetupOnDisplay(svcBtn).catch(() => {});
-                return;
-            }
-            if (svcBtn?.dataset?.action === 'restart') {
-                this._svcActionRipple(svcBtn, e);
+            const svcBtn = e.target?.closest?.('[data-action="restart"]');
+            if (svcBtn?.dataset?.serviceKey) {
                 const key = svcBtn.dataset.serviceKey;
-                if (key) this._restartService(key, svcBtn).catch(() => {});
-                return;
-            }
-            if (svcBtn?.dataset?.action === 'reboot') {
-                this._svcActionRipple(svcBtn, e);
-                this._rebootOs(svcBtn).catch(() => {});
-                return;
+                const name = svcBtn.dataset.serviceName || key;
+                if (!confirm(t('svc_restart_confirm', getUiLang()).replace('{name}', name))) return;
+                this._restartService(key, svcBtn).catch(() => {});
             }
         });
     }
@@ -1360,12 +1149,36 @@ export class SettingsManager {
         if (key === 'transcode_target_fps' && this.elements.transcodeFps) this.elements.transcodeFps.value = String(value);
         if (key === 'hdmi_mode_preset' && this.elements.displayModeSelect) this.elements.displayModeSelect.value = String(value);
         if (key === 'idle_logo_rotate' && this.elements.idleLogoRotate) this.elements.idleLogoRotate.value = String(value);
+        if (key === 'audio-route') {
+            const input = document.getElementById('audio-route-select');
+            if (input) input.value = String(value);
+            clearTimeout(this._audioRouteSaveT);
+            this._audioRouteSaveT = setTimeout(() => {
+                this._saveAudioRoute(value).catch((err) => showAlert(err.message || 'Failed', 'error'));
+            }, 350);
+        }
 
         if (key === 'preview_auto_interval_sec') this._debounceAutosavePreview();
         if (key === 'auto_transcode_videos' || key === 'transcode_target_resolution' || key === 'transcode_target_fps') {
             this._debounceAutosaveTranscode();
         }
         if (key === 'idle_logo_rotate') this._debounceAutosaveIdle();
+    }
+
+    async _saveAudioRoute(route) {
+        const response = await fetch('/api/settings/mpv/global', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCSRFToken() },
+            credentials: 'include',
+            body: JSON.stringify({ 'audio-route': route }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.success) throw new Error(result.error || `HTTP ${response.status}`);
+        if (!this.state.currentSettings.mpv || typeof this.state.currentSettings.mpv !== 'object') {
+            this.state.currentSettings.mpv = {};
+        }
+        this.state.currentSettings.mpv['audio-route'] = route;
+        showAlert(t('settings_saved_auto', getUiLang()), 'success');
     }
 
     _debounceAutosavePreview() {

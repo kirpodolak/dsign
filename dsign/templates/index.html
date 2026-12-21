@@ -269,7 +269,13 @@
 <div class="schedule-modal ip-modal" id="network-ip-modal" hidden>
     <div class="schedule-modal__backdrop" data-ip-close="1"></div>
     <div class="schedule-modal__card ip-modal__card" role="dialog" aria-modal="true" aria-labelledby="network-ip-title">
-        <h3 id="network-ip-title" data-i18n="ip_modal_title">IP address settings</h3>
+        <div class="ip-modal__header">
+            <h3 id="network-ip-title" data-i18n="ip_modal_title">IP address settings</h3>
+            <button type="button" class="btn secondary ip-modal__display-btn" id="network-ip-show-on-display" data-i18n-title="network_setup_on_display_tooltip" title="Open network setup on the player display">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+                <span data-i18n="show_on_display">Show on display</span>
+            </button>
+        </div>
         <p class="ip-modal__subtitle" id="network-ip-subtitle"></p>
 
         <div class="ip-modal__segmented" id="network-ip-mode" role="group" aria-label="IPv4 mode">
@@ -302,6 +308,63 @@
         <div class="schedule-modal__actions">
             <button type="button" class="btn secondary" id="network-ip-cancel" data-i18n="btn_cancel">Cancel</button>
             <button type="button" class="btn primary" id="network-ip-apply" data-i18n="btn_apply">Apply</button>
+        </div>
+    </div>
+</div>
+
+<div class="schedule-modal ip-modal" id="playlist-overrides-modal" hidden>
+    <div class="schedule-modal__backdrop" data-pl-ov-close="1"></div>
+    <div class="schedule-modal__card ip-modal__card" role="dialog" aria-modal="true" aria-labelledby="pl-ov-title">
+        <h3 id="pl-ov-title" data-i18n="pl_ov_title">Playlist playback settings</h3>
+        <p class="ip-modal__subtitle" id="pl-ov-playlist-name"></p>
+
+        <label class="pl-ov-toggle" for="pl-ov-enabled">
+            <input type="checkbox" id="pl-ov-enabled">
+            <span>
+                <strong data-i18n="pl_ov_custom">Custom playback settings</strong>
+                <small data-i18n="pl_ov_custom_hint">When off, the playlist uses the player's global settings.</small>
+            </span>
+        </label>
+
+        <div class="pl-ov-fields" id="pl-ov-fields">
+            <div class="pl-ov-row">
+                <label data-i18n="pl_ov_rotate">Video rotation</label>
+                <div class="ip-modal__segmented" data-ov-seg="rotate" role="group">
+                    <button type="button" data-value="0">0°</button>
+                    <button type="button" data-value="90">90°</button>
+                    <button type="button" data-value="180">180°</button>
+                    <button type="button" data-value="270">270°</button>
+                </div>
+            </div>
+            <div class="pl-ov-row">
+                <label data-i18n="pl_ov_fit">Screen fit</label>
+                <div class="ip-modal__segmented" data-ov-seg="fit" role="group">
+                    <button type="button" data-value="0" data-i18n="pl_ov_fit_contain">Fit (no crop)</button>
+                    <button type="button" data-value="1" data-i18n="pl_ov_fit_fill">Fill (crop edges)</button>
+                </div>
+            </div>
+            <div class="pl-ov-row">
+                <label data-i18n="pl_ov_sound">Sound</label>
+                <div class="ip-modal__segmented" data-ov-seg="mute" role="group">
+                    <button type="button" data-value="0" data-i18n="pl_ov_sound_on">With sound</button>
+                    <button type="button" data-value="1" data-i18n="pl_ov_sound_off">Muted</button>
+                </div>
+            </div>
+            <div class="pl-ov-row">
+                <label data-i18n="pl_ov_output">Output resolution</label>
+                <div class="ip-modal__segmented" data-ov-seg="out" role="group">
+                    <button type="button" data-value="auto" data-i18n="pl_ov_out_auto">Auto</button>
+                    <button type="button" data-value="1080p">1080p</button>
+                    <button type="button" data-value="720p">720p</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="ip-modal__alert ip-modal__alert--error" id="pl-ov-error" hidden></div>
+
+        <div class="schedule-modal__actions">
+            <button type="button" class="btn secondary" id="pl-ov-cancel" data-i18n="btn_cancel">Cancel</button>
+            <button type="button" class="btn primary" id="pl-ov-save" data-i18n="btn_save">Save</button>
         </div>
     </div>
 </div>

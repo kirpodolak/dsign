@@ -1,8 +1,9 @@
 import { showAlert, showError } from './utils/alerts.js';
 import { toggleButtonState } from './utils/helpers.js';
 import { fetchAPI, getCSRFToken } from './utils/api.js';
-import { t, getUiLang } from './i18n.js?v=20261218e';
-import { initSchedule, showScheduleView, hideScheduleView, refreshScheduleIfVisible } from './schedule.js?v=20261218e';
+import { t, getUiLang } from './i18n.js?v=20261221a';
+import { initSchedule, showScheduleView, hideScheduleView, refreshScheduleIfVisible } from './schedule.js?v=20261221a';
+import { createPlaylistOverridesController, fetchPlaylistOverrides } from './playlist-overrides.js?v=20261221a';
 
 function setBtnIconText(btn, text) {
     if (!btn) return;
@@ -122,6 +123,7 @@ const state = {
     mpvPreviewRequestId: 0,
     lastAppliedPlaybackKey: '',
     activeHomeView: 'playlists',
+    playlistOverridesById: new Map(),
 };
 
 // API functions
@@ -458,6 +460,7 @@ const ui = {
             play: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M9 5v14l12-7-12-7z" fill="currentColor"/></svg>',
             stop: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M6 6h12v12H6z" fill="currentColor"/></svg>',
             edit: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" fill="currentColor"/></svg>',
+            settings: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M19.14 12.94a7.75 7.75 0 0 0 .05-.94 7.75 7.75 0 0 0-.05-.94l2.03-1.58a.6.6 0 0 0 .14-.76l-1.92-3.32a.6.6 0 0 0-.73-.26l-2.39.96a7.35 7.35 0 0 0-1.63-.94l-.36-2.54A.6.6 0 0 0 13.7 1h-3.4a.6.6 0 0 0-.59.5l-.36 2.54c-.58.23-1.12.54-1.63.94l-2.39-.96a.6.6 0 0 0-.73.26L2.68 7.6a.6.6 0 0 0 .14.76L4.85 9.94c-.03.31-.05.63-.05.94s.02.63.05.94l-2.03 1.58a.6.6 0 0 0-.14.76l1.92 3.32c.15.26.46.37.73.26l2.39-.96c.5.4 1.05.71 1.63.94l.36 2.54c.05.29.3.5.59.5h3.4c.29 0 .54-.21.59-.5l.36-2.54c.58-.23 1.12-.54 1.63-.94l2.39.96c.27.11.58 0 .73-.26l1.92-3.32a.6.6 0 0 0-.14-.76l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8a3.5 3.5 0 0 1 0 7.5z" fill="currentColor"/></svg>',
             del: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" fill="currentColor"/></svg>',
         };
     },
@@ -618,6 +621,7 @@ const ui = {
         const pt = t('play_title', lang);
         const st = t('stop_title', lang);
         const et = t('edit_title', lang);
+        const ovt = t('pl_ov_title', lang);
         const dt = t('delete_title', lang);
         const noPreview = `📷 ${t('no_preview', lang)}`;
         const icons = this._cardActionIcons();
@@ -627,6 +631,7 @@ const ui = {
             const hasPreview = Number(playlist.files_count || 0) > 0 && previewFile;
             const thumbSrc = hasPreview ? this.escapeHtml(this.thumbnailUrl(previewFile)) : '';
             const meta = this.escapeHtml(this.formatCardMeta(playlist.customer, playlist.files_count, lang));
+            const hasOv = Boolean(state.playlistOverridesById?.get(Number(playlist.id)));
 
             return `
             <article class="playlist-card" data-id="${playlist.id}" role="listitem" draggable="true">
@@ -644,6 +649,7 @@ const ui = {
                         <button type="button" class="icon-btn play" data-id="${playlist.id}" title="${this.escapeHtml(pt)}">${icons.play}<span class="sr-only">${this.escapeHtml(pt)}</span></button>
                         <button type="button" class="icon-btn stop" data-id="${playlist.id}" title="${this.escapeHtml(st)}" disabled>${icons.stop}<span class="sr-only">${this.escapeHtml(st)}</span></button>
                         <button type="button" class="icon-btn edit" data-id="${playlist.id}" title="${this.escapeHtml(et)}">${icons.edit}<span class="sr-only">${this.escapeHtml(et)}</span></button>
+                        <button type="button" class="icon-btn settings${hasOv ? ' is-active' : ''}" data-id="${playlist.id}" title="${this.escapeHtml(ovt)}">${icons.settings}<span class="sr-only">${this.escapeHtml(ovt)}</span></button>
                         <button type="button" class="icon-btn danger delete" data-id="${playlist.id}" title="${this.escapeHtml(dt)}">${icons.del}<span class="sr-only">${this.escapeHtml(dt)}</span></button>
                     </div>
                 </div>
@@ -1155,6 +1161,19 @@ const networkIpController = {
         });
         this.$('network-ip-apply')?.addEventListener('click', () => this.apply());
         this.$('network-ip-cancel')?.addEventListener('click', () => this.close());
+        this.$('network-ip-show-on-display')?.addEventListener('click', async (e) => {
+            const btn = e.currentTarget;
+            btn.disabled = true;
+            try {
+                const res = await fetchAPI('system/network/wifi/setup-on-display', { method: 'POST', body: {} });
+                if (!res?.success) throw new Error(res?.error || 'Failed');
+                showAlert(t('network_setup_on_display_opened', getUiLang()), 'success');
+            } catch (err) {
+                showError(err.data?.error || err.message);
+            } finally {
+                btn.disabled = false;
+            }
+        });
         this.$('network-ip-modal')?.addEventListener('click', (e) => {
             if (e.target.dataset.ipClose) this.close();
         });
@@ -1163,11 +1182,19 @@ const networkIpController = {
     },
 };
 
+const playlistOverridesController = createPlaylistOverridesController({
+    onSaved: ({ playlist_id, has_overrides }) => {
+        state.playlistOverridesById.set(Number(playlist_id), Boolean(has_overrides));
+        ui.renderPlaylists(state.playlists);
+        ui.applyPlaybackStatusFromServer(state.playbackStatus, state.playlists);
+    },
+});
+
 // Event handlers
 const handlers = {
     async init() {
         try {
-            const [settings, playlists, playbackStatusResp, systemStatusResp, networkStatusResp] = await Promise.all([
+            const [settings, playlists, playbackStatusResp, systemStatusResp, networkStatusResp, overridesRows] = await Promise.all([
                 api.getSettings(),
                 api.getPlaylists(),
                 api.getPlaybackStatus().catch((e) => {
@@ -1182,7 +1209,11 @@ const handlers = {
                     console.warn('Failed to load network status:', e);
                     return null;
                 }),
+                fetchPlaylistOverrides().catch(() => []),
             ]);
+            state.playlistOverridesById = new Map(
+                (overridesRows || []).map((r) => [Number(r.playlist_id), Boolean(r.has_overrides)])
+            );
 
             state.currentSettings = settings;
             state.playlists = playlists;
@@ -1222,6 +1253,7 @@ const handlers = {
             this.setupHomeTabs();
             this.setupEventListeners();
             networkIpController.bind();
+            playlistOverridesController.bind();
             networkIpController.checkPending();
             document.addEventListener('dsign:language-changed', () => {
                 try {
@@ -1498,7 +1530,11 @@ const handlers = {
                     
                 } else if (btn.classList.contains('edit')) {
                     window.location.href = `/playlist/${playlistId}`;
-                    
+
+                } else if (btn.classList.contains('settings')) {
+                    const playlist = state.playlists.find((p) => Number(p.id) === Number(playlistId));
+                    if (playlist) playlistOverridesController.open(playlist);
+
                 } else if (btn.classList.contains('delete')) {
                     if (confirm('Are you sure you want to delete this playlist?')) {
                         try {

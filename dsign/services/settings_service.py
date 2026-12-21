@@ -939,7 +939,9 @@ class SettingsService:
                         out[key] = val
 
             settings = self.load_settings()
-            settings["mpv"] = out
+            merged_mpv = dict(settings.get("mpv") or {})
+            merged_mpv.update(out)
+            settings["mpv"] = merged_mpv
             self.save_settings(settings)
             self._cached_current_settings = None
             self._cached_current_settings_ts = 0.0

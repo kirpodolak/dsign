@@ -166,6 +166,7 @@ def init_api_routes(api_bp, services):
     _svc_allowlist: dict[str, str] = {
         "digital-signage": "digital-signage.service",
         "mpv": "dsign-mpv.service",
+        "compositor": "dsign-compositor.service",
         "network-assistant": "dsign-network-assistant.service",
         "screenshot": "screenshot.service",
     }
