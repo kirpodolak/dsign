@@ -286,6 +286,13 @@
     display: flex;
     border-bottom: 1px solid var(--sched-border);
     background: var(--sched-surface-hover);
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+}
+
+.timeline-header::-webkit-scrollbar {
+    display: none;
 }
 
 .timeline-corner {
@@ -299,16 +306,19 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    position: sticky;
+    left: 0;
+    z-index: 7;
+    background: var(--sched-surface-hover);
 }
 
 .timeline-days {
     display: flex;
-    flex: 1;
-    min-width: 0;
+    flex: 1 0 auto;
 }
 
 .timeline-day {
-    flex: 1;
+    flex: 1 0 var(--sched-day-min-width);
     min-width: var(--sched-day-min-width);
     padding: 10px 8px;
     text-align: center;
@@ -356,6 +366,9 @@
     flex-shrink: 0;
     border-right: 1px solid var(--sched-border);
     background: var(--sched-surface-hover);
+    position: sticky;
+    left: 0;
+    z-index: 6;
 }
 
 .timeline-hour {
@@ -366,6 +379,7 @@
     font-size: 10px;
     color: var(--sched-muted);
     border-bottom: 1px solid var(--sched-border-light);
+    background: var(--sched-surface-hover);
 }
 
 .timeline-hour--end {
@@ -382,13 +396,12 @@
 
 .timeline-slots {
     display: flex;
-    flex: 1;
+    flex: 1 0 auto;
     position: relative;
-    min-width: 0;
 }
 
 .timeline-day-col {
-    flex: 1;
+    flex: 1 0 var(--sched-day-min-width);
     min-width: var(--sched-day-min-width);
     border-right: 1px solid var(--sched-border-light);
     position: relative;
