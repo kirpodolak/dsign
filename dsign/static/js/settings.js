@@ -49,7 +49,6 @@ export class SettingsManager {
             saveProfileBtn: document.getElementById('save-profile'),
             settingsEditor: document.getElementById('profile-settings-editor'),
             currentSettingsPanel: document.getElementById('current-settings-panel'),
-            mpvSettingsForm: document.getElementById('mpv-settings-form'),
             profilesGrid: document.getElementById('profiles-grid'),
             playlistAssignments: document.getElementById('playlist-assignments'),
             systemDashboard: document.getElementById('system-dashboard'),
@@ -62,11 +61,6 @@ export class SettingsManager {
             transcodeResolution: document.getElementById('transcode-resolution'),
             transcodeFps: document.getElementById('transcode-fps'),
             idleLogoRotate: document.getElementById('idle-logo-rotate'),
-            mpvAdvancedBackdrop: document.getElementById('mpv-advanced-backdrop'),
-            btnMpvAdvanced: document.getElementById('btn-mpv-advanced'),
-            mpvAdvancedSave: document.getElementById('mpv-advanced-save'),
-            mpvAdvancedCancel: document.getElementById('mpv-advanced-cancel'),
-            mpvAdvancedClose: document.getElementById('mpv-advanced-close'),
             scheduleTimezoneSelect: document.getElementById('schedule-timezone-select'),
             scheduleNtpServer: document.getElementById('schedule-ntp-server'),
             scheduleNtpSyncBtn: document.getElementById('schedule-ntp-sync-btn'),
@@ -78,7 +72,6 @@ export class SettingsManager {
             currentProfile: null,
             currentSettings: {},
             playlists: [],
-            settingsSchema: {},
             systemStatus: null,
             systemServicesStatus: null,
             systemPollTimer: null,
@@ -129,18 +122,16 @@ export class SettingsManager {
         try {
             await Promise.all([
                 this.loadCurrentSettings(),
-                this.loadSettingsSchema(),
                 this.loadIdleLogoRotation().catch(() => 0),
                 this.loadScheduleTimezones().catch(() => []),
             ]);
-            this.performance.mark('settings-schema-current-loaded');
+            this.performance.mark('settings-current-loaded');
 
             this.renderStatusDashboardSkeleton();
             await this.refreshSystemStatus({ startPolling: true }).catch(() => {});
             this.performance.mark('system-status-loaded');
             await this.refreshSystemServicesStatus().catch(() => {});
             this._bindVolumeKnob();
-            this.renderSettingsForm();
             this.renderScheduleTimeControls();
             this.performance.mark('settings-rendered');
             this.setupEventListeners();
@@ -874,28 +865,6 @@ export class SettingsManager {
         }
     }
 
-    async loadSettingsSchema() {
-        try {
-            const response = await fetch('/api/settings/schema');
-            if (!response.ok) throw new Error('Failed to load settings schema');
-            
-            const data = await response.json();
-            if (data.success) {
-                this.state.settingsSchema = data.schema && typeof data.schema === 'object' 
-                    ? data.schema 
-                    : {};
-                return this.state.settingsSchema;
-            } else {
-                throw new Error(data.error || 'Invalid schema data');
-            }
-        } catch (error) {
-            console.error('Error loading settings schema:', error);
-            showAlert('Failed to load settings schema', 'error');
-            this.state.settingsSchema = {};
-            return {};
-        }
-    }
-
     applyGlobalSettingsToControls() {
         // Display preset (global)
         const preset = this.state.currentSettings?.display?.hdmi_mode_preset || 'auto';
@@ -940,121 +909,8 @@ export class SettingsManager {
         }
     }
 
-    renderSettingsForm() {
-        const container = this.elements.mpvSettingsForm;
-        const advBtn = this.elements.btnMpvAdvanced;
-        if (!container) return;
-
-        container.innerHTML = '';
-
-        if (!this.state.settingsSchema || Object.keys(this.state.settingsSchema).length === 0) {
-            if (advBtn) advBtn.hidden = true;
-            return;
-        }
-
-        if (advBtn) advBtn.hidden = false;
-
-        for (const [key, setting] of Object.entries(this.state.settingsSchema)) {
-            if (!setting || typeof setting !== 'object') continue;
-
-            const wrapper = document.createElement('div');
-            wrapper.className = 'form-group';
-
-            const label = document.createElement('label');
-            label.textContent = setting.label || key;
-            label.htmlFor = `setting-${key}`;
-            wrapper.appendChild(label);
-
-            let input;
-            let currentValue = this.state.currentSettings[key] ?? setting.default;
-            if (setting.type === 'number' && (currentValue === '' || currentValue === undefined)) {
-                currentValue = setting.default ?? '';
-            }
-
-            switch (setting.type) {
-                case 'select':
-                    input = document.createElement('select');
-                    if (Array.isArray(setting.options)) {
-                        const labels = setting.option_labels && typeof setting.option_labels === 'object'
-                            ? setting.option_labels
-                            : {};
-                        setting.options.forEach(opt => {
-                            const option = document.createElement('option');
-                            option.value = opt;
-                            option.textContent = labels[opt] != null ? String(labels[opt]) : String(opt);
-                            option.selected = opt === currentValue;
-                            input.appendChild(option);
-                        });
-                    }
-                    break;
-
-                case 'boolean':
-                    input = document.createElement('input');
-                    input.type = 'checkbox';
-                    input.checked = Boolean(currentValue);
-                    break;
-
-                case 'range': {
-                    input = document.createElement('input');
-                    input.type = 'range';
-                    input.min = setting.min || 0;
-                    input.max = setting.max || 100;
-                    input.step = setting.step || 1;
-                    const rv =
-                        currentValue != null && currentValue !== ''
-                            ? currentValue
-                            : (setting.default ?? setting.min ?? 0);
-                    input.value = rv;
-
-                    const valueLabel = document.createElement('span');
-                    valueLabel.className = 'range-value';
-                    valueLabel.textContent = rv;
-                    input.addEventListener('input', () => {
-                        valueLabel.textContent = input.value;
-                    });
-                    wrapper.appendChild(valueLabel);
-                    break;
-                }
-
-                default:
-                    input = document.createElement('input');
-                    input.type = 'text';
-                    input.value =
-                        currentValue != null && currentValue !== '' ? String(currentValue) : '';
-            }
-
-            input.id = `setting-${key}`;
-            input.dataset.settingKey = key;
-            if (setting.type === 'number') {
-                input.type = 'number';
-            }
-            wrapper.appendChild(input);
-            container.appendChild(wrapper);
-        }
-    }
-
-    _closeMpvAdvancedModal() {
-        const bd = this.elements.mpvAdvancedBackdrop;
-        if (bd) bd.hidden = true;
-        document.removeEventListener('keydown', this._mpvAdvancedEscHandler);
-    }
-
-    async _openMpvAdvancedModal() {
-        await this.loadCurrentSettings().catch(() => {});
-        this.applyGlobalSettingsToControls();
-        this.renderSettingsForm();
-        const bd = this.elements.mpvAdvancedBackdrop;
-        if (bd) bd.hidden = false;
-        this._mpvAdvancedEscHandler = (ev) => {
-            if (ev.key === 'Escape') this._closeMpvAdvancedModal();
-        };
-        document.addEventListener('keydown', this._mpvAdvancedEscHandler);
-    }
-
     // Event handlers
     setupEventListeners() {
-        this.elements.mpvSettingsForm?.addEventListener('submit', (e) => e.preventDefault());
-
         document.addEventListener('dsign:language-changed', () => {
             applyI18n();
             try {
@@ -1064,17 +920,6 @@ export class SettingsManager {
             } catch (e) {
                 console.warn(e);
             }
-        });
-
-        this.elements.btnMpvAdvanced?.addEventListener('click', () => {
-            this._openMpvAdvancedModal().catch((err) => console.error(err));
-        });
-        this.elements.mpvAdvancedCancel?.addEventListener('click', () => this._closeMpvAdvancedModal());
-        this.elements.mpvAdvancedClose?.addEventListener('click', () => this._closeMpvAdvancedModal());
-        this.elements.mpvAdvancedSave?.addEventListener('click', () => this.handleMpvAdvancedSave());
-
-        this.elements.mpvAdvancedBackdrop?.addEventListener('click', (e) => {
-            if (e.target === this.elements.mpvAdvancedBackdrop) this._closeMpvAdvancedModal();
         });
 
         this.elements.applyDisplayModeBtn?.addEventListener('click', () => this.handleApplyDisplayMode());
@@ -1420,41 +1265,6 @@ export class SettingsManager {
         }
     }
 
-    async handleSaveProfile() {
-        const name = this.elements.profileNameInput?.value.trim();
-        const type = this.elements.profileTypeSelect?.value;
-
-        if (!name) {
-            return showAlert('Please enter profile name', 'warning');
-        }
-
-        try {
-            const settings = this.collectSettingsFromForm();
-            const response = await fetch('/api/profiles', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': getCSRFToken()
-                },
-                body: JSON.stringify({ name, type, settings })
-            });
-            
-            const result = await response.json();
-            if (result.success) {
-                showAlert('Profile saved successfully', 'success');
-                this.elements.profileNameInput.value = '';
-                await this.loadProfiles();
-                this.renderProfileSelects();
-                this.renderProfileGrid();
-            } else {
-                throw new Error(result.error || 'Failed to save profile');
-            }
-        } catch (error) {
-            console.error('Error saving profile:', error);
-            showAlert(error.message, 'error');
-        }
-    }
-
     async handleEditProfile(e) {
         const profileId = e.target.dataset.id;
         const profile = this.state.profiles.find(p => p && p.id == profileId);
@@ -1493,50 +1303,9 @@ export class SettingsManager {
         }
     }
 
-    async handleMpvAdvancedSave() {
-        try {
-            const settings = this.collectSettingsFromForm();
-            const response = await fetch('/api/settings/mpv/global', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': getCSRFToken(),
-                },
-                credentials: 'include',
-                body: JSON.stringify(settings),
-            });
-            const result = await response.json().catch(() => ({}));
-            if (!response.ok || !result.success) {
-                throw new Error(result.error || `HTTP ${response.status}`);
-            }
-            showAlert('Global MPV options saved', 'success');
-            await this.loadCurrentSettings();
-            this.applyGlobalSettingsToControls();
-            this.renderSettingsForm();
-            this._closeMpvAdvancedModal();
-        } catch (error) {
-            console.error('Error saving global MPV settings:', error);
-            showAlert(error.message || 'Failed to save', 'error');
-        }
-    }
-
-    collectSettingsFromForm() {
-        const settings = {};
-        const inputs = this.elements.mpvSettingsForm?.querySelectorAll('[data-setting-key]') || [];
-
-        inputs.forEach(input => {
-            const key = input.dataset.settingKey;
-            if (key) {
-                settings[key] = input.type === 'checkbox' ? input.checked : input.value;
-            }
-        });
-
-        return settings;
-    }
-
     async handleApplyDisplayMode() {
         const preset = this.elements.displayModeSelect?.value || 'auto';
-        if (!confirm(`Apply display mode "${preset}"? The player screen will reload (Raspberry Pi will reboot).`)) return;
+        if (!confirm(`Apply display mode "${preset}"? The player screen will briefly reload.`)) return;
 
         try {
             this.elements.applyDisplayModeBtn.disabled = true;

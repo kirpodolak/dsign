@@ -8,12 +8,7 @@
 
 {% block content %}
 <div class="settings-container">
-    <!-- Status panel (kept in its original visual form) -->
-    <section class="settings-panel current-settings-panel" aria-labelledby="settings-status-heading">
-        <div class="settings-panel-heading-row">
-            <h2 id="settings-status-heading" data-i18n="settings_status_h">Status</h2>
-            <button type="button" id="btn-mpv-advanced" class="btn-mpv-advanced" data-i18n="btn_advanced_mpv">Advanced MPV…</button>
-        </div>
+    <section class="settings-panel current-settings-panel" aria-label="System status">
         <div id="current-profile-indicator" class="profile-indicator" hidden></div>
         <div id="system-dashboard" class="status-dashboard">
             <!-- Filled by JS -->
@@ -66,6 +61,18 @@
                 <input type="hidden" id="idle-logo-rotate" value="0">
                 <p class="settings-field__hint" data-i18n="settings_idle_screen_hint">Orientation of the idle logo on screen.</p>
             </div>
+
+            <div class="settings-field">
+                <label class="settings-field__label" data-i18n="settings_preview_auto">Auto screen preview</label>
+                <div class="segmented" data-seg="preview_auto_interval_sec">
+                    <button type="button" class="segmented-btn" data-value="0" data-i18n="value_off">Off</button>
+                    <button type="button" class="segmented-btn" data-value="300">5 min</button>
+                    <button type="button" class="segmented-btn" data-value="600">10 min</button>
+                    <button type="button" class="segmented-btn" data-value="900">15 min</button>
+                </div>
+                <input type="hidden" id="preview-auto-select" value="0">
+                <p class="settings-field__hint" data-i18n="settings_preview_auto_hint">Periodic screenshot capture for the web dashboard preview.</p>
+            </div>
         </div>
     </section>
 
@@ -86,18 +93,6 @@
                     <button type="button" id="schedule-ntp-sync-btn" class="submit-btn submit-btn--secondary" data-i18n="settings_ntp_sync_btn">Sync time</button>
                 </div>
                 <p class="settings-field__hint" data-i18n="settings_schedule_time_hint">Schedule grid uses this timezone.</p>
-            </div>
-
-            <div class="settings-field">
-                <label class="settings-field__label" data-i18n="settings_preview_auto">Auto screen preview</label>
-                <div class="segmented" data-seg="preview_auto_interval_sec">
-                    <button type="button" class="segmented-btn" data-value="0" data-i18n="value_off">Off</button>
-                    <button type="button" class="segmented-btn" data-value="300">5 min</button>
-                    <button type="button" class="segmented-btn" data-value="600">10 min</button>
-                    <button type="button" class="segmented-btn" data-value="900">15 min</button>
-                </div>
-                <input type="hidden" id="preview-auto-select" value="0">
-                <p class="settings-field__hint" data-i18n="settings_preview_auto_hint">Periodic screenshot capture for the web dashboard preview.</p>
             </div>
 
             <div class="settings-field">
@@ -145,24 +140,6 @@
             </button>
         </div>
     </section>
-
-    <div id="mpv-advanced-backdrop" class="mpv-advanced-backdrop" hidden>
-        <div class="mpv-advanced-dialog" role="dialog" aria-modal="true" aria-labelledby="mpv-advanced-title">
-            <button type="button" class="mpv-advanced-close" id="mpv-advanced-close" aria-label="Close">&times;</button>
-            <h3 id="mpv-advanced-title">Global MPV options</h3>
-            <p class="mpv-advanced-warn">
-                Experimental options applied to the running player (global). Wrong values can break video or audio.
-                Use at your own risk. Volume is controlled from the Status card, not here.
-            </p>
-            <form id="mpv-settings-form">
-                <!-- Populated dynamically -->
-            </form>
-            <div class="mpv-advanced-actions">
-                <button type="button" id="mpv-advanced-save" class="submit-btn">Save &amp; close</button>
-                <button type="button" id="mpv-advanced-cancel" class="submit-btn submit-btn--secondary">Cancel</button>
-            </div>
-        </div>
-    </div>
 </div>
 
 <!-- Error Modal -->

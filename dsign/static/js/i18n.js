@@ -253,11 +253,6 @@ const CATALOG = {
     deselect_all: 'Снять выбор',
     delete_selected: 'Удалить выбранные',
     preview_close: 'Закрыть',
-    settings_status_h: 'Состояние',
-    settings_playback_h: 'Воспроизведение плейлистов',
-    settings_playback_lead:
-      'Включите «Переопределение» для настроек по плейлисту. Сохраняется автоматически. Выключите, чтобы вернуться к умолчанию.',
-    btn_advanced_mpv: 'Расширенные MPV…',
     settings_schedule_time_h: 'Расписание и часы',
     settings_timezone_label: 'Часовой пояс',
     settings_ntp_server_label: 'NTP-сервер',
@@ -605,11 +600,6 @@ const CATALOG = {
     deselect_all: 'Deselect All',
     delete_selected: 'Delete Selected',
     preview_close: 'Close preview',
-    settings_status_h: 'Status',
-    settings_playback_h: 'Playlist playback settings',
-    settings_playback_lead:
-      'Toggle Override to customize playback per playlist. Changes save automatically. Turn Override off to return to default.',
-    btn_advanced_mpv: 'Advanced MPV…',
     settings_schedule_time_h: 'Schedule & clock',
     settings_timezone_label: 'Timezone',
     settings_ntp_server_label: 'NTP server',
