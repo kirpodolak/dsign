@@ -65,11 +65,13 @@ function isoDate(d) {
 function computeSlotHeight() {
     if (typeof window === 'undefined') return 22;
     const body = els.timelineSlots?.parentElement;
-    if (body && body.clientHeight > 200) {
-        return Math.max(MIN_SLOT_HEIGHT, Math.min(MAX_SLOT_HEIGHT, (body.clientHeight - 17) / 24));
+    if (body && body.clientHeight > 100) {
+        const endCap = els.timelineHours?.querySelector('.timeline-hour--end');
+        const endCapHeight = endCap ? endCap.offsetHeight || 16 : 16;
+        const usable = Math.max(0, body.clientHeight - endCapHeight - 1);
+        return Math.max(MIN_SLOT_HEIGHT, Math.min(MAX_SLOT_HEIGHT, Math.floor(usable / 24)));
     }
-    const available = window.innerHeight - 284;
-    return Math.max(MIN_SLOT_HEIGHT, Math.min(30, available / 24));
+    return slotHeight || 22;
 }
 
 function minHeightPx() {
@@ -1346,6 +1348,15 @@ export function initSchedule(options = {}) {
             if (isVisible && viewMode === 'week' && !dragState && !resizeState) renderGrid();
         }, 120);
     });
+
+    const timelineBody = els.timelineSlots?.parentElement;
+    if (timelineBody && typeof ResizeObserver !== 'undefined') {
+        const observer = new ResizeObserver(() => {
+            if (!isVisible || viewMode !== 'week' || dragState || resizeState) return;
+            if (computeSlotHeight() !== slotHeight) renderGrid();
+        });
+        observer.observe(timelineBody);
+    }
 }
 
 export async function showScheduleView() {
@@ -1353,6 +1364,9 @@ export async function showScheduleView() {
     try {
         await reloadCurrentView();
         startProgressTimer();
+        requestAnimationFrame(() => {
+            if (isVisible && viewMode === 'week' && !dragState && !resizeState) renderGrid();
+        });
     } catch (err) {
         showError(err.message || 'Failed to load schedule');
     }
