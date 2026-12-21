@@ -536,12 +536,11 @@ def _strip_netplan_connection(
 
 
 def _detach_netplan_connection(conn_name: str) -> str:
-    """Move a netplan-owned /run profile into /etc so nmcli edits are not overwritten by netplan."""
+    """Replace a netplan-owned /run profile with an NM-managed profile so netplan stops resetting IPv4."""
     kf = _find_netplan_keyfile(conn_name)
     if kf is None or not os.access(kf, os.R_OK):
         return conn_name
-    nm_etc_dir = Path(os.environ.get("DSIGN_NM_ETC_DIR", "/etc/NetworkManager/system-connections"))
-    if not nm_etc_dir.is_dir() or not os.access(nm_etc_dir, os.W_OK):
+    if not os.access("/etc/netplan", os.W_OK) and not os.environ.get("DSIGN_NETPLAN_DIR"):
         return conn_name
 
     try:
@@ -549,6 +548,8 @@ def _detach_netplan_connection(conn_name: str) -> str:
         parser.optionxform = str
         parser.read(kf, encoding="utf-8")
         if "connection" not in parser:
+            return conn_name
+        if parser.has_section("802-1x"):
             return conn_name
 
         conn_sec = parser["connection"]
@@ -566,17 +567,32 @@ def _detach_netplan_connection(conn_name: str) -> str:
         else:
             base_name = conn_name
         new_name = _unique_connection_name(base_name, conn_name)
-        new_uuid = str(uuid.uuid4())
 
-        conn_sec["id"] = new_name
-        conn_sec["uuid"] = new_uuid
+        if conn_type == "wifi":
+            if not ssid:
+                return conn_name
+            hidden = parser.get("wifi", "hidden", fallback="false").strip().lower() in ("1", "true", "yes")
+            key_mgmt = parser.get("wifi-security", "key-mgmt", fallback="").strip()
+            psk = parser.get("wifi-security", "psk", fallback="")
+            add_args = ["connection", "add", "type", "wifi", "con-name", new_name, "ssid", ssid]
+            if ifname:
+                add_args += ["ifname", ifname]
+            add_args += ["--", "connection.autoconnect", "yes", "wifi.hidden", "yes" if hidden else "no"]
+            if key_mgmt and key_mgmt != "none":
+                add_args += ["wifi-sec.key-mgmt", key_mgmt]
+                if psk:
+                    add_args += ["wifi-sec.psk", psk]
+        elif conn_type == "ethernet":
+            add_args = ["connection", "add", "type", "ethernet", "con-name", new_name]
+            if ifname:
+                add_args += ["ifname", ifname]
+            add_args += ["--", "connection.autoconnect", "yes"]
+        else:
+            return conn_name
 
-        dest = nm_etc_dir / f"{new_uuid}.nmconnection"
-        tmp = nm_etc_dir / f".{new_uuid}.nmconnection.tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            parser.write(fh, space_around_delimiters=False)
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, dest)
+        add_ok, _out, _err = run_nmcli(add_args, timeout_sec=15)
+        if not add_ok:
+            return conn_name
 
         _strip_netplan_connection(conn_name, old_uuid, conn_type, ifname, ssid)
         run_nmcli(["connection", "reload"], timeout_sec=10)

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
 import pytest
 
 from dsign.services import network_manager as nm
@@ -240,14 +238,11 @@ def test_apply_ipv4_retries_when_netplan_restores_stale_config(monkeypatch):
 
 
 def test_detach_netplan_connection_creates_native_profile_and_strips_yaml(monkeypatch, tmp_path):
-    import uuid
     import yaml
 
     run_dir = tmp_path / "run"
-    etc_dir = tmp_path / "etc"
     netplan_dir = tmp_path / "netplan"
     run_dir.mkdir()
-    etc_dir.mkdir()
     netplan_dir.mkdir()
 
     old_uuid = "cd81ee54-e316-3c82-9542-89b60bdb3a99"
@@ -303,7 +298,6 @@ def test_detach_netplan_connection_creates_native_profile_and_strips_yaml(monkey
     )
 
     monkeypatch.setenv("DSIGN_NM_RUN_DIR", str(run_dir))
-    monkeypatch.setenv("DSIGN_NM_ETC_DIR", str(etc_dir))
     monkeypatch.setenv("DSIGN_NETPLAN_DIR", str(netplan_dir))
     monkeypatch.setattr(nm.shutil, "which", lambda cmd: "/usr/sbin/netplan" if cmd == "netplan" else None)
 
@@ -329,18 +323,12 @@ def test_detach_netplan_connection_creates_native_profile_and_strips_yaml(monkey
     new_name = nm._detach_netplan_connection("netplan-wlp0s20f3-Stream")
     assert new_name == "Stream"
 
-    keyfiles = list(etc_dir.glob("*.nmconnection"))
-    assert len(keyfiles) == 1
-    new_uuid = keyfiles[0].stem
-    assert uuid.UUID(new_uuid)
-    assert new_uuid != old_uuid
-    if os.name == "posix":
-        assert (keyfiles[0].stat().st_mode & 0o777) == 0o600
-    text = keyfiles[0].read_text(encoding="utf-8")
-    assert "id=Stream" in text
-    assert f"uuid={new_uuid}" in text
-    assert "psk=123456789" in text
-    assert "hidden=true" in text
+    add_cmd = next(c for c in calls if c[:2] == ["connection", "add"])
+    assert add_cmd[:6] == ["connection", "add", "type", "wifi", "con-name", "Stream"]
+    assert "ifname" in add_cmd and "wlp0s20f3" in add_cmd
+    assert "wifi-sec.psk" in add_cmd and "123456789" in add_cmd
+    assert "wifi.hidden" in add_cmd and "yes" in add_cmd
+    assert calls.index(add_cmd) < calls.index(["connection", "reload"])
 
     for name in ("00-installer-config.yaml", f"90-NM-{old_uuid}.yaml"):
         p = netplan_dir / name
@@ -355,19 +343,49 @@ def test_detach_netplan_connection_creates_native_profile_and_strips_yaml(monkey
     assert ["connection", "reload"] in calls
 
 
+def test_detach_netplan_connection_keeps_original_when_add_fails(monkeypatch, tmp_path):
+    run_dir = tmp_path / "run"
+    netplan_dir = tmp_path / "netplan"
+    run_dir.mkdir()
+    netplan_dir.mkdir()
+    old_uuid = "11111111-2222-3333-4444-555555555555"
+    (run_dir / f"netplan-NM-{old_uuid}-Stream.nmconnection").write_text(
+        f"[connection]\nid=Stream\ntype=wifi\nuuid={old_uuid}\ninterface-name=wlp0s20f3\n\n[wifi]\nssid=Stream\n",
+        encoding="utf-8",
+    )
+    original_yaml = "network:\n  version: 2\n  wifis:\n    wlp0s20f3:\n      dhcp4: true\n"
+    (netplan_dir / "00-installer-config.yaml").write_text(original_yaml, encoding="utf-8")
+
+    monkeypatch.setenv("DSIGN_NM_RUN_DIR", str(run_dir))
+    monkeypatch.setenv("DSIGN_NETPLAN_DIR", str(netplan_dir))
+
+    def fake_run(args, timeout_sec=20):
+        if args[:4] == ["-t", "-f", "connection.uuid", "connection"]:
+            return True, f"connection.uuid:{old_uuid}", ""
+        if args[:3] == ["-t", "-f", "NAME"]:
+            return True, "Stream", ""
+        if args[:2] == ["connection", "add"]:
+            return False, "", "insufficient privileges"
+        return True, "", ""
+
+    monkeypatch.setattr(nm, "run_nmcli", fake_run)
+    assert nm._detach_netplan_connection("Stream") == "Stream"
+    assert (netplan_dir / "00-installer-config.yaml").read_text(encoding="utf-8") == original_yaml
+    assert not (netplan_dir / "00-installer-config.yaml.dsign-bak").exists()
+
+
 def test_apply_ipv4_detaches_netplan_profile_before_modify(monkeypatch, tmp_path):
     run_dir = tmp_path / "run"
-    etc_dir = tmp_path / "etc"
+    netplan_dir = tmp_path / "netplan"
     run_dir.mkdir()
-    etc_dir.mkdir()
+    netplan_dir.mkdir()
     old_uuid = "11111111-2222-3333-4444-555555555555"
     (run_dir / f"netplan-NM-{old_uuid}-Stream.nmconnection").write_text(
         f"[connection]\nid=Stream\ntype=wifi\nuuid={old_uuid}\ninterface-name=wlp0s20f3\n\n[wifi]\nssid=Stream\n",
         encoding="utf-8",
     )
     monkeypatch.setenv("DSIGN_NM_RUN_DIR", str(run_dir))
-    monkeypatch.setenv("DSIGN_NM_ETC_DIR", str(etc_dir))
-    monkeypatch.setenv("DSIGN_NETPLAN_DIR", str(tmp_path / "no-netplan"))
+    monkeypatch.setenv("DSIGN_NETPLAN_DIR", str(netplan_dir))
     monkeypatch.setattr(nm.time, "sleep", lambda _s: None)
 
     calls = []
@@ -388,8 +406,6 @@ def test_apply_ipv4_detaches_netplan_profile_before_modify(monkeypatch, tmp_path
         {"method": "manual", "address": "172.16.0.170", "prefix": 21, "gateway": "172.16.0.1", "dns": ["172.16.0.12"]},
     )
     assert ok is True, msg
+    assert any(c[:2] == ["connection", "add"] for c in calls)
     assert any(c[:3] == ["connection", "modify", "Stream"] for c in calls)
     assert ["connection", "up", "Stream"] in calls
-    keyfiles = list(etc_dir.glob("*.nmconnection"))
-    assert len(keyfiles) == 1
-    assert keyfiles[0].stem != old_uuid
