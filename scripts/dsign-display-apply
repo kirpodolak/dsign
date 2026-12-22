@@ -185,16 +185,21 @@ def _hdmi_connectors(dbg_card: Path) -> List[Path]:
     )
 
 
+def _sys_connector(sys_card: Path, conn_name: str) -> Path:
+    # sysfs layout is flat: /sys/class/drm/card1-HDMI-A-1 (dash, not subdir).
+    return sys_card.parent / f"{sys_card.name}-{conn_name}"
+
+
 def _edid_size(sys_card: Path, conn_name: str) -> int:
     try:
-        return (sys_card / conn_name / "edid").stat().st_size
+        return (_sys_connector(sys_card, conn_name) / "edid").stat().st_size
     except OSError:
         return 0
 
 
 def _conn_status(sys_card: Path, conn_name: str) -> str:
     try:
-        return (sys_card / conn_name / "status").read_text().strip()
+        return (_sys_connector(sys_card, conn_name) / "status").read_text().strip()
     except OSError:
         return "unknown"
 

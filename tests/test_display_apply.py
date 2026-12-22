@@ -26,7 +26,9 @@ def display_apply():
 def _make_conn(
     root: Path, card: str, name: str, edid_bytes: int = 0, status: str = "disconnected"
 ) -> tuple[Path, Path]:
-    sys_conn = root / "sys" / card / name
+    # Real sysfs layout is flat: /sys/class/drm/card1-HDMI-A-1/
+    (root / "sys" / card).mkdir(parents=True, exist_ok=True)
+    sys_conn = root / "sys" / f"{card}-{name}"
     dbg_conn = root / "dbg" / card.removeprefix("card") / name
     sys_conn.mkdir(parents=True, exist_ok=True)
     dbg_conn.mkdir(parents=True, exist_ok=True)
