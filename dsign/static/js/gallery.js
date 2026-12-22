@@ -66,8 +66,12 @@ const GALLERY_CONFIG = {
   folderListPanel: '#gallery-folder-list-panel',
   folderListScroller: '#gallery-folder-list-scroller',
   folderListCard: '#gallery-folder-list-card',
-  newFolderNameInput: '#gallery-new-folder-name',
   createFolderBtn: '#gallery-create-folder-btn',
+  folderModal: '#gallery-folder-modal',
+  folderModalTitle: '#gallery-folder-modal-title',
+  folderModalInput: '#gallery-folder-modal-input',
+  folderModalConfirm: '#gallery-folder-modal-confirm',
+  folderModalCancel: '#gallery-folder-modal-cancel',
   viewAllBtn: '#gallery-view-all',
   viewByFolderBtn: '#gallery-view-by-folder',
   moveSelectedBtn: '#gallery-move-selected-btn',
@@ -1010,7 +1014,7 @@ class MediaGallery {
       addLinkBtn.addEventListener('click', async () => {
         const url = String(linkInput.value || '').trim();
         if (!url) {
-          window.App?.Alerts?.show?.('Please paste a VK Video or Rutube link', 'warning');
+          window.App?.Alerts?.show?.(t('ext_paste_link', getUiLang()), 'warning');
           return;
         }
         addLinkBtn.disabled = true;
@@ -1022,10 +1026,7 @@ class MediaGallery {
               'X-CSRFToken': document.querySelector('input[name="csrf_token"]')?.value
             },
             credentials: 'include',
-            body: JSON.stringify({
-              url,
-              type: document.querySelector('#external-type')?.value || 'video',
-            }),
+            body: JSON.stringify({ url }),
           });
           const data = await resp.json().catch(() => ({}));
           if (!resp.ok || !data?.success) {
@@ -1065,15 +1066,25 @@ class MediaGallery {
       this.elements.groupSelect.addEventListener('change', () => this.renderGallery(this.currentFiles));
     }
 
-    if (this.elements.createFolderBtn && this.elements.newFolderNameInput) {
-      this.elements.createFolderBtn.addEventListener('click', () => this._createFolderFromInput());
-      this.elements.newFolderNameInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          this._createFolderFromInput();
-        }
-      });
+    if (this.elements.createFolderBtn) {
+      this.elements.createFolderBtn.addEventListener('click', () => this._openFolderModal('create'));
     }
+
+    if (this.elements.folderModalConfirm) {
+      this.elements.folderModalConfirm.addEventListener('click', () => this._submitFolderModal());
+    }
+    if (this.elements.folderModalCancel) {
+      this.elements.folderModalCancel.addEventListener('click', () => this._closeFolderModal());
+    }
+    this.elements.folderModal
+      ?.querySelector('[data-gallery-folder-dismiss]')
+      ?.addEventListener('click', () => this._closeFolderModal());
+    this.elements.folderModalInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this._submitFolderModal();
+      }
+    });
 
     this._initFolderNavDelegation();
     this._bindFolderScrollHints();
@@ -1527,13 +1538,55 @@ class MediaGallery {
     this._scheduleFolderScrollHintsSync();
   }
 
-  async _renameFolder(folderId, currentName) {
+  _openFolderModal(mode, folderId = null, currentName = '') {
     const lang = getUiLang();
-    const next = window.prompt(t('gallery_folder_rename_prompt', lang), currentName || '');
-    if (next == null) return;
-    const name = String(next).trim();
-    if (!name || name === currentName) return;
+    const modal = this.elements.folderModal;
+    if (!modal) return;
+    this._folderModalState = { mode, folderId };
+    if (this.elements.folderModalTitle) {
+      this.elements.folderModalTitle.textContent = mode === 'rename'
+        ? t('gallery_folder_modal_rename_title', lang)
+        : t('gallery_folder_modal_create_title', lang);
+    }
+    if (this.elements.folderModalInput) {
+      this.elements.folderModalInput.value = mode === 'rename' ? (currentName || '') : '';
+    }
+    modal.hidden = false;
+    setTimeout(() => {
+      this.elements.folderModalInput?.focus();
+      if (mode === 'rename') this.elements.folderModalInput?.select?.();
+    }, 30);
+  }
+
+  _closeFolderModal() {
+    if (this.elements.folderModal) this.elements.folderModal.hidden = true;
+    this._folderModalState = null;
+  }
+
+  async _submitFolderModal() {
+    const state = this._folderModalState;
+    const name = String(this.elements.folderModalInput?.value || '').trim();
+    const lang = getUiLang();
+    if (!name) {
+      window.App?.Alerts?.show?.(t('gallery_new_folder_ph', lang), 'warning');
+      return;
+    }
+    if (state?.mode === 'rename' && state.folderId != null) {
+      this._closeFolderModal();
+      await this._renameFolderSubmit(state.folderId, name);
+    } else {
+      this._closeFolderModal();
+      await this._createFolderSubmit(name);
+    }
+  }
+
+  _renameFolder(folderId, currentName) {
+    this._openFolderModal('rename', folderId, currentName || '');
+  }
+
+  async _renameFolderSubmit(folderId, name) {
     const csrf = this._getCsrf();
+    const lang = getUiLang();
     try {
       const res = await fetch(`/api/media/folders/${folderId}`, {
         method: 'PATCH',
@@ -1590,14 +1643,8 @@ class MediaGallery {
     }
   }
 
-  async _createFolderFromInput() {
-    const inp = this.elements.newFolderNameInput;
-    const name = String(inp?.value || '').trim();
+  async _createFolderSubmit(name) {
     const lang = getUiLang();
-    if (!name) {
-      window.App?.Alerts?.show?.(t('gallery_new_folder_ph', lang), 'warning');
-      return;
-    }
     const csrf = this._getCsrf();
     try {
       const res = await fetch('/api/media/folders', {
@@ -1614,7 +1661,6 @@ class MediaGallery {
       if (!res.ok || !data?.success) {
         throw new Error(data?.error || `HTTP ${res.status}`);
       }
-      if (inp) inp.value = '';
       window.App?.Alerts?.show?.(t('gallery_folder_created', lang), 'success');
       const newId = data.folder?.id;
       if (this.viewMode === 'by_folder' && newId != null) {

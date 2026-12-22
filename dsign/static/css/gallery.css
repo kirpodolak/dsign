@@ -86,6 +86,50 @@ body.page-gallery .app-main {
     transition: opacity 0.2s ease;
 }
 
+/* Single full-height folders card: header with title + create icon,
+   list fills all remaining space. */
+.gallery-folder-column__list-card {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+.gallery-folder-column__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex: 0 0 auto;
+}
+.gallery-folder-add-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid rgba(148, 163, 184, 0.4);
+    border-radius: 8px;
+    background: rgba(74, 107, 255, 0.08);
+    color: #4a6bff;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+.gallery-folder-add-btn:hover {
+    background: rgba(74, 107, 255, 0.16);
+    border-color: rgba(74, 107, 255, 0.5);
+}
+.gallery-folder-modal__input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    border-radius: 8px;
+    font-size: 14px;
+    background: #fff;
+}
+}
+
 .gallery-folder-column--inactive {
     opacity: 0.42;
     pointer-events: none;
@@ -134,11 +178,9 @@ body.page-gallery .app-main {
 .gallery-folder-list-scroller {
     position: relative;
     z-index: 1;
-    flex: 0 0 var(--gallery-folder-list-h);
+    flex: 1 1 auto;
     box-sizing: border-box;
     width: 100%;
-    height: var(--gallery-folder-list-h);
-    max-height: var(--gallery-folder-list-h);
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;

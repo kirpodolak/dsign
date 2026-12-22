@@ -11,15 +11,17 @@
 {% block content %}
   <div class="gallery-shell">
     <aside class="gallery-folder-column" id="gallery-folder-column" aria-label="Folders">
-      <div class="gallery-side__card gallery-folder-column__create" id="gallery-folder-create-card">
-        <div class="gallery-side__title" data-i18n="gallery_new_folder_card_title">Новая папка</div>
-        <div class="gallery-folder-create">
-          <input type="text" id="gallery-new-folder-name" class="gallery-folder-create__input" maxlength="255" data-i18n-placeholder="gallery_new_folder_ph" placeholder="Имя папки">
-          <button type="button" id="gallery-create-folder-btn" class="btn primary" data-i18n="gallery_create_folder">Создать папку</button>
-        </div>
-      </div>
       <div class="gallery-side__card gallery-folder-column__list-card" id="gallery-folder-list-card">
-        <div class="gallery-side__title" data-i18n="gallery_folders_list_title">Папки</div>
+        <div class="gallery-folder-column__head">
+          <div class="gallery-side__title" data-i18n="gallery_folders_list_title">Папки</div>
+          <button type="button" id="gallery-create-folder-btn" class="gallery-folder-add-btn" data-i18n-title="gallery_create_folder" data-i18n-aria="gallery_create_folder" title="Создать папку" aria-label="Создать папку">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+              <line x1="12" y1="11" x2="12" y2="17"></line>
+              <line x1="9" y1="14" x2="15" y2="14"></line>
+            </svg>
+          </button>
+        </div>
         <div class="gallery-folder-list-scroller" id="gallery-folder-list-scroller">
           <div id="gallery-folder-nav" class="gallery-folder-nav" role="navigation" aria-label="Folder list"></div>
         </div>
@@ -76,16 +78,12 @@
         <div class="gallery-side__title" data-i18n="gallery_add_link">Ссылка</div>
         <div class="controls controls--stack">
           <input type="url" id="external-url" data-i18n-placeholder="ext_placeholder" placeholder="…">
-          <select id="external-type" aria-label="Link type">
-            <option value="video">VK / Rutube</option>
-            <option value="web">Веб-страница (URL)</option>
-          </select>
           <button type="button" id="external-add-btn" class="btn primary">
             <span aria-hidden="true">🔗</span>
             <span data-i18n="btn_add">Добавить</span>
           </button>
           <div id="external-add-hint" class="gallery-side__hint" data-i18n="ext_hint">
-            VK Video, Rutube
+            VK Video, Rutube, web pages, direct media links — detected automatically
           </div>
         </div>
       </div>
@@ -108,6 +106,21 @@
       </div>
     </aside>
   </div>
+
+<div id="gallery-folder-modal" class="gallery-move-modal" role="dialog" aria-modal="true" aria-labelledby="gallery-folder-modal-title" hidden>
+  <div class="gallery-move-modal__backdrop" data-gallery-folder-dismiss="1"></div>
+  <div class="gallery-move-modal__panel">
+    <h2 id="gallery-folder-modal-title" class="gallery-move-modal__title"></h2>
+    <label class="gallery-move-modal__label" for="gallery-folder-modal-input">
+      <span data-i18n="gallery_folder_modal_name_label">Имя папки</span>
+    </label>
+    <input type="text" id="gallery-folder-modal-input" class="gallery-move-modal__select gallery-folder-modal__input" maxlength="255" data-i18n-placeholder="gallery_new_folder_ph" placeholder="Имя папки" autocomplete="off" spellcheck="false">
+    <div class="gallery-move-modal__actions">
+      <button type="button" id="gallery-folder-modal-cancel" class="btn secondary" data-i18n="btn_cancel">Отмена</button>
+      <button type="button" id="gallery-folder-modal-confirm" class="btn primary" data-i18n="btn_save">Сохранить</button>
+    </div>
+  </div>
+</div>
 
 <div id="gallery-move-modal" class="gallery-move-modal" role="dialog" aria-modal="true" aria-labelledby="gallery-move-modal-title" hidden>
   <div class="gallery-move-modal__backdrop" data-gallery-move-dismiss="1"></div>

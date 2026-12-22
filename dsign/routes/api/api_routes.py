@@ -90,7 +90,62 @@ def _schedule_thumbnail_generation(app, filename: str) -> None:
     executor.submit(_run)
 
 
+# ---- Auto folders by content type ---------------------------------------------
+# Lazily created when matching content appears; matched by name so manually
+# created folders with the same name are reused.
+
+AUTO_FOLDER_RUTUBE = "Rutube"
+AUTO_FOLDER_VKVIDEO = "VK Видео"
+AUTO_FOLDER_KIOSK = "Киоск"
+AUTO_FOLDER_IMAGES = "Изображения"
+AUTO_FOLDER_VIDEOS = "Видео"
+
+AUTO_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg", ".tif", ".tiff"}
+AUTO_VIDEO_EXTS = {
+    ".mp4", ".webm", ".avi", ".mov", ".mkv", ".m4v", ".mpg", ".mpeg",
+    ".wmv", ".flv", ".ts", ".m2ts", ".3gp",
+}
+
+
+def _ensure_media_folder(name: str) -> int:
+    from dsign.models import MediaFolder
+
+    row = db.session.query(MediaFolder).filter_by(name=name).first()
+    if row:
+        return int(row.id)
+    row = MediaFolder(name=name, created_at=int(time.time()))
+    db.session.add(row)
+    db.session.commit()
+    return int(row.id)
+
+
+def _auto_assign_storage_key(storage_key: str, folder_id: int, *, only_if_unset: bool = True) -> None:
+    from dsign.models import MediaItemMeta
+
+    row = db.session.get(MediaItemMeta, storage_key)
+    if row is not None:
+        if only_if_unset and row.folder_id is not None:
+            return
+        row.folder_id = folder_id
+        db.session.commit()
+    else:
+        db.session.add(MediaItemMeta(storage_key=storage_key, folder_id=folder_id))
+        db.session.commit()
+
+
+def _external_auto_folder_id(provider: str) -> int:
+    p = str(provider or "").strip().lower()
+    if p == "rutube":
+        return _ensure_media_folder(AUTO_FOLDER_RUTUBE)
+    if p == "vkvideo":
+        return _ensure_media_folder(AUTO_FOLDER_VKVIDEO)
+    if p == "webpage":
+        return _ensure_media_folder(AUTO_FOLDER_KIOSK)
+    return _ensure_media_folder(AUTO_FOLDER_VIDEOS)
+
+
 def _parse_sysfs_temp_millicelsius(raw: str) -> float | None:
+
     """
     sysfs thermal temp is usually millidegrees C (47234 -> 47.2°C).
     Broken zones emit huge signed millidegrees; dividing only when raw > 1000 turns
@@ -3463,6 +3518,18 @@ def init_api_routes(api_bp, services):
                 return jsonify({"success": False, "error": "external_media_service not available"}), 500
 
             row, created = svc.get_or_create(url, media_type=media_type)
+
+            # Auto-folder by content type: Rutube / VK Видео / Киоск / Видео.
+            try:
+                provider = str(getattr(row, "provider", "") or "")
+                folder_id = _external_auto_folder_id(provider)
+                _auto_assign_storage_key(f"ext-{row.id}", folder_id, only_if_unset=True)
+            except Exception as folder_err:
+                current_app.logger.warning(
+                    "Auto-folder assign failed for external media",
+                    extra={"url": url, "error": str(folder_err)},
+                )
+
             return jsonify(
                 {
                     "success": True,
@@ -3531,14 +3598,28 @@ def init_api_routes(api_bp, services):
             except Exception:
                 transcode_status = {}
 
-            if target_folder_id is not None and saved_files:
-                for fn in saved_files:
-                    row = db.session.get(MediaItemMeta, fn)
-                    if row:
-                        row.folder_id = target_folder_id
-                    else:
-                        db.session.add(MediaItemMeta(storage_key=fn, folder_id=target_folder_id))
-                db.session.commit()
+            if saved_files:
+                try:
+                    auto_folder_cache = {}
+                    for fn in saved_files:
+                        if target_folder_id is not None:
+                            _auto_assign_storage_key(fn, target_folder_id, only_if_unset=False)
+                            continue
+                        ext = os.path.splitext(str(fn))[1].lower()
+                        if ext in AUTO_IMAGE_EXTS:
+                            auto_name = AUTO_FOLDER_IMAGES
+                        elif ext in AUTO_VIDEO_EXTS:
+                            auto_name = AUTO_FOLDER_VIDEOS
+                        else:
+                            continue
+                        if auto_name not in auto_folder_cache:
+                            auto_folder_cache[auto_name] = _ensure_media_folder(auto_name)
+                        _auto_assign_storage_key(fn, auto_folder_cache[auto_name], only_if_unset=True)
+                except Exception as folder_err:
+                    current_app.logger.warning(
+                        "Auto-folder assign failed for upload",
+                        extra={"error": str(folder_err)},
+                    )
 
             return jsonify({
                 "success": True,
