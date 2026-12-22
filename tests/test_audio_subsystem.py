@@ -269,3 +269,25 @@ def test_save_global_mpv_audio_route_merges_existing_mpv_settings(tmp_path, null
     applied = mpv.update_settings.call_args[0][0]
     assert applied["ao"] == "alsa"
     assert applied["audio-device"] == "alsa/hdmi:CARD=PCH,DEV=0"
+
+
+def test_post_loadfile_props_apply_mute_before_unpause(tmp_path, null_logger, monkeypatch):
+    """Muted items must be silent from the first frame: mute precedes pause=no."""
+    mpv = MagicMock()
+    sent: List[Dict[str, Any]] = []
+    mpv._send_command.side_effect = lambda cmd, **kwargs: sent.append(cmd)
+    pm = _playlist_manager(null_logger, tmp_path, mpv=mpv)
+    pm._audio_route_applied_for_play = True
+    monkeypatch.setattr(pm, "_sync_settings_audio_route_to_mpv", lambda **kwargs: False)
+    monkeypatch.setattr(pm, "_sync_settings_volume_to_mpv", lambda: None)
+    monkeypatch.setattr(pm, "_kick_alsa_hardware_after_demuxer", lambda: None)
+    monkeypatch.setattr(pm, "_ensure_mpv_alsa_pcm_open", lambda: None)
+    monkeypatch.setattr(pm, "_log_mpv_audio_state", lambda **kwargs: None)
+
+    pm._apply_post_loadfile_playback_props(muted=True)
+
+    flat = [c.get("command") for c in sent]
+    mute_idx = next(i for i, c in enumerate(flat) if c[:2] == ["set_property", "mute"])
+    pause_idx = next(i for i, c in enumerate(flat) if c[:2] == ["set_property", "pause"])
+    assert mute_idx < pause_idx
+    assert flat[mute_idx][2] == "yes"

@@ -1686,18 +1686,8 @@ class PlaylistManager:
                 item_muted=bool(item_muted),
                 profile_muted=bool(profile_muted),
             )
-        try:
-            self._mpv_manager._send_command(
-                {"command": ["set_property", "pause", "no"]},
-                timeout=3.0,
-                max_attempts=1,
-            )
-        except Exception:
-            pass
-        if rebind_audio or not self._audio_route_applied_for_play:
-            if self._sync_settings_audio_route_to_mpv(cycle_ao=False):
-                self._audio_route_applied_for_play = True
-        self._sync_settings_volume_to_mpv()
+        # Mute must be in effect BEFORE unpausing: otherwise a muted item audibly
+        # plays while the audio-route/volume sync below is still running.
         try:
             self._mpv_manager._send_command(
                 {"command": ["set_property", "mute", "yes" if muted else "no"]},
@@ -1711,6 +1701,18 @@ class PlaylistManager:
                 "Playback item muted",
                 extra={"event": "playback_item_muted", "effective_muted": True},
             )
+        try:
+            self._mpv_manager._send_command(
+                {"command": ["set_property", "pause", "no"]},
+                timeout=3.0,
+                max_attempts=1,
+            )
+        except Exception:
+            pass
+        if rebind_audio or not self._audio_route_applied_for_play:
+            if self._sync_settings_audio_route_to_mpv(cycle_ao=False):
+                self._audio_route_applied_for_play = True
+        self._sync_settings_volume_to_mpv()
         self._kick_alsa_hardware_after_demuxer()
         self._ensure_mpv_alsa_pcm_open()
         self._log_mpv_audio_state(event="post_loadfile_audio_state")
