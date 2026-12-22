@@ -260,17 +260,12 @@
     flex-direction: column;
     gap: 6px;
     min-width: 0;
-}
-.time-settings-item--grow {
     flex: 1 1 200px;
 }
-.time-settings-item--btn {
-    flex: 0 0 auto;
-}
 .time-settings-item--btn .submit-btn {
-    width: auto;
+    width: 100%;
     white-space: nowrap;
-    padding: 8px 16px;
+    padding: 8px 10px;
     font-size: 13px;
     border-radius: 8px;
 }
@@ -279,13 +274,14 @@
     width: 100%;
 }
 .time-settings-clock {
-    margin-left: auto;
     align-self: center;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
+    justify-content: center;
     gap: 1px;
-    min-width: 130px;
+    min-width: 0;
+    flex: 1 1 200px;
 }
 .time-settings-clock__time {
     font-size: 24px;
