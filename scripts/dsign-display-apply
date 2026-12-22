@@ -310,6 +310,7 @@ def apply_x86(preset: str, connector: Optional[str] = None) -> Tuple[int, List[s
                     touched.append(f"{sys_card.name}-{conn.name} (phantom released)")
                 except OSError as exc:
                     errors.append(f"{sys_card.name}-{conn.name}: {exc}")
+                _trigger_detect(sys_card, conn.name)
                 continue
             try:
                 if preset == "auto":

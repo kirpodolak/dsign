@@ -264,6 +264,10 @@ def test_apply_x86_fixed_preset_releases_stale_phantom(
     (sys_hdmi1 / "enabled").write_text("enabled\n")
     (dbg_dp / "force").write_bytes(b"on")
     (dbg_dp / "edid_override").write_bytes(b"\x01" * 256)
+    detected: list[str] = []
+    monkeypatch.setattr(
+        display_apply, "_trigger_detect", lambda sc, name: detected.append(name)
+    )
 
     rc, lines = display_apply.apply_x86("1080p60")
 
@@ -273,3 +277,5 @@ def test_apply_x86_fixed_preset_releases_stale_phantom(
     assert (dbg_dp / "edid_override").read_bytes() == b"reset"
     assert (dbg_dp / "force").read_bytes() == b"unspecified"
     assert any("card1-DP-1 (phantom released)" in line for line in lines)
+    # Released outputs are re-probed so their status doesn't stay stale.
+    assert detected == ["DP-1"]
