@@ -1297,20 +1297,11 @@ class MediaGallery {
     if (!scroller || !panel || this._folderScrollHintsBound) return;
     this._folderScrollHintsBound = true;
     scroller.addEventListener('scroll', () => this._syncFolderScrollHints(), { passive: true });
-    const onWheel = (e) => {
-      const max = scroller.scrollHeight - scroller.clientHeight;
-      if (max <= 1) return;
-      const dy = e.deltaY;
-      if (!dy) return;
-      const next = Math.max(0, Math.min(max, scroller.scrollTop + dy));
-      if (next === scroller.scrollTop) return;
-      scroller.scrollTop = next;
-      e.preventDefault();
-      e.stopPropagation();
-      this._syncFolderScrollHints();
-    };
-    panel.addEventListener('wheel', onWheel, { passive: false });
-    scroller.addEventListener('wheel', onWheel, { passive: false });
+    // Scrolling stays native (wheel and touch): the pane has a guaranteed
+    // fixed size, so it always overflows, and native scrolling keeps the
+    // browser's own inertia. A manual wheel handler used to live here but
+    // restart the CSS smooth-scroll animation on every tick, which felt
+    // laggy.
     if (typeof ResizeObserver !== 'undefined') {
       const ro = new ResizeObserver(() => this._scheduleFolderScrollHintsSync());
       ro.observe(scroller);
