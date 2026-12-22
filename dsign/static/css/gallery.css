@@ -135,9 +135,7 @@ body.page-gallery .app-main {
 }
 
 .gallery-folder-column--inactive {
-    opacity: 0.42;
-    pointer-events: none;
-    user-select: none;
+    opacity: 0.55;
 }
 
 .gallery-folder-column--inactive .gallery-folder-column__create,

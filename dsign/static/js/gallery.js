@@ -1409,7 +1409,14 @@ class MediaGallery {
       }
       const selectBtn = e.target.closest('[data-folder-select]');
       if (!selectBtn) return;
-      if (this.viewMode !== 'by_folder') return;
+      if (this.viewMode !== 'by_folder') {
+        // Folders stay interactive in the "all media" view: switch into
+        // folder view and select the clicked folder right away.
+        this.viewMode = 'by_folder';
+        this.folderTargetId = null;
+        this._syncFolderColumnState();
+        this._syncViewToggleButtons();
+      }
       const col = this.elements.folderColumn;
       if (col?.classList.contains('gallery-folder-column--inactive')) return;
       const tgt = selectBtn.dataset.folderSelect || '';
