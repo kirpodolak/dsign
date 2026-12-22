@@ -70,8 +70,9 @@ def test_apply_x86_forces_only_primary_hdmi(display_apply, tmp_path, monkeypatch
     assert (dbg_hdmi1 / "edid_override").stat().st_size == 256
     assert (dbg_hdmi1 / "force").read_bytes() == b"on"
 
-    assert (dbg_hdmi2 / "edid_override").read_bytes() == b""
-    assert (dbg_hdmi2 / "force").read_bytes() == b"unspecified\n"
+    assert (dbg_hdmi2 / "edid_override").read_bytes() == b"reset"
+    assert (dbg_hdmi2 / "force").read_bytes() == b"unspecified"
+    assert any("card1-HDMI-A-2 (phantom released)" in line for line in lines)
 
     assert (dbg_hdmi3 / "edid_override").stat().st_size == 256
     assert (dbg_hdmi3 / "force").read_bytes() == b"unspecified\n"
@@ -166,3 +167,109 @@ def test_display_state_roundtrip(display_apply, tmp_path, monkeypatch):
 
     display_apply._save_state("4k30", "HDMI-A-2")
     assert display_apply._load_state() == ("4k30", "HDMI-A-2")
+
+
+def _fake_detect_drop(sys_card: Path, conn_name: str, drop: set[str]) -> None:
+    """Simulate hardware re-probe: connectors in `drop` lose HPD, others stay."""
+    status = "disconnected" if conn_name in drop else "connected"
+    conn = sys_card.parent / f"{sys_card.name}-{conn_name}"
+    (conn / "status").write_text(status + "\n")
+
+
+def test_apply_x86_auto_releases_phantom_second_output(
+    display_apply, tmp_path, monkeypatch
+):
+    """Real panel on DP-1 (live HPD, dead DDC) + phantom HDMI kept alive by an
+    earlier force=on: auto must force exactly one output (the live one) and
+    release the phantom, otherwise the compositor extends the desktop onto a
+    non-existent head and the player renders there instead of the panel."""
+    monkeypatch.setenv("DSIGN_DRM_SYSFS", str(tmp_path / "sys"))
+    monkeypatch.setenv("DSIGN_DRM_DEBUGFS", str(tmp_path / "dbg"))
+
+    _, dbg_dp = _make_conn(tmp_path, "card1", "DP-1", status="connected")
+    _, dbg_hdmi = _make_conn(tmp_path, "card1", "HDMI-A-1", status="connected")
+    (dbg_hdmi / "force").write_bytes(b"on")
+    (dbg_hdmi / "edid_override").write_bytes(b"\x01" * 256)
+    monkeypatch.setattr(
+        display_apply, "_trigger_detect",
+        lambda sc, name: _fake_detect_drop(sc, name, {"HDMI-A-1"}),
+    )
+
+    rc, lines = display_apply.apply_x86("auto")
+
+    assert rc == 0
+    assert (dbg_dp / "edid_override").stat().st_size == 256
+    assert (dbg_dp / "force").read_bytes() == b"on"
+    assert any("card1-DP-1 (no EDID — forced 1080p60)" in line for line in lines)
+    assert (dbg_hdmi / "edid_override").read_bytes() == b"reset"
+    assert (dbg_hdmi / "force").read_bytes() == b"unspecified"
+    assert any("card1-HDMI-A-1 (phantom released)" in line for line in lines)
+    # Exactly one output may be forced.
+    assert sum("no EDID — forced" in line for line in lines) == 1
+
+
+def test_apply_x86_auto_reprobe_prefers_saved_connector(
+    display_apply, tmp_path, monkeypatch
+):
+    """Two live panels without EDID: the previously saved connector wins."""
+    monkeypatch.setenv("DSIGN_DRM_SYSFS", str(tmp_path / "sys"))
+    monkeypatch.setenv("DSIGN_DRM_DEBUGFS", str(tmp_path / "dbg"))
+    state = tmp_path / "state" / "display-mode.json"
+    monkeypatch.setenv("DSIGN_DISPLAY_STATE", str(state))
+
+    _, dbg_dp = _make_conn(tmp_path, "card1", "DP-1", status="connected")
+    _, dbg_hdmi = _make_conn(tmp_path, "card1", "HDMI-A-1", status="connected")
+    display_apply._save_state("auto", "HDMI-A-1")
+
+    rc, lines = display_apply.apply_x86("auto")
+
+    assert rc == 0
+    assert (dbg_hdmi / "force").read_bytes() == b"on"
+    assert (dbg_dp / "edid_override").read_bytes() == b"reset"
+    assert (dbg_dp / "force").read_bytes() == b"unspecified"
+
+
+def test_apply_x86_auto_reprobe_falls_back_when_all_drop(
+    display_apply, tmp_path, monkeypatch
+):
+    """Nothing survives the re-probe (panel off or silent): still force one
+    output as a last resort so a later hotplug has a mode list to pick from."""
+    monkeypatch.setenv("DSIGN_DRM_SYSFS", str(tmp_path / "sys"))
+    monkeypatch.setenv("DSIGN_DRM_DEBUGFS", str(tmp_path / "dbg"))
+
+    _, dbg_hdmi = _make_conn(tmp_path, "card1", "HDMI-A-1", status="connected")
+    monkeypatch.setattr(
+        display_apply, "_trigger_detect",
+        lambda sc, name: _fake_detect_drop(sc, name, {"HDMI-A-1"}),
+    )
+
+    rc, lines = display_apply.apply_x86("auto")
+
+    assert rc == 0
+    assert (dbg_hdmi / "edid_override").stat().st_size == 256
+    assert (dbg_hdmi / "force").read_bytes() == b"on"
+    assert any("card1-HDMI-A-1 (no EDID — forced 1080p60)" in line for line in lines)
+
+
+def test_apply_x86_fixed_preset_releases_stale_phantom(
+    display_apply, tmp_path, monkeypatch
+):
+    """Switching to a fixed mode must not leave a previous auto fallback's
+    force=on behind on non-primary outputs."""
+    monkeypatch.setenv("DSIGN_DRM_SYSFS", str(tmp_path / "sys"))
+    monkeypatch.setenv("DSIGN_DRM_DEBUGFS", str(tmp_path / "dbg"))
+
+    sys_hdmi1, dbg_hdmi1 = _make_conn(tmp_path, "card1", "HDMI-A-1")
+    _, dbg_dp = _make_conn(tmp_path, "card1", "DP-1")
+    (sys_hdmi1 / "enabled").write_text("enabled\n")
+    (dbg_dp / "force").write_bytes(b"on")
+    (dbg_dp / "edid_override").write_bytes(b"\x01" * 256)
+
+    rc, lines = display_apply.apply_x86("1080p60")
+
+    assert rc == 0
+    assert (dbg_hdmi1 / "force").read_bytes() == b"on"
+    assert any("card1-HDMI-A-1 (forced)" in line for line in lines)
+    assert (dbg_dp / "edid_override").read_bytes() == b"reset"
+    assert (dbg_dp / "force").read_bytes() == b"unspecified"
+    assert any("card1-DP-1 (phantom released)" in line for line in lines)

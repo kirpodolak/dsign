@@ -6,6 +6,7 @@ import os
 import struct
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import List, Optional, Tuple
 
@@ -216,6 +217,14 @@ def _conn_status(sys_card: Path, conn_name: str) -> str:
         return "unknown"
 
 
+def _trigger_detect(sys_card: Path, conn_name: str) -> None:
+    """Ask the driver to re-probe the connector (kernel 6.2+, ignores errors)."""
+    try:
+        (_sys_connector(sys_card, conn_name) / "status").write_text("detect")
+    except OSError:
+        pass
+
+
 def _write_debugfs(path: Path, data: bytes) -> None:
     with open(path, "wb", buffering=0) as f:
         f.write(data)
@@ -265,6 +274,7 @@ def apply_x86(preset: str, connector: Optional[str] = None) -> Tuple[int, List[s
     touched: List[str] = []
     warnings: List[str] = []
     errors: List[str] = []
+    fallback_targets: List[Tuple[Path, Path]] = []
     edid_blob = build_edid(preset) if preset != "auto" else b""
     locked_down = _lockdown_active()
 
@@ -290,6 +300,16 @@ def apply_x86(preset: str, connector: Optional[str] = None) -> Tuple[int, List[s
             force_on = conn == primary
             has_edid = _edid_size(sys_card, conn.name) >= 128
             if preset != "auto" and not force_on and not has_edid:
+                # Not the primary output and no EDID: a stale "force=on" from an
+                # earlier fallback would keep a phantom output alive — the desktop
+                # extends onto it and the fullscreen player renders there while
+                # the real panel stays black. Release it.
+                try:
+                    _write_debugfs(conn / "edid_override", b"reset")
+                    _write_debugfs(conn / "force", b"unspecified")
+                    touched.append(f"{sys_card.name}-{conn.name} (phantom released)")
+                except OSError as exc:
+                    errors.append(f"{sys_card.name}-{conn.name}: {exc}")
                 continue
             try:
                 if preset == "auto":
@@ -298,14 +318,10 @@ def apply_x86(preset: str, connector: Optional[str] = None) -> Tuple[int, List[s
                         _write_debugfs(conn / "force", b"unspecified")
                         touched.append(f"{sys_card.name}-{conn.name}")
                     elif _conn_status(sys_card, conn.name) == "connected":
-                        # Monitor asserts HPD but returns no EDID (flaky DDC line):
-                        # without a mode list "auto" would leave the screen black,
-                        # so fall back to the built-in 1080p60 EDID.
-                        _write_debugfs(conn / "edid_override", build_edid("1080p60"))
-                        _write_debugfs(conn / "force", b"on")
-                        touched.append(
-                            f"{sys_card.name}-{conn.name} (no EDID — forced 1080p60)"
-                        )
+                        # Monitor asserts HPD but returns no EDID (flaky DDC line).
+                        # Defer: exactly one fallback target is forced after the
+                        # loop; the rest are released as phantoms.
+                        fallback_targets.append((sys_card, conn))
                     else:
                         _write_debugfs(conn / "edid_override", b"reset")
                         _write_debugfs(conn / "force", b"unspecified")
@@ -322,6 +338,49 @@ def apply_x86(preset: str, connector: Optional[str] = None) -> Tuple[int, List[s
                     warnings.append(f"{sys_card.name}-{conn.name}: {exc.strerror or exc}")
                 else:
                     errors.append(f"{sys_card.name}-{conn.name}: {exc}")
+
+    if preset == "auto" and fallback_targets:
+        # Appliance boxes drive a single panel: with no EDID the driver has no
+        # mode list and "auto" would leave the screen black, so fall back to the
+        # built-in 1080p60 EDID on exactly ONE output. Forcing every connected
+        # output at once makes the compositor extend the desktop onto a
+        # non-existent head and the player renders there instead of the panel.
+        for sys_card, conn in fallback_targets:
+            try:
+                _write_debugfs(conn / "edid_override", b"reset")
+                _write_debugfs(conn / "force", b"unspecified")
+            except OSError:
+                pass
+            _trigger_detect(sys_card, conn.name)
+        time.sleep(0.5)
+        # A real panel (live HPD, dead DDC) survives the re-probe; a phantom
+        # kept alive only by our previous force=on drops to disconnected.
+        live = [t for t in fallback_targets if _conn_status(t[0], t[1].name) == "connected"]
+        pool = live or fallback_targets
+        chosen = None
+        if connector:
+            chosen = next((t for t in pool if t[1].name == connector), None)
+        if chosen is None:
+            _, saved_connector = _load_state()
+            chosen = next((t for t in pool if t[1].name == saved_connector), None)
+        if chosen is None:
+            chosen = pool[0]
+        for sys_card, conn in fallback_targets:
+            label = f"{sys_card.name}-{conn.name}"
+            try:
+                if (sys_card, conn) == chosen:
+                    _write_debugfs(conn / "edid_override", build_edid("1080p60"))
+                    _write_debugfs(conn / "force", b"on")
+                    touched.append(f"{label} (no EDID — forced 1080p60)")
+                else:
+                    touched.append(f"{label} (phantom released)")
+            except OSError as exc:
+                errors.append(f"{label}: {exc}")
+        if connector is None:
+            try:
+                _save_state(preset, chosen[1].name)
+            except OSError:
+                pass
 
     if connector and not touched and not errors:
         raise RuntimeError(f"Display connector {connector} not found")
