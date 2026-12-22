@@ -374,6 +374,26 @@ class SettingsService:
         self._cached_current_settings_ts = 0.0
         return settings
 
+    def set_display_connector(self, connector: Optional[str]) -> Dict[str, Any]:
+        """
+        Persist the explicitly chosen display output port (x86), or None/empty
+        for automatic selection. Stored at display.output_connector.
+        """
+        if connector is not None:
+            connector = str(connector).strip()
+            if connector and not re.fullmatch(r"(?:HDMI-A|DP)-\d+", connector):
+                raise ValueError("Invalid display connector")
+
+        settings = self.load_settings()
+        display = settings.get("display") if isinstance(settings.get("display"), dict) else {}
+        display["output_connector"] = connector or ""
+        settings["display"] = display
+        self.save_settings(settings)
+
+        self._cached_current_settings = None
+        self._cached_current_settings_ts = 0.0
+        return settings
+
     def set_player_label(self, label: Any) -> Dict[str, Any]:
         """Persist operator-defined player name/location in settings.json → display.player_label."""
         clean = " ".join(str(label or "").split())[:120]

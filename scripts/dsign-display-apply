@@ -282,7 +282,42 @@ def apply_x86(preset: str, connector: Optional[str] = None) -> Tuple[int, List[s
         conns = _display_connectors(dbg_card)
         if not conns:
             continue
-        if connector and not any(p.name == connector for p in conns):
+
+        if connector:
+            target = next((p for p in conns if p.name == connector), None)
+            if target is None:
+                continue
+            # Explicit port choice: drive exactly this output and switch every
+            # other output off. A silent panel (no HPD/EDID) can never be
+            # auto-detected, and a stale forced port would otherwise stay a
+            # second head that the fullscreen player may render onto.
+            try:
+                has_edid = _edid_size(sys_card, target.name) >= 128
+                if preset == "auto" and has_edid:
+                    _write_debugfs(target / "edid_override", b"reset")
+                    _write_debugfs(target / "force", b"unspecified")
+                    touched.append(f"{sys_card.name}-{target.name}")
+                else:
+                    blob = edid_blob if preset != "auto" else build_edid("1080p60")
+                    _write_debugfs(target / "edid_override", blob)
+                    _write_debugfs(target / "force", b"on")
+                    if preset == "auto":
+                        touched.append(
+                            f"{sys_card.name}-{target.name} (no EDID — forced 1080p60)"
+                        )
+                    else:
+                        touched.append(f"{sys_card.name}-{target.name} (forced)")
+            except OSError as exc:
+                errors.append(f"{sys_card.name}-{target.name}: {exc}")
+            for other in conns:
+                if other == target:
+                    continue
+                try:
+                    _write_debugfs(other / "edid_override", b"reset")
+                    _write_debugfs(other / "force", b"off")
+                    touched.append(f"{sys_card.name}-{other.name} (output disabled)")
+                except OSError as exc:
+                    errors.append(f"{sys_card.name}-{other.name}: {exc}")
             continue
 
         primary = None

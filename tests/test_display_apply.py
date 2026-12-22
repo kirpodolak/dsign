@@ -279,3 +279,70 @@ def test_apply_x86_fixed_preset_releases_stale_phantom(
     assert any("card1-DP-1 (phantom released)" in line for line in lines)
     # Released outputs are re-probed so their status doesn't stay stale.
     assert detected == ["DP-1"]
+
+
+def test_apply_x86_explicit_connector_disables_other_outputs(
+    display_apply, tmp_path, monkeypatch
+):
+    """Picking a port explicitly must drive exactly that output — every other
+    output is switched off so the desktop can never extend onto a second head
+    (the panel's other input may share a cable with a live EDID)."""
+    monkeypatch.setenv("DSIGN_DRM_SYSFS", str(tmp_path / "sys"))
+    monkeypatch.setenv("DSIGN_DRM_DEBUGFS", str(tmp_path / "dbg"))
+
+    _, dbg_dp = _make_conn(tmp_path, "card1", "DP-1", edid_bytes=384, status="connected")
+    _, dbg_hdmi = _make_conn(tmp_path, "card1", "HDMI-A-1", status="disconnected")
+
+    rc, lines = display_apply.apply_x86("1080p60", "HDMI-A-1")
+
+    assert rc == 0
+    assert (dbg_hdmi / "edid_override").stat().st_size == 256
+    assert (dbg_hdmi / "force").read_bytes() == b"on"
+    assert any("card1-HDMI-A-1 (forced)" in line for line in lines)
+    assert (dbg_dp / "edid_override").read_bytes() == b"reset"
+    assert (dbg_dp / "force").read_bytes() == b"off"
+    assert any("card1-DP-1 (output disabled)" in line for line in lines)
+
+
+def test_apply_x86_explicit_connector_auto_without_edid_forces_1080p(
+    display_apply, tmp_path, monkeypatch
+):
+    """Silent panel (no HPD/EDID) on the explicitly chosen port: auto falls
+    back to the built-in 1080p60 EDID instead of leaving the port dark."""
+    monkeypatch.setenv("DSIGN_DRM_SYSFS", str(tmp_path / "sys"))
+    monkeypatch.setenv("DSIGN_DRM_DEBUGFS", str(tmp_path / "dbg"))
+
+    _, dbg_hdmi = _make_conn(tmp_path, "card1", "HDMI-A-1", status="disconnected")
+
+    rc, lines = display_apply.apply_x86("auto", "HDMI-A-1")
+
+    assert rc == 0
+    assert (dbg_hdmi / "edid_override").stat().st_size == 256
+    assert (dbg_hdmi / "force").read_bytes() == b"on"
+    assert any("card1-HDMI-A-1 (no EDID — forced 1080p60)" in line for line in lines)
+
+
+def test_apply_x86_explicit_connector_auto_with_edid_goes_native(
+    display_apply, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("DSIGN_DRM_SYSFS", str(tmp_path / "sys"))
+    monkeypatch.setenv("DSIGN_DRM_DEBUGFS", str(tmp_path / "dbg"))
+
+    _, dbg_dp = _make_conn(tmp_path, "card1", "DP-1", edid_bytes=384, status="connected")
+
+    rc, lines = display_apply.apply_x86("auto", "DP-1")
+
+    assert rc == 0
+    assert (dbg_dp / "edid_override").read_bytes() == b"reset"
+    assert (dbg_dp / "force").read_bytes() == b"unspecified"
+    assert any("card1-DP-1" in line for line in lines)
+
+
+def test_apply_x86_unknown_connector_raises(display_apply, tmp_path, monkeypatch):
+    monkeypatch.setenv("DSIGN_DRM_SYSFS", str(tmp_path / "sys"))
+    monkeypatch.setenv("DSIGN_DRM_DEBUGFS", str(tmp_path / "dbg"))
+
+    _make_conn(tmp_path, "card1", "HDMI-A-1")
+
+    with pytest.raises(RuntimeError):
+        display_apply.apply_x86("1080p60", "HDMI-A-9")

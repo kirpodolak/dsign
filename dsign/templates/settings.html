@@ -39,6 +39,17 @@
             </div>
 
             <div class="settings-field">
+                <label class="settings-field__label" data-i18n="settings_display_output">Output port</label>
+                <div class="segmented" data-seg="output_connector">
+                    <button type="button" class="segmented-btn" data-value="" data-i18n="pl_ov_out_auto">Auto</button>
+                    <button type="button" class="segmented-btn" data-value="HDMI-A-1">HDMI</button>
+                    <button type="button" class="segmented-btn" data-value="DP-1">DisplayPort</button>
+                </div>
+                <input type="hidden" id="display-connector-select" value="">
+                <p class="settings-field__hint" data-i18n="settings_display_output_hint">Pick a specific port if the display is not detected automatically (no hot-plug signal). The chosen port becomes the only active output.</p>
+            </div>
+
+            <div class="settings-field">
                 <label class="settings-field__label" data-i18n="settings_audio_output">Audio output</label>
                 <div class="segmented" data-seg="audio-route">
                     <button type="button" class="segmented-btn" data-value="auto" data-i18n="pl_ov_out_auto">Auto</button>

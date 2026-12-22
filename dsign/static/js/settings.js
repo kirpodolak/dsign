@@ -55,6 +55,7 @@ export class SettingsManager {
             systemServicesGrid: document.getElementById('system-services-grid'),
             currentProfileIndicator: document.getElementById('current-profile-indicator'),
             displayModeSelect: document.getElementById('display-mode-select'),
+            displayConnectorSelect: document.getElementById('display-connector-select'),
             applyDisplayModeBtn: document.getElementById('apply-display-mode'),
             previewAutoSelect: document.getElementById('preview-auto-select'),
             transcodeEnabled: document.getElementById('transcode-enabled'),
@@ -870,6 +871,9 @@ export class SettingsManager {
         const preset = this.state.currentSettings?.display?.hdmi_mode_preset || 'auto';
         if (this.elements.displayModeSelect) this.elements.displayModeSelect.value = preset;
 
+        const outputConnector = this.state.currentSettings?.display?.output_connector || '';
+        if (this.elements.displayConnectorSelect) this.elements.displayConnectorSelect.value = outputConnector;
+
         const interval = String(this.state.currentSettings?.display?.preview_auto_interval_sec ?? 0);
         if (this.elements.previewAutoSelect) this.elements.previewAutoSelect.value = interval;
 
@@ -893,6 +897,7 @@ export class SettingsManager {
             if (key === 'transcode_target_resolution') v = this.elements.transcodeResolution?.value;
             if (key === 'transcode_target_fps') v = this.elements.transcodeFps?.value;
             if (key === 'hdmi_mode_preset') v = this.elements.displayModeSelect?.value;
+            if (key === 'output_connector') v = this.elements.displayConnectorSelect?.value ?? '';
             if (key === 'idle_logo_rotate') v = this.elements.idleLogoRotate?.value;
             if (key === 'audio-route') v = audioRouteInput?.value || 'auto';
             if (v != null) this._setSegmentedValue(seg, v);
@@ -996,6 +1001,7 @@ export class SettingsManager {
         if (key === 'transcode_target_resolution' && this.elements.transcodeResolution) this.elements.transcodeResolution.value = String(value);
         if (key === 'transcode_target_fps' && this.elements.transcodeFps) this.elements.transcodeFps.value = String(value);
         if (key === 'hdmi_mode_preset' && this.elements.displayModeSelect) this.elements.displayModeSelect.value = String(value);
+        if (key === 'output_connector' && this.elements.displayConnectorSelect) this.elements.displayConnectorSelect.value = String(value ?? '');
         if (key === 'idle_logo_rotate' && this.elements.idleLogoRotate) this.elements.idleLogoRotate.value = String(value);
         if (key === 'audio-route') {
             const input = document.getElementById('audio-route-select');
@@ -1305,7 +1311,9 @@ export class SettingsManager {
 
     async handleApplyDisplayMode() {
         const preset = this.elements.displayModeSelect?.value || 'auto';
-        if (!confirm(`Apply display mode "${preset}"? The player screen will briefly reload.`)) return;
+        const connector = this.elements.displayConnectorSelect?.value || '';
+        const target = connector || 'auto-detect';
+        if (!confirm(`Apply display mode "${preset}" on ${target}? The player screen will briefly reload.`)) return;
 
         try {
             this.elements.applyDisplayModeBtn.disabled = true;
@@ -1317,7 +1325,7 @@ export class SettingsManager {
                     'Content-Type': 'application/json',
                     'X-CSRFToken': getCSRFToken()
                 },
-                body: JSON.stringify({ preset, reboot: true })
+                body: JSON.stringify({ preset, connector, reboot: true })
             });
 
             const result = await response.json().catch(() => ({}));

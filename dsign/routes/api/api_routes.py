@@ -1901,11 +1901,20 @@ def init_api_routes(api_bp, services):
             if preset not in {"auto", "1080p60", "4k30", "4k60"}:
                 return jsonify({"success": False, "error": "Invalid preset"}), 400
 
+            connector = data.get("connector")
+            if connector is not None:
+                connector = str(connector).strip()
+                if connector and not re.fullmatch(r"(?:HDMI-A|DP)-\d+", connector):
+                    return jsonify({"success": False, "error": "Invalid connector"}), 400
+
             # Persist selection in settings.json (so UI shows it even before reboot)
             settings_service.set_display_mode_preset(preset)
+            settings_service.set_display_connector(connector or None)
 
             helper = "/usr/local/bin/dsign-display-apply"
             cmd = ["sudo", "-n", helper, preset]
+            if connector:
+                cmd += ["--connector", connector]
             if not reboot:
                 cmd.append("--no-reboot")
 
