@@ -249,11 +249,18 @@
     font-size: 13px;
 }
 
-/* Time settings: two-column grid — row 1: timezone + NTP server,
-   row 2: sync button (left) + live player clock (right). */
+/* Time settings: header carries the live clock, fields row is
+   timezone + NTP server + sync button aligned with the controls. */
+.settings-card__header--with-clock {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+}
 .time-settings-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    grid-template-columns: 1fr 1fr auto;
     gap: 14px;
     align-items: end;
 }
@@ -264,23 +271,39 @@
     min-width: 0;
 }
 .time-settings-item--btn {
-    justify-self: stretch;
+    justify-self: start;
 }
 .time-settings-item--btn .submit-btn {
-    width: 100%;
+    width: auto;
+    white-space: nowrap;
+    padding: 8px 16px;
+    font-size: 13px;
+    border-radius: 8px;
 }
 .time-settings-item .settings-select,
 .time-settings-item .settings-input {
     width: 100%;
 }
 .time-settings-clock {
-    justify-self: end;
-    align-self: center;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
     gap: 1px;
     min-width: 130px;
+}
+@media (max-width: 640px) {
+    .time-settings-grid {
+        grid-template-columns: 1fr;
+    }
+    .time-settings-item--btn {
+        justify-self: stretch;
+    }
+    .time-settings-item--btn .submit-btn {
+        width: 100%;
+    }
+    .time-settings-clock {
+        align-items: flex-start;
+    }
 }
 .time-settings-clock__time {
     font-size: 24px;
