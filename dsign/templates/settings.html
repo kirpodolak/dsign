@@ -103,23 +103,29 @@
         </div>
     </section>
 
-    <!-- Schedule & media -->
-    <section class="settings-panel settings-card" aria-labelledby="settings-media-heading">
+    <!-- Time settings -->
+    <section class="settings-panel settings-card" aria-labelledby="settings-time-heading">
         <header class="settings-card__header">
-            <h2 id="settings-media-heading" data-i18n="settings_sec_media">Schedule &amp; media</h2>
-            <p class="settings-card__lead" data-i18n="settings_sec_media_hint">Timezone, clock sync and background media processing.</p>
+            <h2 id="settings-time-heading" data-i18n="settings_sec_media">Time settings</h2>
+            <p class="settings-card__lead" data-i18n="settings_sec_media_hint">Timezone and clock sync.</p>
         </header>
 
         <div class="settings-form-grid">
-            <div class="settings-field settings-field--wide">
-                <label class="settings-field__label" for="schedule-timezone-select" data-i18n="settings_timezone_label">Timezone</label>
-                <select id="schedule-timezone-select" class="settings-select"></select>
-                <label class="settings-field__label" for="schedule-ntp-server" data-i18n="settings_ntp_server_label">NTP server</label>
-                <input type="text" id="schedule-ntp-server" class="settings-input" maxlength="255" autocomplete="off" spellcheck="false">
-                <div class="settings-field__actions">
-                    <button type="button" id="schedule-ntp-sync-btn" class="submit-btn submit-btn--secondary" data-i18n="settings_ntp_sync_btn">Sync time</button>
+            <div class="settings-field">
+                <div class="time-settings-row">
+                    <div class="time-settings-item time-settings-item--grow">
+                        <label class="settings-field__label" for="schedule-timezone-select" data-i18n="settings_timezone_label">Timezone</label>
+                        <select id="schedule-timezone-select" class="settings-select"></select>
+                    </div>
+                    <div class="time-settings-item time-settings-item--grow">
+                        <label class="settings-field__label" for="schedule-ntp-server" data-i18n="settings_ntp_server_label">NTP server</label>
+                        <input type="text" id="schedule-ntp-server" class="settings-input" maxlength="255" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="time-settings-item time-settings-item--btn">
+                        <button type="button" id="schedule-ntp-sync-btn" class="submit-btn submit-btn--secondary" data-i18n="settings_ntp_sync_btn">Sync time</button>
+                    </div>
                 </div>
-                <p class="settings-field__hint" data-i18n="settings_schedule_time_hint">Schedule grid uses this timezone.</p>
+                <p class="settings-field__hint" data-i18n="settings_schedule_time_hint">Schedule grid uses this timezone. NTP sync is best-effort and may require sudo.</p>
             </div>
         </div>
     </section>

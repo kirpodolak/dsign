@@ -248,6 +248,30 @@
     padding-right: 6px;
     font-size: 13px;
 }
+
+/* One-row time settings: timezone + NTP server + sync button */
+.time-settings-row {
+    display: flex;
+    gap: 14px;
+    align-items: flex-end;
+    flex-wrap: wrap;
+}
+.time-settings-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+.time-settings-item--grow {
+    flex: 1 1 220px;
+}
+.time-settings-item--btn {
+    flex: 0 0 auto;
+}
+.time-settings-item .settings-select,
+.time-settings-item .settings-input {
+    width: 100%;
+}
 .tile-actions {
     display: flex;
     justify-content: center;
