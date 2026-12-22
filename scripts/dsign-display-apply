@@ -192,6 +192,13 @@ def _edid_size(sys_card: Path, conn_name: str) -> int:
         return 0
 
 
+def _conn_status(sys_card: Path, conn_name: str) -> str:
+    try:
+        return (sys_card / conn_name / "status").read_text().strip()
+    except OSError:
+        return "unknown"
+
+
 def _write_debugfs(path: Path, data: bytes) -> None:
     with open(path, "wb", buffering=0) as f:
         f.write(data)
@@ -263,13 +270,27 @@ def apply_x86(preset: str, connector: Optional[str] = None) -> Tuple[int, List[s
                 continue
             try:
                 if preset == "auto":
-                    _write_debugfs(conn / "edid_override", b"reset")
-                    _write_debugfs(conn / "force", b"unspecified")
+                    if has_edid:
+                        _write_debugfs(conn / "edid_override", b"reset")
+                        _write_debugfs(conn / "force", b"unspecified")
+                        touched.append(f"{sys_card.name}-{conn.name}")
+                    elif _conn_status(sys_card, conn.name) == "connected":
+                        # Monitor asserts HPD but returns no EDID (flaky DDC line):
+                        # without a mode list "auto" would leave the screen black,
+                        # so fall back to the built-in 1080p60 EDID.
+                        _write_debugfs(conn / "edid_override", build_edid("1080p60"))
+                        _write_debugfs(conn / "force", b"on")
+                        touched.append(
+                            f"{sys_card.name}-{conn.name} (no EDID — forced 1080p60)"
+                        )
+                    else:
+                        _write_debugfs(conn / "edid_override", b"reset")
+                        _write_debugfs(conn / "force", b"unspecified")
                 else:
                     _write_debugfs(conn / "edid_override", edid_blob)
                     if force_on:
                         _write_debugfs(conn / "force", b"on")
-                touched.append(f"{sys_card.name}-{conn.name}" + (" (forced)" if force_on else ""))
+                    touched.append(f"{sys_card.name}-{conn.name}" + (" (forced)" if force_on else ""))
             except OSError as exc:
                 # Kernel lockdown (Secure Boot) blocks debugfs writes. For "auto"
                 # an override reset is not required — the driver already uses the

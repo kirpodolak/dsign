@@ -23,13 +23,15 @@ def display_apply():
     return mod
 
 
-def _make_conn(root: Path, card: str, name: str, edid_bytes: int = 0) -> tuple[Path, Path]:
+def _make_conn(
+    root: Path, card: str, name: str, edid_bytes: int = 0, status: str = "disconnected"
+) -> tuple[Path, Path]:
     sys_conn = root / "sys" / card / name
     dbg_conn = root / "dbg" / card.removeprefix("card") / name
     sys_conn.mkdir(parents=True, exist_ok=True)
     dbg_conn.mkdir(parents=True, exist_ok=True)
     (sys_conn / "edid").write_bytes(b"\x00" * edid_bytes)
-    (sys_conn / "status").write_bytes(b"disconnected\n")
+    (sys_conn / "status").write_bytes(status.encode() + b"\n")
     (dbg_conn / "edid_override").write_bytes(b"")
     (dbg_conn / "force").write_bytes(b"unspecified\n")
     return sys_conn, dbg_conn
@@ -119,6 +121,24 @@ def test_apply_x86_fixed_preset_fails_under_lockdown(display_apply, tmp_path, mo
     assert rc == 1
     assert any(line.startswith("ERROR:") for line in lines)
     assert any("Secure Boot lockdown" in line for line in lines)
+
+
+def test_apply_x86_auto_forces_1080p60_when_connected_without_edid(
+    display_apply, tmp_path, monkeypatch
+):
+    """Monitor with a dead DDC line: HPD works but EDID is empty — auto must not
+    leave the screen black; it falls back to the built-in 1080p60 EDID."""
+    monkeypatch.setenv("DSIGN_DRM_SYSFS", str(tmp_path / "sys"))
+    monkeypatch.setenv("DSIGN_DRM_DEBUGFS", str(tmp_path / "dbg"))
+
+    _, dbg_hdmi1 = _make_conn(tmp_path, "card1", "HDMI-A-1", status="connected")
+
+    rc, lines = display_apply.apply_x86("auto")
+
+    assert rc == 0
+    assert any("no EDID — forced 1080p60" in line for line in lines)
+    assert (dbg_hdmi1 / "edid_override").stat().st_size == 256
+    assert (dbg_hdmi1 / "force").read_bytes() == b"on"
 
 
 def test_display_state_roundtrip(display_apply, tmp_path, monkeypatch):
