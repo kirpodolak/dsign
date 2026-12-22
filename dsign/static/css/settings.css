@@ -223,31 +223,30 @@
     box-shadow: 0 0 0 3px rgba(74, 107, 255, 0.12);
 }
 
-/* Compact one-row transcode controls (On/Off + fps) */
+/* One-row transcode controls spanning the field width like other segmented rows:
+   On/Off and fps groups share the row proportionally (2:3), so every button
+   ends up the same width as its neighbours above. */
 .transcode-inline {
     display: flex;
-    align-items: center;
+    align-items: stretch;
     gap: 10px;
-    flex-wrap: nowrap;
+    width: 100%;
 }
 .transcode-inline .segmented {
-    flex: 0 1 auto;
     flex-wrap: nowrap;
 }
+.transcode-inline .transcode-onoff {
+    flex: 2 1 0;
+}
+.transcode-inline .transcode-fps {
+    flex: 3 1 0;
+}
 .transcode-inline .segmented-btn {
-    flex: 0 0 auto;
-    min-width: 52px;
-    padding: 8px 10px;
-    font-size: 12px;
-}
-.transcode-inline .transcode-fps .segmented-btn {
-    min-width: 46px;
-}
-.transcode-fps-label {
-    font-size: 12px;
-    font-weight: 600;
-    color: #64748b;
-    white-space: nowrap;
+    flex: 1 1 0;
+    min-width: 0;
+    padding-left: 6px;
+    padding-right: 6px;
+    font-size: 13px;
 }
 .tile-actions {
     display: flex;
