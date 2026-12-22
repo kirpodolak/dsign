@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.machinery
 import importlib.util
+import os
 import struct
 from pathlib import Path
 
@@ -85,6 +86,39 @@ def test_apply_x86_auto_resets_overrides(display_apply, tmp_path, monkeypatch):
     assert rc == 0
     assert (dbg_hdmi1 / "edid_override").read_bytes() == b"reset"
     assert (dbg_hdmi1 / "force").read_bytes() == b"unspecified"
+
+
+def test_apply_x86_auto_tolerates_lockdown_eperm(display_apply, tmp_path, monkeypatch):
+    """Secure Boot lockdown blocks debugfs writes; 'auto' must still succeed."""
+    monkeypatch.setenv("DSIGN_DRM_SYSFS", str(tmp_path / "sys"))
+    monkeypatch.setenv("DSIGN_DRM_DEBUGFS", str(tmp_path / "dbg"))
+
+    _, dbg_hdmi1 = _make_conn(tmp_path, "card1", "HDMI-A-1")
+    os.chmod(dbg_hdmi1 / "edid_override", 0o444)
+    os.chmod(dbg_hdmi1 / "force", 0o444)
+    monkeypatch.setattr(display_apply, "_lockdown_active", lambda: True)
+
+    rc, lines = display_apply.apply_x86("auto")
+
+    assert rc == 0
+    assert any(line.startswith("WARNING:") for line in lines)
+    assert not any(line.startswith("ERROR:") for line in lines)
+
+
+def test_apply_x86_fixed_preset_fails_under_lockdown(display_apply, tmp_path, monkeypatch):
+    monkeypatch.setenv("DSIGN_DRM_SYSFS", str(tmp_path / "sys"))
+    monkeypatch.setenv("DSIGN_DRM_DEBUGFS", str(tmp_path / "dbg"))
+
+    _, dbg_hdmi1 = _make_conn(tmp_path, "card1", "HDMI-A-1")
+    os.chmod(dbg_hdmi1 / "edid_override", 0o444)
+    os.chmod(dbg_hdmi1 / "force", 0o444)
+    monkeypatch.setattr(display_apply, "_lockdown_active", lambda: True)
+
+    rc, lines = display_apply.apply_x86("1080p60")
+
+    assert rc == 1
+    assert any(line.startswith("ERROR:") for line in lines)
+    assert any("Secure Boot lockdown" in line for line in lines)
 
 
 def test_display_state_roundtrip(display_apply, tmp_path, monkeypatch):

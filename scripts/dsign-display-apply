@@ -223,6 +223,13 @@ def _load_state() -> Tuple[str, Optional[str]]:
     return preset, connector
 
 
+def _lockdown_active() -> bool:
+    try:
+        return "[integrity]" in Path("/sys/kernel/security/lockdown").read_text()
+    except OSError:
+        return False
+
+
 def apply_x86(preset: str, connector: Optional[str] = None) -> Tuple[int, List[str]]:
     """Apply EDID override/force on x86 DRM connectors without rebooting."""
     sysfs = _drm_sysfs()
@@ -230,8 +237,10 @@ def apply_x86(preset: str, connector: Optional[str] = None) -> Tuple[int, List[s
     _ensure_debugfs(debugfs)
 
     touched: List[str] = []
+    warnings: List[str] = []
     errors: List[str] = []
     edid_blob = build_edid(preset) if preset != "auto" else b""
+    locked_down = _lockdown_active()
 
     for sys_card, dbg_card in _drm_cards(sysfs, debugfs):
         hdmi = _hdmi_connectors(dbg_card)
@@ -262,11 +271,23 @@ def apply_x86(preset: str, connector: Optional[str] = None) -> Tuple[int, List[s
                         _write_debugfs(conn / "force", b"on")
                 touched.append(f"{sys_card.name}-{conn.name}" + (" (forced)" if force_on else ""))
             except OSError as exc:
-                errors.append(f"{sys_card.name}-{conn.name}: {exc}")
+                # Kernel lockdown (Secure Boot) blocks debugfs writes. For "auto"
+                # an override reset is not required — the driver already uses the
+                # monitor's own EDID — so keep going and reload the compositor.
+                if preset == "auto" and getattr(exc, "errno", None) in (1, 13, 30):
+                    warnings.append(f"{sys_card.name}-{conn.name}: {exc.strerror or exc}")
+                else:
+                    errors.append(f"{sys_card.name}-{conn.name}: {exc}")
 
     if connector and not touched and not errors:
         raise RuntimeError(f"HDMI connector {connector} not found")
-    return (0 if not errors else 1), touched + [f"ERROR: {e}" for e in errors]
+    lines = touched + [f"WARNING: {w}" for w in warnings] + [f"ERROR: {e}" for e in errors]
+    if locked_down and preset != "auto" and errors:
+        lines.append(
+            "NOTE: Secure Boot lockdown blocks EDID override. "
+            "Use the 'auto' mode (native EDID) or disable Secure Boot in BIOS to force a mode."
+        )
+    return (0 if not errors else 1), lines
 
 
 def _restart_compositor() -> None:
