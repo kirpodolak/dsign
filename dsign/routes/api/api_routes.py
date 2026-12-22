@@ -1273,6 +1273,23 @@ def init_api_routes(api_bp, services):
             current_app.logger.error(f"Error getting health: {str(e)}", exc_info=True)
             return jsonify({"success": False, "error": str(e)}), 500
 
+    def _with_server_time(payload):
+        """Attach the current server clock to a system status payload.
+
+        Time is injected after the cache lookup so the value is never stale
+        even when the rest of the payload is served from cache.
+        """
+        try:
+            from datetime import datetime
+            block = {"epoch": time.time(), "iso": datetime.now().astimezone().isoformat(timespec="seconds")}
+        except Exception:
+            block = {"epoch": time.time(), "iso": ""}
+        out = dict(payload)
+        status = dict(out.get("status") or {})
+        status["time"] = block
+        out["status"] = status
+        return out
+
     @api_bp.route('/system/status', methods=['GET'])
     @login_required
     def get_system_status():
@@ -1282,7 +1299,7 @@ def init_api_routes(api_bp, services):
                 cached = _system_status_cache.get("payload")
                 ts = float(_system_status_cache.get("ts") or 0.0)
                 if cached is not None and (now - ts) < _system_status_cache_ttl_sec:
-                    return jsonify(cached)
+                    return jsonify(_with_server_time(cached))
 
             upload_folder = current_app.config.get("UPLOAD_FOLDER", "/var/lib/dsign/media")
             payload = {
@@ -1302,6 +1319,7 @@ def init_api_routes(api_bp, services):
                     "audio": _audio_get(),
                 },
             }
+            payload = _with_server_time(payload)
             with _system_status_cache_lock:
                 _system_status_cache["payload"] = payload
                 _system_status_cache["ts"] = now

@@ -135,6 +135,7 @@ export class SettingsManager {
             this.renderScheduleTimeControls();
             this.performance.mark('settings-rendered');
             this.setupEventListeners();
+            this._startTimeClock();
             // startPolling above already arms slow polling; avoid duplicate timers.
             this.state.initialized = true;
             this.performance.flush('init-complete');
@@ -1310,6 +1311,49 @@ export class SettingsManager {
             console.error('Error deleting profile:', error);
             showAlert(error.message, 'error');
         }
+    }
+
+    _startTimeClock() {
+        const timeEl = document.getElementById('ts-clock-time');
+        const dateEl = document.getElementById('ts-clock-date');
+        if (!timeEl || !dateEl) return;
+        let offsetMs = null;
+        const locale = getUiLang() === 'ru' ? 'ru-RU' : 'en-GB';
+        const tz = this.elements.scheduleTimezoneSelect?.value || undefined;
+        const timeOpts = { hour: '2-digit', minute: '2-digit', second: '2-digit' };
+        const dateOpts = { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' };
+        if (tz) { timeOpts.timeZone = tz; dateOpts.timeZone = tz; }
+        let fmtTime;
+        let fmtDate;
+        try {
+            fmtTime = new Intl.DateTimeFormat(locale, timeOpts);
+            fmtDate = new Intl.DateTimeFormat(locale, dateOpts);
+        } catch (e) {
+            fmtTime = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            fmtDate = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' });
+        }
+        const tick = () => {
+            if (offsetMs == null) return;
+            const d = new Date(Date.now() + offsetMs);
+            timeEl.textContent = fmtTime.format(d);
+            dateEl.textContent = fmtDate.format(d);
+        };
+        const sync = async () => {
+            try {
+                const resp = await fetch('/api/system/status', { credentials: 'include' });
+                const data = await resp.json();
+                const epoch = Number(data?.status?.time?.epoch);
+                if (Number.isFinite(epoch) && epoch > 0) {
+                    offsetMs = epoch * 1000 - Date.now();
+                    tick();
+                }
+            } catch (e) {
+                // Keep the previous offset; next sync will recover.
+            }
+        };
+        sync();
+        setInterval(tick, 1000);
+        setInterval(sync, 15000);
     }
 
     async _saveDisplayOutput() {

@@ -124,8 +124,12 @@
                     <div class="time-settings-item time-settings-item--btn">
                         <button type="button" id="schedule-ntp-sync-btn" class="submit-btn submit-btn--secondary" data-i18n="settings_ntp_sync_btn">Sync time</button>
                     </div>
+                    <div class="time-settings-clock" id="time-settings-clock" title="Time on the player">
+                        <span class="time-settings-clock__time" id="ts-clock-time">--:--:--</span>
+                        <span class="time-settings-clock__date" id="ts-clock-date">&mdash;</span>
+                    </div>
                 </div>
-                <p class="settings-field__hint" data-i18n="settings_schedule_time_hint">Schedule grid uses this timezone. NTP sync is best-effort and may require sudo.</p>
+                <p class="settings-field__hint settings-field__hint--nowrap" data-i18n="settings_schedule_time_hint">Schedule grid uses this timezone. NTP sync is best-effort and may require sudo.</p>
             </div>
         </div>
     </section>
