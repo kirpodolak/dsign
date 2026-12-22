@@ -1151,10 +1151,11 @@ class PlaybackService:
                     pass
                 else:
                     status = str(row.status or "").lower()
-                    if status == "stopped":
-                        return None
                     if status == "playing":
                         return int(row.playlist_id)
+                    # Stale/idle DB rows must not block resume: the in-memory
+                    # _active_playlist_id fallback below is authoritative at runtime
+                    # (it is cleared by stop() and set by every play path).
                     if self._playback_active_marker_exists() or self._playlist_manager_has_active_playback():
                         return int(row.playlist_id)
             except Exception as e:

@@ -325,6 +325,16 @@ else
   systemctl disable --now screenshot.timer >/dev/null 2>&1 || true
 fi
 
+# Appliance: unattended-upgrades restarts services (ssh, fwupd, dsign-mpv) when
+# libraries change, which interrupts playback at random hours. Keep the box on a
+# fixed package set; update deliberately via "apt upgrade" during maintenance.
+systemctl disable --now apt-daily-upgrade.timer apt-daily.timer >/dev/null 2>&1 || true
+cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
+APT::Periodic::Update-Package-Lists "0";
+APT::Periodic::Unattended-Upgrade "0";
+APT::Periodic::AutocleanInterval "0";
+EOF
+
 systemctl daemon-reload
 systemctl stop digital-signage.service 2>/dev/null || true
 systemctl restart seatd.service

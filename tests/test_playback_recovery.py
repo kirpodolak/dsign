@@ -292,3 +292,53 @@ def test_recover_after_mpv_restart_clears_stale_status_on_play_failure(null_logg
         source="idle",
         clear_rule=True,
     )
+
+
+def test_resolve_playlist_id_for_recovery_uses_in_memory_when_db_stopped(null_logger, monkeypatch):
+    """A stale/stopped DB row must not block resume when playback is in memory.
+
+    Real-world case: mpv service restarted by package manager while a manual
+    stream was playing; PlaybackStatus row had never been updated to 'playing'.
+    """
+    svc = PlaybackService.__new__(PlaybackService)
+    svc.logger = null_logger
+    svc._log_info = lambda *args, **kwargs: None
+    svc._log_warning = lambda *args, **kwargs: None
+    svc._app_context = lambda: nullcontext()
+    svc._playlist_manager = MagicMock()
+    svc._playlist_manager._active_playlist_id = 7
+    monkeypatch.setattr(PlaybackService, "_playback_active_marker_exists", lambda self: False)
+
+    row = MagicMock()
+    row.playlist_id = 5
+    row.status = "stopped"
+    session = MagicMock(spec=["query"])
+    session.query.return_value.get.return_value = row
+    svc.db_session = session
+
+    # In-memory playback activity wins over the stale 'stopped' row; the resumed
+    # playlist id comes from the status row (same playlist in practice).
+    assert svc._resolve_playlist_id_for_recovery() == 5
+
+    svc._playlist_manager._active_playlist_id = None
+    svc._playlist_manager._play_thread = None
+    assert svc._resolve_playlist_id_for_recovery() is None
+
+
+def test_resolve_playlist_id_for_recovery_keeps_playing_db_row(null_logger):
+    svc = PlaybackService.__new__(PlaybackService)
+    svc.logger = null_logger
+    svc._log_info = lambda *args, **kwargs: None
+    svc._log_warning = lambda *args, **kwargs: None
+    svc._app_context = lambda: nullcontext()
+    svc._playlist_manager = MagicMock()
+    svc._playlist_manager._active_playlist_id = None
+
+    row = MagicMock()
+    row.playlist_id = 5
+    row.status = "playing"
+    session = MagicMock(spec=["query"])
+    session.query.return_value.get.return_value = row
+    svc.db_session = session
+
+    assert svc._resolve_playlist_id_for_recovery() == 5
