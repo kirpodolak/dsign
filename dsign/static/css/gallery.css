@@ -1337,8 +1337,9 @@ body.page-gallery .app-main {
     .gallery-folder-list-scroller {
         flex: 0 0 auto;
         height: auto;
-        max-height: none;
-        overflow: visible;
+        max-height: min(22.625rem, 45vh);
+        overflow-y: auto;
+        overflow-x: hidden;
     }
 
     .gallery-folder-create__input,
