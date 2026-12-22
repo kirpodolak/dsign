@@ -1338,19 +1338,17 @@ body.page-gallery .app-main {
         justify-content: flex-start;
     }
 }
-/* Lock the gallery dashboard to the viewport: the media grid, folder list
-   and side rail scroll inside their own panes. Without this the shell's
-   height:100% resolved to content height, the folder scroller never
-   overflowed (no wheel scrolling) and the page itself grew instead. */
-body.page-gallery .app-shell {
-    height: 100vh;
-    max-height: 100vh;
-    overflow: hidden;
-}
 
-body.page-gallery .app-main {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
+@media (min-width: 1101px) {
+    /* Desktop: the folder list is a fixed-size pane (like the media grid)
+       that scrolls internally, independent of flex/% height chains. The
+       card hugs its content so no empty gap opens below the list. */
+    .gallery-folder-column .gallery-folder-column__list-card {
+        flex: 0 0 auto;
+    }
+    .gallery-folder-list-scroller {
+        flex: 0 0 auto;
+        height: calc(100dvh - var(--app-header-h, 3.5rem) - 7rem);
+        max-height: none;
+    }
 }
