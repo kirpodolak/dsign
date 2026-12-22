@@ -58,9 +58,10 @@ def test_apply_x86_forces_only_primary_hdmi(display_apply, tmp_path, monkeypatch
     monkeypatch.setenv("DSIGN_DRM_DEBUGFS", str(tmp_path / "dbg"))
 
     _, dbg_dp = _make_conn(tmp_path, "card1", "DP-1", edid_bytes=384)
-    _, dbg_hdmi1 = _make_conn(tmp_path, "card1", "HDMI-A-1", edid_bytes=0)
+    sys_hdmi1, dbg_hdmi1 = _make_conn(tmp_path, "card1", "HDMI-A-1", edid_bytes=0)
     _, dbg_hdmi2 = _make_conn(tmp_path, "card1", "HDMI-A-2", edid_bytes=0)
     _, dbg_hdmi3 = _make_conn(tmp_path, "card1", "HDMI-A-3", edid_bytes=128)
+    (sys_hdmi1 / "enabled").write_text("enabled\n")
 
     rc, lines = display_apply.apply_x86("4k60")
     assert rc == 0
@@ -141,6 +142,21 @@ def test_apply_x86_auto_forces_1080p60_when_connected_without_edid(
     assert any("no EDID — forced 1080p60" in line for line in lines)
     assert (dbg_hdmi1 / "edid_override").stat().st_size == 256
     assert (dbg_hdmi1 / "force").read_bytes() == b"on"
+
+
+def test_apply_x86_auto_includes_dp_connectors(display_apply, tmp_path, monkeypatch):
+    """DP outputs get the same treatment as HDMI: connected without EDID → forced."""
+    monkeypatch.setenv("DSIGN_DRM_SYSFS", str(tmp_path / "sys"))
+    monkeypatch.setenv("DSIGN_DRM_DEBUGFS", str(tmp_path / "dbg"))
+
+    _, dbg_dp = _make_conn(tmp_path, "card1", "DP-1", status="connected")
+
+    rc, lines = display_apply.apply_x86("auto")
+
+    assert rc == 0
+    assert any("card1-DP-1 (no EDID — forced 1080p60)" in line for line in lines)
+    assert (dbg_dp / "edid_override").stat().st_size == 256
+    assert (dbg_dp / "force").read_bytes() == b"on"
 
 
 def test_display_state_roundtrip(display_apply, tmp_path, monkeypatch):

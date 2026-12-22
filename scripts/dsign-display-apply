@@ -178,11 +178,23 @@ def _drm_cards(sysfs: Path, debugfs: Path) -> List[Tuple[Path, Path]]:
     return pairs
 
 
-def _hdmi_connectors(dbg_card: Path) -> List[Path]:
+def _display_connectors(dbg_card: Path) -> List[Path]:
+    """External display connectors: HDMI-A-* and DP-* (built-in eDP stays untouched)."""
     return sorted(
-        (p for p in dbg_card.iterdir() if p.is_dir() and p.name.startswith("HDMI-A-")),
+        (
+            p
+            for p in dbg_card.iterdir()
+            if p.is_dir() and (p.name.startswith("HDMI-A-") or p.name.startswith("DP-"))
+        ),
         key=lambda p: p.name,
     )
+
+
+def _connector_enabled(sys_card: Path, conn_name: str) -> bool:
+    try:
+        return (_sys_connector(sys_card, conn_name) / "enabled").read_text().strip() == "enabled"
+    except OSError:
+        return False
 
 
 def _sys_connector(sys_card: Path, conn_name: str) -> Path:
@@ -230,7 +242,9 @@ def _load_state() -> Tuple[str, Optional[str]]:
     connector = data.get("connector")
     if preset not in PRESETS:
         preset = "auto"
-    if connector is not None and not str(connector).startswith("HDMI-A-"):
+    if connector is not None and not (
+        str(connector).startswith("HDMI-A-") or str(connector).startswith("DP-")
+    ):
         connector = None
     return preset, connector
 
@@ -255,20 +269,24 @@ def apply_x86(preset: str, connector: Optional[str] = None) -> Tuple[int, List[s
     locked_down = _lockdown_active()
 
     for sys_card, dbg_card in _drm_cards(sysfs, debugfs):
-        hdmi = _hdmi_connectors(dbg_card)
-        if not hdmi:
+        conns = _display_connectors(dbg_card)
+        if not conns:
             continue
-        if connector and not any(p.name == connector for p in hdmi):
+        if connector and not any(p.name == connector for p in conns):
             continue
 
         primary = None
         if preset != "auto":
             if connector:
-                primary = next(p for p in hdmi if p.name == connector)
+                primary = next(p for p in conns if p.name == connector)
             else:
-                primary = next((p for p in hdmi if p.name == "HDMI-A-1"), hdmi[0])
+                enabled = [p for p in conns if _connector_enabled(sys_card, p.name)]
+                primary = next(
+                    (p for p in enabled if p.name == "HDMI-A-1"),
+                    enabled[0] if enabled else conns[0],
+                )
 
-        for conn in hdmi:
+        for conn in conns:
             force_on = conn == primary
             has_edid = _edid_size(sys_card, conn.name) >= 128
             if preset != "auto" and not force_on and not has_edid:
@@ -306,7 +324,7 @@ def apply_x86(preset: str, connector: Optional[str] = None) -> Tuple[int, List[s
                     errors.append(f"{sys_card.name}-{conn.name}: {exc}")
 
     if connector and not touched and not errors:
-        raise RuntimeError(f"HDMI connector {connector} not found")
+        raise RuntimeError(f"Display connector {connector} not found")
     lines = touched + [f"WARNING: {w}" for w in warnings] + [f"ERROR: {e}" for e in errors]
     if locked_down and preset != "auto" and errors:
         lines.append(
