@@ -335,6 +335,18 @@ APT::Periodic::Unattended-Upgrade "0";
 APT::Periodic::AutocleanInterval "0";
 EOF
 
+# Boot must not block on "network online": the unplugged Ethernet port keeps
+# systemd-networkd-wait-online spinning for its full ~2 min timeout, and
+# NetworkManager-wait-online can add another minute while probing internet
+# connectivity on a closed LAN. DSign links in the background on its own.
+systemctl disable systemd-networkd-wait-online.service NetworkManager-wait-online.service >/dev/null 2>&1 || true
+install -d -m 0755 /etc/NetworkManager/conf.d
+cat > /etc/NetworkManager/conf.d/90-dsign-appliance.conf <<'EOF'
+[connectivity]
+enabled=false
+EOF
+systemctl reload NetworkManager >/dev/null 2>&1 || true
+
 systemctl daemon-reload
 systemctl stop digital-signage.service 2>/dev/null || true
 systemctl restart seatd.service
