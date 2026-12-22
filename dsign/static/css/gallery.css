@@ -87,8 +87,9 @@ body.page-gallery .app-main {
 }
 
 /* Single full-height folders card: header with title + create icon,
-   list fills all remaining space. */
-.gallery-folder-column__list-card {
+   list fills all remaining space. (Specific enough to override the
+   flex: 0 0 auto from .gallery-side__card.) */
+.gallery-folder-column .gallery-folder-column__list-card {
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;
@@ -100,6 +101,9 @@ body.page-gallery .app-main {
     justify-content: space-between;
     gap: 8px;
     flex: 0 0 auto;
+    margin-bottom: 8px;
+    position: relative;
+    z-index: 3;
 }
 .gallery-folder-add-btn {
     display: inline-flex;
@@ -223,8 +227,8 @@ body.page-gallery .app-main {
 }
 
 .gallery-folder-scroll-hint--bottom {
-    top: calc(var(--gallery-folder-list-h) - 1.35rem);
-    bottom: auto;
+    top: auto;
+    bottom: 0;
     height: 1.35rem;
     align-items: flex-end;
     padding-bottom: 2px;
