@@ -260,13 +260,15 @@
     flex-direction: column;
     gap: 6px;
     min-width: 0;
-    flex: 1 1 200px;
+    flex: 1 1 0;
 }
 .time-settings-item--btn .submit-btn {
     width: 100%;
     white-space: nowrap;
-    padding: 8px 10px;
-    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 8px 6px;
+    font-size: 12px;
     border-radius: 8px;
 }
 .time-settings-item .settings-select,
@@ -281,10 +283,19 @@
     justify-content: center;
     gap: 1px;
     min-width: 0;
-    flex: 1 1 200px;
+    flex: 1 1 0;
+}
+@media (max-width: 560px) {
+    .time-settings-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .time-settings-clock {
+        align-items: flex-start;
+    }
 }
 .time-settings-clock__time {
-    font-size: 24px;
+    font-size: clamp(18px, 1.6vw, 24px);
     font-weight: 700;
     line-height: 1.1;
     color: #0f172a;

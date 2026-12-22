@@ -263,7 +263,7 @@ const CATALOG = {
     settings_schedule_time_h: 'Расписание и часы',
     settings_timezone_label: 'Часовой пояс',
     settings_ntp_server_label: 'NTP-сервер',
-    settings_ntp_sync_btn: 'Синхронизировать время',
+    settings_ntp_sync_btn: 'Синхронизировать',
     settings_ntp_syncing: 'Синхронизация…',
     settings_ntp_sync_ok: 'Синхронизация времени выполнена',
     settings_ntp_sync_partial: 'NTP недоступен (best-effort)',
