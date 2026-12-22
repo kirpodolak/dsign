@@ -110,6 +110,11 @@
     flex-wrap: wrap;
 }
 
+/* Full-width card inside the two-column settings grid */
+.settings-panel--wide {
+    grid-column: 1 / -1;
+}
+
 .settings-panel h2 {
     color: #2c3e50;
     margin-bottom: 15px;
@@ -267,8 +272,8 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    padding: 8px 6px;
-    font-size: 12px;
+    padding: 8px 10px;
+    font-size: 13px;
     border-radius: 8px;
 }
 .time-settings-item .settings-select,
