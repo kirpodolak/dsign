@@ -341,11 +341,14 @@ EOF
 # connectivity on a closed LAN. DSign links in the background on its own.
 systemctl disable systemd-networkd-wait-online.service NetworkManager-wait-online.service >/dev/null 2>&1 || true
 
-# Dracut initrd leaves a catch-all "DHCP=yes" network file that makes
+# Dracut initrd drops a catch-all "DHCP=yes" network file into /run that makes
 # systemd-networkd lease a second address on the Wi-Fi interface in parallel
-# with NetworkManager (visible as one NIC answering on two IPs).
-rm -f /run/systemd/network/zzzz-dracut-default.network
-systemctl try-restart systemd-networkd >/dev/null 2>&1 || true
+# with NetworkManager (one NIC answering on two IPs after every reboot).
+# A same-named file in /etc shadows the /run copy on every boot.
+install -d -m 0755 /etc/systemd/network
+printf '[Match]\nOriginalName=dsign-shadow-never-match\n\n[Network]\nDHCP=no\n' \
+  > /etc/systemd/network/zzzz-dracut-default.network
+networkctl reload >/dev/null 2>&1 || true
 install -d -m 0755 /etc/NetworkManager/conf.d
 cat > /etc/NetworkManager/conf.d/90-dsign-appliance.conf <<'EOF'
 [connectivity]
