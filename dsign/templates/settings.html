@@ -32,10 +32,7 @@
                     <button type="button" class="segmented-btn" data-value="4k60">4k60</button>
                 </div>
                 <input type="hidden" id="display-mode-select" value="auto">
-                <div class="settings-field__actions">
-                    <button id="apply-display-mode" class="submit-btn" type="button" data-i18n="btn_apply">Apply</button>
-                </div>
-                <p class="settings-field__hint" data-i18n="settings_display_mode_hint">Applies without rebooting. Choose a fixed mode if the display does not report EDID.</p>
+                <p class="settings-field__hint" data-i18n="settings_display_mode_hint">Applies immediately when selected, without rebooting. Choose a fixed mode if the display does not report EDID.</p>
             </div>
 
             <div class="settings-field">
@@ -74,6 +71,26 @@
             </div>
 
             <div class="settings-field">
+                <label class="settings-field__label" data-i18n="settings_transcoding">Video optimization</label>
+                <div class="transcode-inline">
+                    <div class="segmented transcode-onoff" data-seg="auto_transcode_videos">
+                        <button type="button" class="segmented-btn" data-value="true" data-i18n="value_on">On</button>
+                        <button type="button" class="segmented-btn" data-value="false" data-i18n="value_off">Off</button>
+                    </div>
+                    <div class="segmented transcode-fps" data-seg="transcode_target_fps">
+                        <button type="button" class="segmented-btn" data-value="24">24</button>
+                        <button type="button" class="segmented-btn" data-value="25">25</button>
+                        <button type="button" class="segmented-btn" data-value="30">30</button>
+                    </div>
+                    <span class="transcode-fps-label">fps</span>
+                </div>
+                <input type="hidden" id="transcode-enabled" value="false">
+                <input type="hidden" id="transcode-resolution" value="1920x1080">
+                <input type="hidden" id="transcode-fps" value="25">
+                <p class="settings-field__hint" data-i18n="settings_transcoding_hint">Transcode uploaded videos to 1080p at the chosen frame rate.</p>
+            </div>
+
+            <div class="settings-field">
                 <label class="settings-field__label" data-i18n="settings_preview_auto">Auto screen preview</label>
                 <div class="segmented" data-seg="preview_auto_interval_sec">
                     <button type="button" class="segmented-btn" data-value="0" data-i18n="value_off">Off</button>
@@ -104,27 +121,6 @@
                     <button type="button" id="schedule-ntp-sync-btn" class="submit-btn submit-btn--secondary" data-i18n="settings_ntp_sync_btn">Sync time</button>
                 </div>
                 <p class="settings-field__hint" data-i18n="settings_schedule_time_hint">Schedule grid uses this timezone.</p>
-            </div>
-
-            <div class="settings-field">
-                <label class="settings-field__label" data-i18n="settings_transcoding">Video optimization</label>
-                <div class="segmented" data-seg="auto_transcode_videos">
-                    <button type="button" class="segmented-btn" data-value="true" data-i18n="value_on">On</button>
-                    <button type="button" class="segmented-btn" data-value="false" data-i18n="value_off">Off</button>
-                </div>
-                <input type="hidden" id="transcode-enabled" value="false">
-                <div class="segmented" data-seg="transcode_target_resolution">
-                    <button type="button" class="segmented-btn" data-value="1920x1080">1080p</button>
-                    <button type="button" class="segmented-btn" data-value="1280x720">720p</button>
-                </div>
-                <input type="hidden" id="transcode-resolution" value="1920x1080">
-                <div class="segmented" data-seg="transcode_target_fps">
-                    <button type="button" class="segmented-btn" data-value="24">24 fps</button>
-                    <button type="button" class="segmented-btn" data-value="25">25 fps</button>
-                    <button type="button" class="segmented-btn" data-value="30">30 fps</button>
-                </div>
-                <input type="hidden" id="transcode-fps" value="25">
-                <p class="settings-field__hint" data-i18n="settings_transcoding_hint">Transcode uploaded videos to the target resolution and frame rate.</p>
             </div>
         </div>
     </section>

@@ -56,7 +56,6 @@ export class SettingsManager {
             currentProfileIndicator: document.getElementById('current-profile-indicator'),
             displayModeSelect: document.getElementById('display-mode-select'),
             displayConnectorSelect: document.getElementById('display-connector-select'),
-            applyDisplayModeBtn: document.getElementById('apply-display-mode'),
             previewAutoSelect: document.getElementById('preview-auto-select'),
             transcodeEnabled: document.getElementById('transcode-enabled'),
             transcodeResolution: document.getElementById('transcode-resolution'),
@@ -927,8 +926,6 @@ export class SettingsManager {
             }
         });
 
-        this.elements.applyDisplayModeBtn?.addEventListener('click', () => this.handleApplyDisplayMode());
-
         this.elements.scheduleTimezoneSelect?.addEventListener('change', () => {
             this._debounceAutosaveScheduleTime();
         });
@@ -1017,6 +1014,12 @@ export class SettingsManager {
             this._debounceAutosaveTranscode();
         }
         if (key === 'idle_logo_rotate') this._debounceAutosaveIdle();
+        if (key === 'hdmi_mode_preset' || key === 'output_connector') {
+            clearTimeout(this._displayApplyT);
+            this._displayApplyT = setTimeout(() => {
+                this._saveDisplayOutput().catch((err) => showAlert(err.message || 'Failed to apply display settings', 'error'));
+            }, 400);
+        }
     }
 
     async _saveAudioRoute(route) {
@@ -1309,40 +1312,24 @@ export class SettingsManager {
         }
     }
 
-    async handleApplyDisplayMode() {
+    async _saveDisplayOutput() {
         const preset = this.elements.displayModeSelect?.value || 'auto';
         const connector = this.elements.displayConnectorSelect?.value || '';
-        const target = connector || 'auto-detect';
-        if (!confirm(`Apply display mode "${preset}" on ${target}? The player screen will briefly reload.`)) return;
 
-        try {
-            this.elements.applyDisplayModeBtn.disabled = true;
-            this.elements.applyDisplayModeBtn.textContent = 'Applying…';
+        const response = await fetch('/api/settings/display/apply', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCSRFToken()
+            },
+            body: JSON.stringify({ preset, connector, reboot: true })
+        });
 
-            const response = await fetch('/api/settings/display/apply', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': getCSRFToken()
-                },
-                body: JSON.stringify({ preset, connector, reboot: true })
-            });
-
-            const result = await response.json().catch(() => ({}));
-            if (!response.ok || !result.success) {
-                throw new Error(result.error || `HTTP ${response.status}`);
-            }
-
-            showAlert('Display mode applied', 'success');
-        } catch (error) {
-            console.error('Error applying display mode:', error);
-            showAlert(error.message || 'Failed to apply display mode', 'error');
-        } finally {
-            if (this.elements.applyDisplayModeBtn) {
-                this.elements.applyDisplayModeBtn.disabled = false;
-                this.elements.applyDisplayModeBtn.textContent = 'Apply';
-            }
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.success) {
+            throw new Error(result.error || `HTTP ${response.status}`);
         }
+        showAlert(t('settings_saved_auto', getUiLang()), 'success');
     }
 
     async handleApplyPreviewAuto() {

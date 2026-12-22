@@ -222,6 +222,33 @@
     color: #1d2fff;
     box-shadow: 0 0 0 3px rgba(74, 107, 255, 0.12);
 }
+
+/* Compact one-row transcode controls (On/Off + fps) */
+.transcode-inline {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: nowrap;
+}
+.transcode-inline .segmented {
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+}
+.transcode-inline .segmented-btn {
+    flex: 0 0 auto;
+    min-width: 52px;
+    padding: 8px 10px;
+    font-size: 12px;
+}
+.transcode-inline .transcode-fps .segmented-btn {
+    min-width: 46px;
+}
+.transcode-fps-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #64748b;
+    white-space: nowrap;
+}
 .tile-actions {
     display: flex;
     justify-content: center;

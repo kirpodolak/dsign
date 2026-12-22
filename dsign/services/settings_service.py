@@ -35,6 +35,7 @@ class SettingsService:
             # (compositor reload on x86, config.txt + reboot on Raspberry Pi).
             # Valid values: "auto" | "1080p60" | "4k30" | "4k60"
             "hdmi_mode_preset": "auto",
+    "output_connector": "",
             # Auto preview capture interval (seconds). null/0 disables.
             "preview_auto_interval_sec": 0,
             # Video transcoding (upload-time normalization for smoother playback).
