@@ -9,7 +9,17 @@ from dsign.extensions import db
 from dsign.models import Playlist, PlaybackProfile, PlaylistProfileAssignment
 
 def init_main_routes(main_bp: Blueprint, settings_service: SettingsService):
-    
+
+    @main_bp.after_request
+    def _no_cache_html(response):
+        # HTML pages must always be revalidated so UI updates (templates,
+        # asset ?v= timestamps) are picked up after a deploy. Static files
+        # (CSS/JS/images) are served outside this blueprint and keep their
+        # long max-age; their cache-busting query string changes per page load.
+        if response.headers.get('Content-Type', '').startswith('text/html'):
+            response.headers['Cache-Control'] = 'no-cache, must-revalidate'
+        return response
+
     @main_bp.route('/')
     @login_required
     def index():
