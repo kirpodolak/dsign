@@ -105,33 +105,31 @@
 
     <!-- Time settings -->
     <section class="settings-panel settings-card" aria-labelledby="settings-time-heading">
-        <header class="settings-card__header settings-card__header--with-clock">
-            <div class="settings-card__header-text">
-                <h2 id="settings-time-heading" data-i18n="settings_sec_media">Time settings</h2>
-                <p class="settings-card__lead" data-i18n="settings_sec_media_hint">Timezone and clock sync.</p>
-            </div>
-            <div class="time-settings-clock" id="time-settings-clock" title="Time on the player">
-                <span class="time-settings-clock__time" id="ts-clock-time">--:--:--</span>
-                <span class="time-settings-clock__date" id="ts-clock-date">&mdash;</span>
-            </div>
+        <header class="settings-card__header">
+            <h2 id="settings-time-heading" data-i18n="settings_sec_media">Time settings</h2>
+            <p class="settings-card__lead" data-i18n="settings_sec_media_hint">Timezone and clock sync.</p>
         </header>
 
         <div class="settings-form-grid">
             <div class="settings-field">
-                <div class="time-settings-grid">
-                    <div class="time-settings-item">
+                <div class="time-settings-row">
+                    <div class="time-settings-item time-settings-item--grow">
                         <label class="settings-field__label" for="schedule-timezone-select" data-i18n="settings_timezone_label">Timezone</label>
                         <select id="schedule-timezone-select" class="settings-select"></select>
                     </div>
-                    <div class="time-settings-item">
+                    <div class="time-settings-item time-settings-item--grow">
                         <label class="settings-field__label" for="schedule-ntp-server" data-i18n="settings_ntp_server_label">NTP server</label>
                         <input type="text" id="schedule-ntp-server" class="settings-input" maxlength="255" autocomplete="off" spellcheck="false">
                     </div>
                     <div class="time-settings-item time-settings-item--btn">
                         <button type="button" id="schedule-ntp-sync-btn" class="submit-btn submit-btn--secondary" data-i18n="settings_ntp_sync_btn">Sync time</button>
                     </div>
+                    <div class="time-settings-clock" id="time-settings-clock" title="Time on the player">
+                        <span class="time-settings-clock__time" id="ts-clock-time">--:--:--</span>
+                        <span class="time-settings-clock__date" id="ts-clock-date">&mdash;</span>
+                    </div>
                 </div>
-                <p class="settings-field__hint settings-field__hint--nowrap" data-i18n="settings_schedule_time_hint">Schedule grid uses this timezone. NTP sync is best-effort and may require sudo.</p>
+                <p class="settings-field__hint settings-field__hint--nowrap" data-i18n="settings_schedule_time_hint">The schedule grid uses this timezone. NTP sync is best-effort.</p>
             </div>
         </div>
     </section>
