@@ -63,7 +63,7 @@ const GALLERY_CONFIG = {
   dateElement: '#preview-date',
   folderNav: '#gallery-folder-nav',
   folderColumn: '#gallery-folder-column',
-  folderListPanel: '#gallery-folder-list-panel',
+  folderListPanel: '#gallery-folder-list-card',
   folderListScroller: '#gallery-folder-list-scroller',
   folderListCard: '#gallery-folder-list-card',
   createFolderBtn: '#gallery-create-folder-btn',

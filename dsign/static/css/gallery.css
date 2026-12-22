@@ -138,11 +138,6 @@ body.page-gallery .app-main {
     opacity: 0.55;
 }
 
-.gallery-folder-column--inactive .gallery-folder-column__create,
-.gallery-folder-column--inactive .gallery-folder-list-panel {
-    opacity: 0.85;
-}
-
 .gallery-folder-column__create {
     flex: 0 0 auto;
 }
@@ -157,24 +152,6 @@ body.page-gallery .app-main {
 
 .gallery-folder-column__list-card > .gallery-side__title {
     flex: 0 0 auto;
-}
-
-/* Grows to align card bottom with grid/upload; list viewport inside stays fixed height */
-.gallery-folder-list-panel {
-    position: relative;
-    flex: 1 1 0;
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    min-height: 0;
-    max-height: 100%;
-    overflow: hidden;
-}
-
-.gallery-folder-list-panel::after {
-    content: '';
-    flex: 1 1 0;
-    min-height: 0;
 }
 
 .gallery-folder-list-scroller {
@@ -248,19 +225,19 @@ body.page-gallery .app-main {
     transform: rotate(180deg);
 }
 
-.gallery-folder-list-panel.is-overflow:not(.is-at-top) .gallery-folder-scroll-hint--top {
+.gallery-folder-column__list-card.is-overflow:not(.is-at-top) .gallery-folder-scroll-hint--top {
     opacity: 1;
 }
 
-.gallery-folder-list-panel.is-overflow:not(.is-at-bottom) .gallery-folder-scroll-hint--bottom {
+.gallery-folder-column__list-card.is-overflow:not(.is-at-bottom) .gallery-folder-scroll-hint--bottom {
     opacity: 1;
 }
 
-.gallery-folder-list-panel.is-overflow.is-at-bottom .gallery-folder-scroll-hint--bottom {
+.gallery-folder-column__list-card.is-overflow.is-at-bottom .gallery-folder-scroll-hint--bottom {
     opacity: 1;
 }
 
-.gallery-folder-list-panel.is-overflow.is-at-bottom .gallery-folder-scroll-hint--bottom .gallery-folder-scroll-hint__chev {
+.gallery-folder-column__list-card.is-overflow.is-at-bottom .gallery-folder-scroll-hint--bottom .gallery-folder-scroll-hint__chev {
     transform: rotate(180deg);
 }
 
@@ -1328,10 +1305,6 @@ body.page-gallery .app-main {
 
     .gallery-folder-column__list-card {
         flex: 0 0 auto;
-    }
-
-    .gallery-folder-list-panel::after {
-        display: none;
     }
 
     .gallery-folder-list-scroller {
