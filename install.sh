@@ -354,6 +354,12 @@ cat > /etc/NetworkManager/conf.d/90-dsign-appliance.conf <<'EOF'
 [connectivity]
 enabled=false
 EOF
+# Feed DNS into systemd-resolved; otherwise /etc/resolv.conf (resolved stub) has
+# no servers and every name lookup on the box fails (streams, NTP, updates).
+cat > /etc/NetworkManager/conf.d/90-dsign-dns.conf <<'EOF'
+[main]
+dns=systemd-resolved
+EOF
 systemctl reload NetworkManager >/dev/null 2>&1 || true
 
 systemctl daemon-reload
