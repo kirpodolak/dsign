@@ -148,11 +148,29 @@ def build_edid(preset: str) -> bytes:
     base[126] = 1
 
     cta = bytearray(128)
-    cta[0], cta[1], cta[2], cta[3] = 0x02, 0x03, 0x1A, 0x70
-    cta[4:9] = bytes([0x40 | len(vics), *vics])
-    cta[9:16] = bytes([0x66, 0x03, 0x0C, 0x00, 0x10, 0x00, max_tmds])
-    cta[26:44] = dtd1
-    cta[44:62] = dtd2
+    # CTA-861 data blocks. The audio descriptor and speaker allocation
+    # blocks are required for a valid HDMI ELD — without them the driver
+    # reports 'eld_valid 0' and the panel stays silent even though the
+    # PCM stream runs.
+    blocks = bytearray()
+    # Video data block
+    blocks += bytes([0x40 | len(vics), *vics])
+    # Audio data block: LPCM, 2 channels, 32/44.1/48 kHz, 16/20/24 bit
+    adb = bytes([0x09, 0x07, 0x07])
+    blocks += bytes([0x20 | len(adb)]) + adb
+    # Speaker allocation data block: FL/FR present
+    sadb = bytes([0x03, 0x00, 0x00])
+    blocks += bytes([0x80 | len(sadb)]) + sadb
+    # HDMI vendor-specific data block
+    vsdb = bytes([0x03, 0x0C, 0x00, 0x10, 0x00, max_tmds])
+    blocks += bytes([0x60 | len(vsdb)]) + vsdb
+
+    cta[0], cta[1], cta[3] = 0x02, 0x03, 0x70
+    cta[2] = len(blocks)
+    cta[4:4 + len(blocks)] = blocks
+    dtd_start = 4 + len(blocks)
+    cta[dtd_start:dtd_start + 18] = dtd1
+    cta[dtd_start + 18:dtd_start + 36] = dtd2
     return _edid_checksum(base) + _edid_checksum(cta)
 
 

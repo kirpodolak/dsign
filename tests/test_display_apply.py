@@ -49,7 +49,7 @@ def test_build_edid_checksums_and_clock(display_apply, preset, expected_khz):
     assert sum(edid[:128]) % 256 == 0
     assert sum(edid[128:]) % 256 == 0
     assert struct.unpack_from("<H", edid, 54)[0] * 10 == expected_khz
-    assert struct.unpack_from("<H", edid, 128 + 26)[0] * 10 == expected_khz
+    assert struct.unpack_from("<H", edid, 128 + 24)[0] * 10 == expected_khz
     assert edid[0:8] == bytes.fromhex("00FFFFFFFFFFFF00")
     # Basic-audio-supported bit must be set, otherwise HDMI audio is
     # disabled on connectors with a forced EDID.
