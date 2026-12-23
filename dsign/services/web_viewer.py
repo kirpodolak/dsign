@@ -7,7 +7,7 @@ import signal
 import subprocess
 import time
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, List
 
 
 class WebViewer:
@@ -64,7 +64,7 @@ class WebViewer:
         except Exception:
             pass
 
-    def start(self, url: str) -> bool:
+    def start(self, url: str, *, swap: bool = False) -> bool:
         # http(s) for web pages; file:// only for locally generated viewers
         # (e.g. the PDF presenter) — remote file URLs must never be allowed.
         if url.startswith(("http://", "https://")):
@@ -79,7 +79,14 @@ class WebViewer:
             self._set_mpv_paused(True)
             return True
 
-        self.stop()
+        # swap=True: keep the previous viewer alive while the new one opens
+        # on top, then kill it after a grace period — otherwise the gap
+        # between two kiosk windows flashes the idle logo on the panel.
+        old_pids: List[int] = []
+        if swap:
+            old_pids = self._collect_pids()
+        else:
+            self.stop()
         self._set_mpv_paused(True)
 
         env = dict(os.environ)
@@ -106,6 +113,9 @@ class WebViewer:
             except OSError:
                 pass
             self._log("info", "WebViewer started", {"url": url[:200], "pid": self._proc.pid})
+            if old_pids:
+                import threading
+                threading.Timer(3.0, lambda: self._kill_pids(old_pids)).start()
             return True
         except Exception as exc:
             self._log("error", "WebViewer start failed", {"url": url[:200], "error": str(exc)})
@@ -113,6 +123,35 @@ class WebViewer:
             self._current_url = None
             self._set_mpv_paused(False)
             return False
+
+    def _collect_pids(self) -> List[int]:
+        pids: List[int] = []
+        if self._proc is not None and self._proc.poll() is None:
+            pids.append(int(self._proc.pid))
+        try:
+            if self.PID_FILE.is_file():
+                raw = int(self.PID_FILE.read_text(encoding="utf-8").strip() or "0")
+                if raw > 1 and raw not in pids:
+                    pids.append(raw)
+        except (OSError, ValueError):
+            pass
+        return pids
+
+    def _kill_pids(self, pids: List[int]) -> None:
+        for pid in pids:
+            try:
+                os.killpg(pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError, OSError):
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                except OSError:
+                    pass
+        time.sleep(0.5)
+        for pid in pids:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except OSError:
+                pass
 
     def stop(self) -> None:
         self._current_url = None

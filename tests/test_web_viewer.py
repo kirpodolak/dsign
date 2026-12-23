@@ -80,7 +80,7 @@ def test_slideshow_plays_web_item_via_web_viewer(null_logger, tmp_path):
     pm._refresh_item_playback_path = MagicMock(return_value=True)
     pm._apply_remote_skip_after_item = MagicMock(return_value=None)
 
-    def stop_after_start(url):
+    def stop_after_start(url, **kwargs):
         pm._stop_event.set()
         return True
 
@@ -97,7 +97,7 @@ def test_slideshow_plays_web_item_via_web_viewer(null_logger, tmp_path):
     }]
     PlaybackSlideshowLoop(pm).run(1, items, 0, playback_run_id=1)
 
-    pm._web_viewer.start.assert_called_once_with("https://screens.example/school/")
+    pm._web_viewer.start.assert_called_once_with("https://screens.example/school/", swap=False)
     pm._web_viewer.stop.assert_called()
     pm._safe_loadfile.assert_not_called()
     pm._issue_loadfile.assert_not_called()

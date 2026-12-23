@@ -212,6 +212,7 @@ class PlaybackSlideshowLoop:
                             playlist_id, item_index, media_key, len(items)
                         )
                         keep_web_open = False
+                        swap_viewer = False
                         if not single_pass and len(items) > 0:
                             next_item = items[(item_index + 1) % len(items)]
                             next_path = str(next_item.get("path") or "")
@@ -219,7 +220,12 @@ class PlaybackSlideshowLoop:
                                 keep_web_open = (
                                     self._pm._web_viewer.extract_url(next_item) == web_url
                                 )
-                        if self._pm._web_viewer.start(web_url):
+                            if not keep_web_open and (
+                                (next_item.get("is_web") or next_path.startswith("web://"))
+                                or pdf_presenter.is_pdf(next_path)
+                            ):
+                                swap_viewer = True
+                        if self._pm._web_viewer.start(web_url, swap=swap_viewer):
                             skip_start = None
                             try:
                                 self._pm._sleep_until(time.monotonic() + dur_web, step=0.5)
@@ -251,8 +257,24 @@ class PlaybackSlideshowLoop:
                             interval = max(2, int(item.get("pdf_interval") or 15))
                         except (TypeError, ValueError):
                             interval = 15
+                        # Click mode is clicker-driven: hold the slot almost
+                        # indefinitely (remote skip / stop advances). A short
+                        # slot here made the playlist leap between files
+                        # before the operator finished flipping.
+                        if mode == "click":
+                            dur_pdf = 8 * 3600
+                        else:
+                            dur_pdf = max(5, int(raw_duration)) if raw_duration else 90
                         viewer_url = pdf_presenter.prepare_viewer(path, mode, interval)
-                        dur_pdf = max(5, int(raw_duration)) if raw_duration else 60
+                        next_is_viewer = False
+                        if len(items) > 0:
+                            nxt = items[(item_index + 1) % len(items)]
+                            nxt_path = str(nxt.get("path") or "")
+                            next_is_viewer = (
+                                bool(nxt.get("is_web"))
+                                or nxt_path.startswith("web://")
+                                or pdf_presenter.is_pdf(nxt_path)
+                            )
                         self._pm.logger.info(
                             "Playing PDF item",
                             extra={
@@ -266,7 +288,7 @@ class PlaybackSlideshowLoop:
                         self._pm._set_last_good_playback(
                             playlist_id, item_index, media_key, len(items)
                         )
-                        if viewer_url and self._pm._web_viewer.start(viewer_url):
+                        if viewer_url and self._pm._web_viewer.start(viewer_url, swap=next_is_viewer):
                             skip_start = None
                             try:
                                 self._pm._sleep_until(time.monotonic() + dur_pdf, step=0.5)
