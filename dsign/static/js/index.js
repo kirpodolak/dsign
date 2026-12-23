@@ -1621,6 +1621,12 @@ const handlers = {
         // Refresh preview button
         elements.refreshPreviewBtn?.addEventListener('click', async () => {
             if (state.isPreviewRefreshing) return;
+            // Server asked us to back off (auto-preview cooldown or rate limit).
+            const cooldownLeft = (state.previewCaptureCooldownUntil || 0) - Date.now();
+            if (cooldownLeft > 0) {
+                showAlert(`Preview cooldown: ${Math.ceil(cooldownLeft / 1000)}s`, 'info');
+                return;
+            }
 
             try {
                 elements.refreshPreviewBtn.disabled = true;
@@ -1641,7 +1647,12 @@ const handlers = {
                 }
             } catch (error) {
                 console.warn('Failed to refresh preview:', error);
-                showError('Failed to refresh preview');
+                if (String(error && error.message || error).includes('429')) {
+                    state.previewCaptureCooldownUntil = Date.now() + 30000;
+                    showError('Preview capture is rate-limited — wait ~30s');
+                } else {
+                    showError('Failed to refresh preview');
+                }
             } finally {
                 elements.refreshPreviewBtn.disabled = false;
             }

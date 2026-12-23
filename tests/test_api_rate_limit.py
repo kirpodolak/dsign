@@ -145,7 +145,10 @@ def test_screenshot_capture_returns_429_after_limit(api_client, monkeypatch):
     with patch("dsign.routes.api.api_routes.subprocess.run") as run_mock:
         run_mock.return_value = MagicMock(returncode=0, stdout="", stderr="")
         with patch("dsign.routes.api.api_routes.os.path.exists", return_value=False):
-            for _ in range(6):
+            from dsign.services.api_rate_limit import RATE_LIMIT_SCREENSHOT_CAPTURE
+
+            max_cap, _window = RATE_LIMIT_SCREENSHOT_CAPTURE
+            for _ in range(max_cap):
                 rv = client.post("/api/media/mpv_screenshot/capture", headers=headers)
                 assert rv.status_code in (200, 500)
 
