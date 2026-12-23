@@ -147,3 +147,38 @@ def test_pdf_thumbnail_first_page(tmp_path):
 
     with Image.open(out) as im:
         assert im.size[0] <= 300 and im.size[1] <= 300
+
+
+def test_viewer_html_advance_url():
+    html = pdf_presenter.build_viewer_html(
+        ["pages/page-0001.png", "pages/page-0002.png"],
+        "click",
+        10,
+        advance_url="http://127.0.0.1/api/playback/pdf_advance?token=abc",
+    )
+    assert "http://127.0.0.1/api/playback/pdf_advance?token=abc" in html
+    assert "finish()" in html
+    # Without an advance URL the deck keeps looping as before
+    loop_html = pdf_presenter.build_viewer_html(["p.png"], "click", 10)
+    assert '"advance_url": ""' in loop_html
+
+
+def test_advance_token_roundtrip():
+    import threading
+
+    evt = pdf_presenter.new_advance("tok-1")
+    assert isinstance(evt, threading.Event)
+    assert not evt.is_set()
+
+    assert pdf_presenter.trigger_advance("wrong") is False
+    assert not evt.is_set()
+
+    assert pdf_presenter.trigger_advance("tok-1") is True
+    assert evt.is_set()
+
+    # A new item replaces the token; stale viewers can't advance it
+    evt2 = pdf_presenter.new_advance("tok-2")
+    assert pdf_presenter.trigger_advance("tok-1") is False
+    assert not evt2.is_set()
+    assert pdf_presenter.trigger_advance("tok-2") is True
+    assert evt2.is_set()

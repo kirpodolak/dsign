@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 import time
 from typing import Any, Dict, List, Optional, TYPE_CHECKING
 
@@ -257,15 +258,24 @@ class PlaybackSlideshowLoop:
                             interval = max(2, int(item.get("pdf_interval") or 15))
                         except (TypeError, ValueError):
                             interval = 15
-                        # Click mode is clicker-driven: hold the slot almost
-                        # indefinitely (remote skip / stop advances). A short
-                        # slot here made the playlist leap between files
-                        # before the operator finished flipping.
+                        total_pages = pdf_presenter.page_count(path)
                         if mode == "click":
+                            # Clicker-driven: hold the slot almost
+                            # indefinitely; advancing past the last page
+                            # (or remote skip / stop) moves on.
                             dur_pdf = 8 * 3600
                         else:
-                            dur_pdf = max(5, int(raw_duration)) if raw_duration else 90
-                        viewer_url = pdf_presenter.prepare_viewer(path, mode, interval)
+                            # Auto: the slot is exactly one full pass of the
+                            # deck, so manual duration can't cut it short.
+                            dur_pdf = max(5, int(total_pages or 1) * interval)
+                        token = secrets.token_hex(8)
+                        advance_evt = pdf_presenter.new_advance(token)
+                        advance_url = (
+                            f"http://127.0.0.1/api/playback/pdf_advance?token={token}"
+                        )
+                        viewer_url = pdf_presenter.prepare_viewer(
+                            path, mode, interval, advance_url=advance_url
+                        )
                         next_is_viewer = False
                         if len(items) > 0:
                             nxt = items[(item_index + 1) % len(items)]
@@ -282,6 +292,7 @@ class PlaybackSlideshowLoop:
                                 "path": str(path)[:200],
                                 "mode": mode,
                                 "interval_sec": interval,
+                                "pages": total_pages,
                                 "duration_sec": dur_pdf,
                             },
                         )
@@ -290,16 +301,24 @@ class PlaybackSlideshowLoop:
                         )
                         if viewer_url and self._pm._web_viewer.start(viewer_url, swap=next_is_viewer):
                             skip_start = None
+                            advanced = False
                             try:
-                                self._pm._sleep_until(time.monotonic() + dur_pdf, step=0.5)
+                                deadline = time.monotonic() + dur_pdf
+                                while time.monotonic() < deadline:
+                                    if self._pm._stop_event.wait(timeout=0.5):
+                                        break
+                                    if advance_evt.is_set():
+                                        advanced = True
+                                        break
                                 if self._pm._stop_event.is_set():
                                     break
-                                skip_start = self._pm._apply_remote_skip_after_item(
-                                    item_index, len(items)
-                                )
-                                if skip_start is not None:
-                                    start_index = skip_start
-                                    break
+                                if not advanced:
+                                    skip_start = self._pm._apply_remote_skip_after_item(
+                                        item_index, len(items)
+                                    )
+                                    if skip_start is not None:
+                                        start_index = skip_start
+                                        break
                             finally:
                                 if (
                                     skip_start is not None

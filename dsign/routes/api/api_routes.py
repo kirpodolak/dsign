@@ -2910,6 +2910,20 @@ def init_api_routes(api_bp, services):
                 "error": str(e)
             }), 500
 
+    @api_bp.route('/playback/pdf_advance', methods=['GET'])
+    def playback_pdf_advance():
+        """Kiosk PDF viewer signals 'deck finished' to advance the playlist.
+
+        Token-authenticated (the kiosk Chrome has no session); the token is
+        generated per PDF item by the playback engine.
+        """
+        from dsign.services import pdf_presenter
+
+        token = str(request.args.get("token") or "")
+        if pdf_presenter.trigger_advance(token):
+            return jsonify({"success": True, "advanced": True})
+        return jsonify({"success": False, "error": "invalid token"}), 403
+
     @api_bp.route('/playback/stop', methods=['POST'])
     @api_rate_limit(*RATE_LIMIT_PLAYBACK_STOP, bucket="playback_stop")
     @api_session_or_token_required

@@ -31,6 +31,25 @@ _count_cache: Dict[str, int] = {}
 _render_in_progress: set = set()
 _render_lock = threading.Lock()
 
+_advance_token: Optional[str] = None
+_advance_event = threading.Event()
+
+
+def new_advance(token: str) -> threading.Event:
+    """Arm a one-shot 'deck finished' signal for the currently playing PDF."""
+    global _advance_token
+    _advance_token = str(token or "")
+    _advance_event.clear()
+    return _advance_event
+
+
+def trigger_advance(token: str) -> bool:
+    """Called by the kiosk viewer (via the local API) when the deck ends."""
+    if _advance_token and token == _advance_token:
+        _advance_event.set()
+        return True
+    return False
+
 
 def is_pdf(path: str) -> bool:
     return str(path or "").lower().rsplit(".", 1)[-1] == "pdf"
@@ -108,15 +127,18 @@ def preview_page(pdf_path: str, page: int, width_px: int = 1400) -> Optional[Pat
     return None
 
 
-def build_viewer_html(pages: List[str], mode: str, interval: int) -> str:
+def build_viewer_html(pages: List[str], mode: str, interval: int, advance_url: Optional[str] = None) -> str:
     """Self-contained presenter page. `pages` are image file names relative
-    to the viewer HTML (same directory)."""
+    to the viewer HTML (same directory). When `advance_url` is set, reaching
+    the end of the deck (click-next on the last page, or auto wrap) notifies
+    the playback engine instead of looping the document."""
     mode = mode if mode in VALID_MODES else "click"
     interval = max(2, int(interval or 15))
     config = {
         "pages": [html.escape(p) for p in pages],
         "mode": mode,
         "interval": interval,
+        "advance_url": advance_url or "",
     }
     cfg = json.dumps(config, ensure_ascii=False)
     return """<!DOCTYPE html>
@@ -141,9 +163,20 @@ def build_viewer_html(pages: List[str], mode: str, interval: int) -> str:
 const CFG = __CFG__;
 const img = document.getElementById('page');
 const badge = document.getElementById('badge');
-let idx = 0, timer = null, badgeT = null;
+let idx = 0, timer = null, badgeT = null, finished = false;
+function finish(){
+  if (finished) return;
+  finished = true;
+  if (timer) clearInterval(timer);
+  badge.textContent = (idx + 1) + ' / ' + CFG.pages.length;
+  badge.classList.add('show');
+  if (CFG.advance_url) fetch(CFG.advance_url, {cache: 'no-store'}).catch(() => {});
+}
 function show(i){
-  idx = (i + CFG.pages.length) % CFG.pages.length;
+  if (!finished && CFG.advance_url && i >= CFG.pages.length) { finish(); return; }
+  if (i < 0) i = 0;
+  idx = CFG.pages.length ? ((i + CFG.pages.length) % CFG.pages.length) : 0;
+  if (!CFG.pages.length) return;
   setSrc(CFG.pages[idx], 0);
   badge.textContent = (idx + 1) + ' / ' + CFG.pages.length;
   badge.classList.add('show');
@@ -155,7 +188,8 @@ function show(i){
 function setSrc(src, attempt){
   img.onload = null;
   img.onerror = () => {
-    if (attempt < 60) setTimeout(() => setSrc(src, attempt + 1), 1000);
+    if (finished) return;
+    if (attempt < 90) setTimeout(() => setSrc(src, attempt + 1), 1000);
   };
   img.src = src + (attempt ? ('?r=' + attempt) : '');
 }
@@ -169,12 +203,14 @@ function arm(){
 const NEXT = ['ArrowRight','ArrowDown','PageDown',' ','Enter'];
 const PREV = ['ArrowLeft','ArrowUp','PageUp'];
 document.addEventListener('keydown', (e) => {
+  if (finished) return;
   if (NEXT.includes(e.key)) { e.preventDefault(); show(idx + 1); arm(); }
   else if (PREV.includes(e.key)) { e.preventDefault(); show(idx - 1); arm(); }
   else if (e.key === 'Home') { e.preventDefault(); show(0); arm(); }
   else if (e.key === 'End') { e.preventDefault(); show(CFG.pages.length - 1); arm(); }
 });
 document.addEventListener('click', (e) => {
+  if (finished) return;
   // right 2/3 -> next, left 1/3 -> prev (also works for touch tap)
   show(idx + (e.clientX > window.innerWidth / 3 ? 1 : -1)); arm();
 });
@@ -186,7 +222,10 @@ if (CFG.pages.length) { show(0); arm(); }
 
 
 def _render_pages(pdf_path: str, out: Path, names: List[str]) -> None:
-    """Render all missing page images (runs in a background thread)."""
+    """Render all missing page images (runs in a background thread).
+
+    A single broken page must not abort the remaining ones — render the
+    rest, then retry the failed pages once."""
     fitz = _fitz()
     if fitz is None:
         return
@@ -194,6 +233,7 @@ def _render_pages(pdf_path: str, out: Path, names: List[str]) -> None:
         with fitz.open(str(pdf_path)) as doc:
             zoom = RENDER_DPI / 72.0
             mat = fitz.Matrix(zoom, zoom)
+            failed: List[int] = []
             for i, name in enumerate(names):
                 dest = out / name
                 if dest.exists():
@@ -202,15 +242,31 @@ def _render_pages(pdf_path: str, out: Path, names: List[str]) -> None:
                     pix = doc.load_page(i).get_pixmap(matrix=mat, alpha=False)
                     pix.save(str(dest))
                 except Exception:
-                    return
+                    failed.append(i)
+                    continue
                 # Keep the system responsive while a big deck renders.
                 if i % 5 == 4:
                     time.sleep(0.05)
+            for i in failed:
+                dest = out / names[i]
+                if dest.exists():
+                    continue
+                try:
+                    pix = doc.load_page(i).get_pixmap(matrix=mat, alpha=False)
+                    pix.save(str(dest))
+                except Exception:
+                    pass
     except Exception:
         return
 
 
-def prepare_viewer(pdf_path: str, mode: str, interval: int, work_dir: Path = VIEWER_DIR) -> Optional[str]:
+def prepare_viewer(
+    pdf_path: str,
+    mode: str,
+    interval: int,
+    work_dir: Path = VIEWER_DIR,
+    advance_url: Optional[str] = None,
+) -> Optional[str]:
     """Build the kiosk viewer for a PDF.
 
     Renders the first page synchronously (playback starts immediately) and
@@ -249,7 +305,7 @@ def prepare_viewer(pdf_path: str, mode: str, interval: int, work_dir: Path = VIE
             if not render_page_image(pdf_path, 0, out / names[0]):
                 return None
 
-        viewer = build_viewer_html(names, mode, interval)
+        viewer = build_viewer_html(names, mode, interval, advance_url=advance_url)
         (out / "viewer.html").write_text(viewer, encoding="utf-8")
 
         if total > 1:
