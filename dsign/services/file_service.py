@@ -1,6 +1,5 @@
 import os
 import logging
-from werkzeug.utils import secure_filename
 from flask import send_from_directory
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Union
@@ -211,6 +210,28 @@ class FileService:
                 pass
             return None
 
+    def _unique_target_name(self, original: str) -> str:
+        """Safe, unique target name inside upload_folder.
+
+        Unlike werkzeug's secure_filename (ASCII-only, so «Отчёт.pdf» became
+        just «pdf» and collided), this keeps unicode letters, blocks path
+        traversal and appends a counter when the name is taken.
+        """
+        base = str(original or "").replace("\\", "/").rsplit("/", 1)[-1]
+        base = "".join(ch for ch in base if ch.isprintable() and ch not in ("/", "\\"))
+        base = base.strip().strip(".") or "file"
+        stem, dot, ext = base.rpartition(".")
+        if not stem:
+            stem, ext = base, ""
+        ext = ("." + ext.lower()) if ext else ""
+        stem = stem.strip() or "file"
+        candidate = f"{stem}{ext}"
+        n = 1
+        while (self.upload_folder / candidate).exists():
+            candidate = f"{stem}_{n}{ext}"
+            n += 1
+        return candidate[:255]
+
     def handle_upload(self, files: List) -> List[str]:
         """Обработка загрузки файлов"""
         saved_files = []
@@ -249,7 +270,7 @@ class FileService:
                 )
                 continue
             try:
-                filename = secure_filename(file.filename)
+                filename = self._unique_target_name(file.filename)
                 if not filename:
                     continue
                 file_path = self.upload_folder / filename
@@ -671,24 +692,32 @@ class FileService:
             self._log_error(error_msg, extra={'action': 'logo_upload'})
             return {'success': False, 'error': error_msg}
 
+    def _resolve_existing(self, filename: str) -> Optional[Path]:
+        """Resolve a stored file name to a real path inside upload_folder."""
+        name = str(filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+        if not name or name in (".", ".."):
+            return None
+        path = self.upload_folder / name
+        return path if path.exists() else None
+
     def delete_files(self, filenames: List[str]) -> Dict[str, Any]:
         """Удаление файлов"""
         deleted = []
         failed = []
-        
+
         for filename in filenames:
             try:
-                file_path = self.upload_folder / secure_filename(filename)
-                if file_path.exists():
+                file_path = self._resolve_existing(filename)
+                if file_path is not None:
                     file_path.unlink()
                     deleted.append(filename)
-                    self._log_info(f"Deleted file: {filename}", 
+                    self._log_info(f"Deleted file: {filename}",
                                  extra={'filename': filename, 'action': 'delete_file'})
                 else:
                     failed.append(filename)
             except Exception as e:
                 failed.append(filename)
-                self._log_error(f"Failed to delete file {filename}: {str(e)}", 
+                self._log_error(f"Failed to delete file {filename}: {str(e)}",
                                extra={'filename': filename, 'action': 'delete_file'})
         
         return {
