@@ -51,7 +51,12 @@ for c in google-chrome google-chrome-stable chromium chromium-browser; do
 done
 
 if [ -n "$CHROME_BIN" ]; then
-  CHROME_PROFILE="$WEB_ROOT/chrome"
+  # A fresh profile directory per launch: Chrome's process singleton hands
+  # the URL to an existing same-profile instance and exits, which breaks
+  # viewer swapping (the grace-kill of the "old" pid then kills the only
+  # real browser and the panel drops to the idle logo).
+  rm -rf "$WEB_ROOT"/chrome-run-* 2>/dev/null || true
+  CHROME_PROFILE="$(mktemp -d "$WEB_ROOT/chrome-run-XXXXXX")"
   export HOME="$WEB_ROOT/home"
   mkdir -p "$CHROME_PROFILE/Default" "$HOME" "$WEB_ROOT/crashes"
   # Disable Google Translate bubble even on a fresh tmpfs profile after reboot.

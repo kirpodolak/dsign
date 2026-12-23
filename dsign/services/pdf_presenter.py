@@ -184,14 +184,15 @@ function show(i){
   badgeT = setTimeout(() => badge.classList.remove('show'), 1200);
 }
 // Pages render in a background thread; retry briefly if an image is not
-// on disk yet.
+// on disk yet. No cache-busting query: file:// URLs treat "?..." as part
+// of the file name, which would break the lookup forever.
 function setSrc(src, attempt){
   img.onload = null;
   img.onerror = () => {
     if (finished) return;
     if (attempt < 90) setTimeout(() => setSrc(src, attempt + 1), 1000);
   };
-  img.src = src + (attempt ? ('?r=' + attempt) : '');
+  img.src = src;
 }
 function arm(){
   if (timer) clearInterval(timer);
