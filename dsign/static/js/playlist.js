@@ -424,6 +424,9 @@ export class PlaylistManager {
                 is_web: Boolean(it.is_web),
                 duration: it.duration,
                 muted: Boolean(it.muted),
+                pdf_mode: it.pdf_mode || null,
+                pdf_interval: it.pdf_interval || null,
+                is_pdf: Boolean(it.is_pdf),
                 is_video: Boolean(it.is_video),
                 is_audio: Boolean(it.is_audio),
                 is_external: Boolean(it.is_external),
@@ -488,8 +491,12 @@ export class PlaylistManager {
             const isVideo = isPlaylistVideoFile(file);
             const isAudio = isPlaylistAudioFile(file);
             const isTimed = isVideo || isAudio;
+            const isPdf = !isTimed && Boolean(
+                file.is_pdf || String(file.filename || '').toLower().endsWith('.pdf')
+            );
             row.dataset.isVideo = isVideo ? 'true' : 'false';
             row.dataset.isAudio = isAudio ? 'true' : 'false';
+            row.dataset.isPdf = isPdf ? 'true' : 'false';
 
             const numTd = document.createElement('td');
             numTd.className = 'playlist-col-num';
@@ -608,6 +615,49 @@ export class PlaylistManager {
             row.appendChild(prevTd);
             row.appendChild(nameTd);
             row.appendChild(muteTd);
+
+            const pdfTd = document.createElement('td');
+            pdfTd.className = 'playlist-col-pdf';
+            if (isPdf) {
+                const wrap = document.createElement('div');
+                wrap.className = 'pdf-ctl';
+                const sel = document.createElement('select');
+                sel.className = 'pdf-mode-select';
+                sel.dataset.filename = file.filename;
+                const modeClick = document.createElement('option');
+                modeClick.value = 'click';
+                modeClick.dataset.i18n = 'pl_pdf_click';
+                modeClick.textContent = t('pl_pdf_click', lang);
+                const modeAuto = document.createElement('option');
+                modeAuto.value = 'auto';
+                modeAuto.dataset.i18n = 'pl_pdf_auto';
+                modeAuto.textContent = t('pl_pdf_auto', lang);
+                sel.appendChild(modeClick);
+                sel.appendChild(modeAuto);
+                const mode = (file.pdf_mode === 'auto') ? 'auto' : 'click';
+                sel.value = mode;
+                const inp = document.createElement('input');
+                inp.type = 'number';
+                inp.className = 'pdf-interval-input';
+                inp.dataset.filename = file.filename;
+                inp.min = '2';
+                inp.max = '600';
+                inp.value = String(Math.max(2, parseInt(String(file.pdf_interval || 15), 10) || 15));
+                inp.title = t('pl_pdf_interval_hint', lang);
+                inp.style.display = mode === 'auto' ? '' : 'none';
+                sel.addEventListener('change', () => {
+                    inp.style.display = sel.value === 'auto' ? '' : 'none';
+                });
+                wrap.appendChild(sel);
+                wrap.appendChild(inp);
+                pdfTd.appendChild(wrap);
+            } else {
+                const span = document.createElement('span');
+                span.className = 'playlist-video-hint';
+                span.textContent = '—';
+                pdfTd.appendChild(span);
+            }
+            row.appendChild(pdfTd);
             row.appendChild(durTd);
             this.fileListEl.appendChild(row);
 
@@ -668,10 +718,16 @@ export class PlaylistManager {
                         }
                     }
 
+                    const isPdf = row.dataset.isPdf === 'true';
+
                     selectedFiles.push({
                         file_name: filename,
                         duration: isTimed ? 0 : duration,
                         muted: isTimed ? Boolean(row.querySelector('.mute-checkbox')?.checked) : false,
+                        pdf_mode: isPdf ? (row.querySelector('.pdf-mode-select')?.value || 'click') : null,
+                        pdf_interval: isPdf
+                            ? Math.max(2, parseInt(row.querySelector('.pdf-interval-input')?.value || '15', 10) || 15)
+                            : null,
                         order: (selectedOrder += 1)
                     });
 

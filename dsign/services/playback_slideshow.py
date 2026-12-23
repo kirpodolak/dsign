@@ -7,6 +7,7 @@ import time
 from typing import Any, Dict, List, Optional, TYPE_CHECKING
 
 from .playback_constants import PlaybackConstants
+from . import pdf_presenter
 
 if TYPE_CHECKING:
     from .playlist_management import PlaylistManager
@@ -238,6 +239,56 @@ class PlaybackSlideshowLoop:
                                 ):
                                     self._pm._web_viewer.stop()
                         else:
+                            self._pm._brief_idle_logo_on_skip()
+                            self._pm._stop_event.wait(timeout=3.0)
+                        if self._pm._stop_event.is_set():
+                            break
+                        continue
+
+                    if pdf_presenter.is_pdf(path):
+                        mode = str(item.get("pdf_mode") or "click")
+                        try:
+                            interval = max(2, int(item.get("pdf_interval") or 15))
+                        except (TypeError, ValueError):
+                            interval = 15
+                        viewer_url = pdf_presenter.prepare_viewer(path, mode, interval)
+                        dur_pdf = max(5, int(raw_duration)) if raw_duration else 60
+                        self._pm.logger.info(
+                            "Playing PDF item",
+                            extra={
+                                "playlist_id": playlist_id,
+                                "path": str(path)[:200],
+                                "mode": mode,
+                                "interval_sec": interval,
+                                "duration_sec": dur_pdf,
+                            },
+                        )
+                        self._pm._set_last_good_playback(
+                            playlist_id, item_index, media_key, len(items)
+                        )
+                        if viewer_url and self._pm._web_viewer.start(viewer_url):
+                            skip_start = None
+                            try:
+                                self._pm._sleep_until(time.monotonic() + dur_pdf, step=0.5)
+                                if self._pm._stop_event.is_set():
+                                    break
+                                skip_start = self._pm._apply_remote_skip_after_item(
+                                    item_index, len(items)
+                                )
+                                if skip_start is not None:
+                                    start_index = skip_start
+                                    break
+                            finally:
+                                if (
+                                    skip_start is not None
+                                    or self._pm._stop_event.is_set()
+                                ):
+                                    self._pm._web_viewer.stop()
+                        else:
+                            self._pm.logger.warning(
+                                "PDF viewer failed to start",
+                                extra={"path": str(path)[:200]},
+                            )
                             self._pm._brief_idle_logo_on_skip()
                             self._pm._stop_event.wait(timeout=3.0)
                         if self._pm._stop_event.is_set():

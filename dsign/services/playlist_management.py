@@ -681,6 +681,30 @@ class PlaylistManager:
         except Exception:
             pass
 
+    def _refresh_item_pdf_settings_from_db(self, playlist_id: int, item: Dict[str, Any]) -> None:
+        """Re-read per-file PDF flip settings (mode/interval) from DB."""
+        key = str(item.get("key") or "").strip()
+        if not key or not str(key).lower().endswith(".pdf"):
+            return
+        try:
+            from ..models import PlaylistFiles
+
+            with self._app_context():
+                row = (
+                    self.db_session.query(PlaylistFiles)
+                    .filter_by(playlist_id=int(playlist_id), file_name=key)
+                    .first()
+                )
+                if row is not None:
+                    mode = str(getattr(row, "pdf_mode", "") or "").strip().lower()
+                    item["pdf_mode"] = mode if mode in ("auto", "click") else "click"
+                    try:
+                        item["pdf_interval"] = max(2, int(getattr(row, "pdf_interval") or 15))
+                    except (TypeError, ValueError):
+                        item["pdf_interval"] = 15
+        except Exception:
+            pass
+
     def _on_playlist_item_start(
         self,
         playlist_id: int,
@@ -690,6 +714,7 @@ class PlaylistManager:
     ) -> None:
         """Shared hook when a playlist item becomes active."""
         self._refresh_item_mute_from_db(playlist_id, item)
+        self._refresh_item_pdf_settings_from_db(playlist_id, item)
         media_key = str(item.get("key") or item.get("path") or "")
         with self._playback_mute_lock:
             self._playback_current_media_key = media_key or None

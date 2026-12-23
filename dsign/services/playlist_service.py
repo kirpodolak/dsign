@@ -533,11 +533,22 @@ class PlaylistService:
                     if not os.path.exists(file_path):
                         raise ValueError(f"File not found: {file_name}")
             
+                pdf_mode = str(file_data.get('pdf_mode') or '').strip().lower()
+                if pdf_mode not in ('auto', 'click'):
+                    pdf_mode = None
+                pdf_interval = file_data.get('pdf_interval')
+                try:
+                    pdf_interval = int(pdf_interval) if pdf_interval else None
+                except (TypeError, ValueError):
+                    pdf_interval = None
+
                 new_file = PlaylistFiles(
                     playlist_id=playlist_id,
                     file_name=file_name,
                     duration=file_data.get('duration', 10),
                     muted=bool(file_data.get('muted', False)),
+                    pdf_mode=pdf_mode,
+                    pdf_interval=pdf_interval,
                     order=file_data.get('order', order)
                 )
                 self.db_session.add(new_file)
@@ -607,6 +618,9 @@ class PlaylistService:
                     "order": f.order,
                     "duration": f.duration,
                     "muted": bool(getattr(f, "muted", False)),
+                    "pdf_mode": getattr(f, "pdf_mode", None),
+                    "pdf_interval": getattr(f, "pdf_interval", None),
+                    "is_pdf": (not is_ext) and ext_part == "pdf",
                     "is_video": is_video,
                     "is_audio": is_audio,
                     "is_external": is_ext,

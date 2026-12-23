@@ -27,6 +27,7 @@ class FileService:
         'jpg', 'jpeg', 'png', 'gif',
         'mp4', 'avi', 'webm',
         'mp3', 'wav', 'ogg', 'oga', 'flac', 'm4a', 'aac', 'opus',
+        'pdf',
     }
     ALLOWED_LOGO_EXTENSIONS = {'jpg', 'jpeg', 'png'}
     DEFAULT_LOGO = 'idle_logo.jpg'

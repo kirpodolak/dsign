@@ -69,6 +69,10 @@ class PlaylistFiles(db.Model):
     duration = db.Column(db.Integer)
     # Per-item audio toggle (mainly useful for videos). Stored in DB and applied during playback.
     muted = db.Column(db.Boolean, nullable=False, default=False)
+    # PDF items: page-flip mode — 'auto' (flip every pdf_interval seconds) or
+    # 'click' (advance with a presenter clicker / keyboard). NULL = click.
+    pdf_mode = db.Column(db.String(16), nullable=True)
+    pdf_interval = db.Column(db.Integer, nullable=True)
     order = db.Column(db.Integer, nullable=False)  # Теперь обязательное поле
     created_at = db.Column(db.Integer, default=lambda: int(time.time()))
     

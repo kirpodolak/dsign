@@ -65,8 +65,14 @@ class WebViewer:
             pass
 
     def start(self, url: str) -> bool:
-        if not url.startswith(("http://", "https://")):
-            self._log("warning", "WebViewer rejected non-http URL", {"url": url[:120]})
+        # http(s) for web pages; file:// only for locally generated viewers
+        # (e.g. the PDF presenter) — remote file URLs must never be allowed.
+        if url.startswith(("http://", "https://")):
+            pass
+        elif url.startswith("file:///run/dsign/"):
+            pass
+        else:
+            self._log("warning", "WebViewer rejected URL", {"url": url[:120]})
             return False
 
         if self._current_url == url and self.is_active():

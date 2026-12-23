@@ -224,6 +224,18 @@ bcrypt.init_app(app)
 
 with app.app_context():
     db.create_all()
+    # Idempotent column additions for existing databases (create_all only
+    # creates missing tables, it never ALTERs).
+    from sqlalchemy import text
+    for stmt in (
+        "ALTER TABLE playlist_files ADD COLUMN pdf_mode VARCHAR(16)",
+        "ALTER TABLE playlist_files ADD COLUMN pdf_interval INTEGER",
+    ):
+        try:
+            db.session.execute(text(stmt))
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
     user = models.User.query.filter_by(username=sys.argv[2]).first()
     if user is None:
         user = models.User(username=sys.argv[2], is_admin=True)

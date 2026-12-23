@@ -285,6 +285,36 @@
     opacity: 0.35;
 }
 
+.playlist-table td.playlist-col-pdf {
+    text-align: center;
+    width: 11rem;
+    white-space: nowrap;
+}
+
+.playlist-table .pdf-ctl {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.playlist-table .pdf-mode-select {
+    min-width: 0;
+    padding: 4px 6px;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    border-radius: 8px;
+    font-size: 12px;
+    background: #fff;
+}
+
+.playlist-table .pdf-interval-input {
+    width: 3.6rem;
+    min-width: 0;
+    padding: 4px 6px;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    border-radius: 8px;
+    font-size: 12px;
+}
+
 .playlist-table .duration-input {
     width: 3.25rem;
     min-width: 0;
