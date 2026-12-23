@@ -657,6 +657,13 @@ class PlaybackSlideshowLoop:
                                     timeout=3.0,
                                     max_attempts=2,
                                 )
+                                # A resume must actually run: never leave mpv in
+                                # the deferred-pause state used during stream open.
+                                self._pm._mpv_manager._send_command(
+                                    {"command": ["set_property", "pause", "no"]},
+                                    timeout=3.0,
+                                    max_attempts=1,
+                                )
                                 self._pm.logger.info(
                                     "Resumed playback from saved position",
                                     extra={"media_key": str(media_key)[:120], "position_sec": _seek_to},

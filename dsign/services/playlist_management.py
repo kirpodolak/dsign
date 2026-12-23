@@ -924,13 +924,29 @@ class PlaylistManager:
 
     # ---------------- Pause / resume ----------------
 
-    def set_pending_seek(self, media_key: str, position_sec: float) -> None:
+    def set_pending_seek(self, media_key: str, position_sec: float, playlist_id: Optional[int] = None) -> None:
         key = str(media_key or "").strip()
         if key and float(position_sec or 0) > 1.0:
-            self._pending_seek[key] = float(position_sec)
+            self._pending_seek[key] = (
+                float(position_sec),
+                int(playlist_id) if playlist_id else None,
+            )
 
     def pop_pending_seek(self, media_key: str) -> Optional[float]:
-        return self._pending_seek.pop(str(media_key or ""), None)
+        entry = self._pending_seek.pop(str(media_key or ""), None)
+        if entry is None:
+            return None
+        pos, pid = entry if isinstance(entry, tuple) else (entry, None)
+        # Consume the saved bookmark only now, when playback actually reached
+        # the item — if the load failed or was superseded, the row survives
+        # and the next Play offers resume again instead of silently starting
+        # from zero.
+        if pid:
+            try:
+                self.clear_pause(int(pid))
+            except Exception:
+                pass
+        return float(pos)
 
     def pause_playback(self) -> Dict[str, Any]:
         """Freeze the active playback, remembering the exact position."""
