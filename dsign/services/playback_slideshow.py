@@ -326,6 +326,7 @@ class PlaybackSlideshowLoop:
                             )
                             if viewer_url and self._pm._web_viewer.start(viewer_url, swap=next_is_viewer):
                                 skip_start = None
+                                last_heal = time.monotonic()
                                 try:
                                     deadline = time.monotonic() + dur_pdf
                                     while time.monotonic() < deadline:
@@ -341,6 +342,30 @@ class PlaybackSlideshowLoop:
                                             self._pdf_open_last = True
                                             start_index = (item_index - 1) % len(items)
                                             break
+                                        # Self-heal: if the kiosk viewer stops
+                                        # responding (frozen tab, lost window,
+                                        # dead keys), restart it in place.
+                                        if (
+                                            pdf_presenter.ping_age(token) > 20.0
+                                            and time.monotonic() - last_heal > 30.0
+                                        ):
+                                            last_heal = time.monotonic()
+                                            self._pm.logger.warning(
+                                                "PDF viewer unresponsive; restarting",
+                                                extra={"path": str(path)[:200], "media_key": media_key},
+                                            )
+                                            try:
+                                                self._pm._web_viewer.stop()
+                                            except Exception:
+                                                pass
+                                            url2 = pdf_presenter.prepare_viewer(
+                                                path, mode, interval,
+                                                advance_url=advance_url,
+                                                retreat_url=retreat_url,
+                                            )
+                                            if url2:
+                                                self._pm._web_viewer.start(url2)
+                                            pdf_presenter.note_ping(token)
                                     if self._pm._stop_event.is_set():
                                         break
                                     skip_start = self._pm._apply_remote_skip_after_item(

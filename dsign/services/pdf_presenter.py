@@ -35,6 +35,21 @@ _render_lock = threading.Lock()
 _advance_token: Optional[str] = None
 _advance_event = threading.Event()
 _retreat_event = threading.Event()
+_ping_times: Dict[str, float] = {}
+
+
+def note_ping(token: str) -> None:
+    """Viewer heartbeat: records the last ping for the current item token."""
+    if token and token == _advance_token:
+        if len(_ping_times) > 16:
+            _ping_times.clear()
+        _ping_times[token] = time.monotonic()
+
+
+def ping_age(token: str) -> float:
+    """Seconds since the viewer's last ping (inf when never)."""
+    ts = _ping_times.get(str(token or ""))
+    return float("inf") if ts is None else time.monotonic() - ts
 
 
 def resolve_on_disk(path: str) -> str:
@@ -195,6 +210,7 @@ def build_viewer_html(
         "interval": interval,
         "advance_url": advance_url or "",
         "retreat_url": retreat_url or "",
+        "ping_url": (advance_url or "").replace("/pdf_advance", "/pdf_ping") if advance_url else "",
         "start": max(0, int(start_idx or 0)),
         "end_hint": "Конец документа · ещё один клик — следующий файл",
     }
@@ -352,6 +368,10 @@ if (CFG.pages.length) {
   pendingIdx = s;
   renderPending();
   arm();
+}
+// Heartbeat: lets the engine detect a frozen/closed viewer and restart it.
+if (CFG.ping_url) {
+  setInterval(() => { fetch(CFG.ping_url, {cache: 'no-store'}).catch(() => {}); }, 5000);
 }
 </script>
 </body>

@@ -2924,6 +2924,14 @@ def init_api_routes(api_bp, services):
             return jsonify({"success": True, "advanced": True})
         return jsonify({"success": False, "error": "invalid token"}), 403
 
+    @api_bp.route('/playback/pdf_ping', methods=['GET'])
+    def playback_pdf_ping():
+        """Viewer heartbeat (token-authenticated, like advance/retreat)."""
+        from dsign.services import pdf_presenter
+
+        pdf_presenter.note_ping(str(request.args.get("token") or ""))
+        return jsonify({"success": True})
+
     @api_bp.route('/playback/pdf_retreat', methods=['GET'])
     def playback_pdf_retreat():
         """Kiosk PDF viewer signals 'stepped back from page 1' — the engine
