@@ -269,22 +269,43 @@ class PlaybackSlideshowLoop:
                             # deck, so manual duration can't cut it short.
                             dur_pdf = max(5, int(total_pages or 1) * interval)
                         token = secrets.token_hex(8)
-                        advance_evt = pdf_presenter.new_advance(token)
+                        advance_evt, retreat_evt = pdf_presenter.arm_signals(token)
                         advance_url = (
                             f"http://127.0.0.1/api/playback/pdf_advance?token={token}"
                         )
+                        retreat_url = (
+                            f"http://127.0.0.1/api/playback/pdf_retreat?token={token}"
+                        )
+                        start_page = "last" if getattr(self, "_pdf_open_last", False) else None
+                        self._pdf_open_last = False
                         viewer_url = pdf_presenter.prepare_viewer(
-                            path, mode, interval, advance_url=advance_url
+                            path, mode, interval,
+                            advance_url=advance_url, retreat_url=retreat_url,
+                            start_page=start_page,
                         )
                         next_is_viewer = False
+                        next_is_pdf = False
+                        prev_is_viewer = False
                         if len(items) > 0:
                             nxt = items[(item_index + 1) % len(items)]
                             nxt_path = str(nxt.get("path") or "")
+                            next_is_pdf = pdf_presenter.is_pdf(nxt_path)
                             next_is_viewer = (
                                 bool(nxt.get("is_web"))
                                 or nxt_path.startswith("web://")
-                                or pdf_presenter.is_pdf(nxt_path)
+                                or next_is_pdf
                             )
+                            prv = items[(item_index - 1) % len(items)]
+                            prv_path = str(prv.get("path") or "")
+                            prev_is_viewer = (
+                                bool(prv.get("is_web"))
+                                or prv_path.startswith("web://")
+                                or pdf_presenter.is_pdf(prv_path)
+                            )
+                            # Pre-render the next deck so the transition to
+                            # it starts instantly.
+                            if next_is_pdf and str(nxt_path) != str(path):
+                                pdf_presenter.warm(nxt_path)
                         self._pm.logger.info(
                             "Playing PDF item",
                             extra={
@@ -301,24 +322,29 @@ class PlaybackSlideshowLoop:
                         )
                         if viewer_url and self._pm._web_viewer.start(viewer_url, swap=next_is_viewer):
                             skip_start = None
-                            advanced = False
                             try:
                                 deadline = time.monotonic() + dur_pdf
                                 while time.monotonic() < deadline:
                                     if self._pm._stop_event.wait(timeout=0.5):
                                         break
                                     if advance_evt.is_set():
-                                        advanced = True
+                                        if not next_is_viewer:
+                                            self._pm._web_viewer.stop()
+                                        break
+                                    if retreat_evt.is_set():
+                                        if not prev_is_viewer:
+                                            self._pm._web_viewer.stop()
+                                        self._pdf_open_last = True
+                                        start_index = (item_index - 1) % len(items)
                                         break
                                 if self._pm._stop_event.is_set():
                                     break
-                                if not advanced:
-                                    skip_start = self._pm._apply_remote_skip_after_item(
-                                        item_index, len(items)
-                                    )
-                                    if skip_start is not None:
-                                        start_index = skip_start
-                                        break
+                                skip_start = self._pm._apply_remote_skip_after_item(
+                                    item_index, len(items)
+                                )
+                                if skip_start is not None:
+                                    start_index = skip_start
+                                    break
                             finally:
                                 if (
                                     skip_start is not None

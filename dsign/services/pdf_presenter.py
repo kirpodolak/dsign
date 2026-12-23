@@ -33,20 +33,36 @@ _render_lock = threading.Lock()
 
 _advance_token: Optional[str] = None
 _advance_event = threading.Event()
+_retreat_event = threading.Event()
 
 
-def new_advance(token: str) -> threading.Event:
-    """Arm a one-shot 'deck finished' signal for the currently playing PDF."""
+def arm_signals(token: str):
+    """Arm one-shot end-of-deck signals for the currently playing PDF:
+    advance (past the last page) and retreat (back from the first page)."""
     global _advance_token
     _advance_token = str(token or "")
     _advance_event.clear()
-    return _advance_event
+    _retreat_event.clear()
+    return _advance_event, _retreat_event
+
+
+def new_advance(token: str) -> threading.Event:
+    """Backward-compatible: arm only the advance signal."""
+    return arm_signals(token)[0]
 
 
 def trigger_advance(token: str) -> bool:
     """Called by the kiosk viewer (via the local API) when the deck ends."""
     if _advance_token and token == _advance_token:
         _advance_event.set()
+        return True
+    return False
+
+
+def trigger_retreat(token: str) -> bool:
+    """Called by the kiosk viewer when the user steps back from page 1."""
+    if _advance_token and token == _advance_token:
+        _retreat_event.set()
         return True
     return False
 
@@ -133,11 +149,20 @@ def preview_page(pdf_path: str, page: int, width_px: int = 1400) -> Optional[Pat
     return None
 
 
-def build_viewer_html(pages: List[str], mode: str, interval: int, advance_url: Optional[str] = None) -> str:
+def build_viewer_html(
+    pages: List[str],
+    mode: str,
+    interval: int,
+    advance_url: Optional[str] = None,
+    retreat_url: Optional[str] = None,
+    start_idx: int = 0,
+) -> str:
     """Self-contained presenter page. `pages` are image file names relative
     to the viewer HTML (same directory). When `advance_url` is set, reaching
-    the end of the deck (click-next on the last page, or auto wrap) notifies
-    the playback engine instead of looping the document."""
+    the end of the deck notifies the playback engine instead of looping;
+    `retreat_url` does the same when stepping back from the first page.
+    `start_idx` selects the opening page (e.g. the last one when navigating
+    backwards across files)."""
     mode = mode if mode in VALID_MODES else "click"
     interval = max(2, int(interval or 15))
     config = {
@@ -145,6 +170,8 @@ def build_viewer_html(pages: List[str], mode: str, interval: int, advance_url: O
         "mode": mode,
         "interval": interval,
         "advance_url": advance_url or "",
+        "retreat_url": retreat_url or "",
+        "start": max(0, int(start_idx or 0)),
     }
     cfg = json.dumps(config, ensure_ascii=False)
     return """<!DOCTYPE html>
@@ -233,7 +260,17 @@ function next(){
   }
   show(idx + 1);
 }
-function prev(){ if (!finished) show(idx - 1); }
+function retreat(){
+  if (finished) return;
+  finished = true;
+  if (timer) clearInterval(timer);
+  if (CFG.retreat_url) fetch(CFG.retreat_url, {cache: 'no-store'}).catch(() => {});
+}
+function prev(){
+  if (finished) return;
+  if (CFG.retreat_url && idx === 0) { retreat(); return; }
+  show(idx - 1);
+}
 function finish(){
   if (finished) return;
   finished = true;
@@ -264,8 +301,10 @@ document.addEventListener('click', (e) => {
   arm();
 });
 if (CFG.pages.length) {
-  loadPage(0); loadPage(1);
-  pendingIdx = 0;
+  let s = CFG.start || 0;
+  if (s < 0 || s >= CFG.pages.length) s = 0;
+  loadPage(s); loadPage(s + 1); loadPage(s - 1);
+  pendingIdx = s;
   renderPending();
   arm();
 }
@@ -301,6 +340,8 @@ def _render_pages(pdf_path: str, out: Path, names: List[str]) -> None:
                     except Exception:
                         failed.append(i)
                         continue
+                    # Yield to the compositor / web UI on the weak player CPU.
+                    time.sleep(0.03)
                 for i in failed:
                     dest = out / names[i]
                     if dest.exists():
@@ -327,12 +368,15 @@ def prepare_viewer(
     interval: int,
     work_dir: Path = VIEWER_DIR,
     advance_url: Optional[str] = None,
+    retreat_url: Optional[str] = None,
+    start_page: Optional[str] = None,
 ) -> Optional[str]:
     """Build the kiosk viewer for a PDF.
 
-    Renders the first page synchronously (playback starts immediately) and
-    the remaining pages in a background thread — rendering a large deck
-    inline used to hang the whole appliance on first play.
+    Opens the document once (page count + first-page render in the same
+    session — repeatedly opening a large PDF at playback start stalled the
+    weak player CPU). The first page renders synchronously so playback
+    starts immediately; the remaining pages render in a background thread.
     Returns a file:// URL for the viewer, or None on failure.
     """
     fitz = _fitz()
@@ -350,31 +394,37 @@ def prepare_viewer(
             total = int(doc.page_count)
             if total < 1:
                 return None
-        names = [f"pages/page-{i + 1:04d}.jpg" for i in range(total)]
+            zoom = RENDER_DPI / 72.0
+            mat = fitz.Matrix(zoom, zoom)
+            names = [f"pages/page-{i + 1:04d}.jpg" for i in range(total)]
 
-        # Drop stale images when the PDF changed to fewer pages or when the
-        # output format changed (png -> jpg).
-        live = {n.rsplit("/", 1)[-1] for n in names}
-        for stale in pages_dir.glob("*.*"):
-            if stale.suffix.lower() in (".png", ".jpg") and stale.name not in live:
+            # Drop stale images when the PDF changed to fewer pages or when
+            # the output format changed (png -> jpg).
+            live = {n.rsplit("/", 1)[-1] for n in names}
+            for stale in pages_dir.glob("*.*"):
+                if stale.suffix.lower() in (".png", ".jpg") and stale.name not in live:
+                    try:
+                        stale.unlink()
+                    except OSError:
+                        pass
+
+            # Page 1 must exist before the viewer opens.
+            first = out / names[0]
+            if not first.exists():
                 try:
-                    stale.unlink()
-                except OSError:
-                    pass
+                    pix = doc.load_page(0).get_pixmap(matrix=mat, alpha=False)
+                    _save_jpg(pix, first)
+                except Exception:
+                    return None
 
-        # Page 1 must exist before the viewer opens.
-        if not (out / names[0]).exists():
-            fitz = _fitz()
-            try:
-                with fitz.open(pdf_path) as doc:
-                    zoom = RENDER_DPI / 72.0
-                    pix = doc.load_page(0).get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
-                    _save_jpg(pix, out / names[0])
-            except Exception:
-                return None
-
-        viewer = build_viewer_html(names, mode, interval, advance_url=advance_url)
-        (out / "viewer.html").write_text(viewer, encoding="utf-8")
+            start_idx = 0
+            if start_page == "last":
+                start_idx = total - 1
+            viewer = build_viewer_html(
+                names, mode, interval,
+                advance_url=advance_url, retreat_url=retreat_url, start_idx=start_idx,
+            )
+            (out / "viewer.html").write_text(viewer, encoding="utf-8")
 
         if total > 1:
             with _render_lock:
@@ -388,6 +438,39 @@ def prepare_viewer(
         return f"file://{out}/viewer.html"
     except Exception:
         return None
+
+
+def warm(pdf_path: str) -> None:
+    """Pre-render another deck's pages in the background while the current
+    item plays — the transition to it then starts instantly."""
+    fitz = _fitz()
+    if fitz is None:
+        return
+    pdf_path = str(pdf_path)
+    try:
+        key = hashlib.sha1(_cache_key(pdf_path).encode()).hexdigest()[:16]
+        out = Path(VIEWER_DIR) / key
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "pages").mkdir(exist_ok=True)
+        with _render_lock:
+            if key in _render_in_progress:
+                return
+            _render_in_progress.add(key)
+
+        def _run() -> None:
+            try:
+                total = page_count(pdf_path)
+                if total < 1:
+                    return
+                names = [f"pages/page-{i + 1:04d}.jpg" for i in range(total)]
+                _render_pages(pdf_path, out, names)
+            finally:
+                with _render_lock:
+                    _render_in_progress.discard(key)
+
+        threading.Thread(target=_run, daemon=True).start()
+    except Exception:
+        pass
 
 
 def _render_pages_guarded(key: str, pdf_path: str, out: Path, names: List[str]) -> None:

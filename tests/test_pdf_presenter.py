@@ -166,19 +166,29 @@ def test_viewer_html_advance_url():
 def test_advance_token_roundtrip():
     import threading
 
-    evt = pdf_presenter.new_advance("tok-1")
-    assert isinstance(evt, threading.Event)
-    assert not evt.is_set()
+    adv, ret = pdf_presenter.arm_signals("tok-1")
+    assert isinstance(adv, threading.Event)
+    assert isinstance(ret, threading.Event)
+    assert not adv.is_set()
+    assert not ret.is_set()
 
     assert pdf_presenter.trigger_advance("wrong") is False
-    assert not evt.is_set()
+    assert pdf_presenter.trigger_retreat("wrong") is False
+    assert not adv.is_set()
+    assert not ret.is_set()
 
     assert pdf_presenter.trigger_advance("tok-1") is True
-    assert evt.is_set()
+    assert adv.is_set()
+    assert not ret.is_set()
 
-    # A new item replaces the token; stale viewers can't advance it
-    evt2 = pdf_presenter.new_advance("tok-2")
+    assert pdf_presenter.trigger_retreat("tok-1") is True
+    assert ret.is_set()
+
+    # A new item replaces the token; stale viewers can't signal it
+    adv2, ret2 = pdf_presenter.arm_signals("tok-2")
     assert pdf_presenter.trigger_advance("tok-1") is False
-    assert not evt2.is_set()
-    assert pdf_presenter.trigger_advance("tok-2") is True
-    assert evt2.is_set()
+    assert pdf_presenter.trigger_retreat("tok-1") is False
+    assert not adv2.is_set()
+    assert not ret2.is_set()
+    assert pdf_presenter.trigger_retreat("tok-2") is True
+    assert ret2.is_set()

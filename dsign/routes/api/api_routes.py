@@ -2924,6 +2924,17 @@ def init_api_routes(api_bp, services):
             return jsonify({"success": True, "advanced": True})
         return jsonify({"success": False, "error": "invalid token"}), 403
 
+    @api_bp.route('/playback/pdf_retreat', methods=['GET'])
+    def playback_pdf_retreat():
+        """Kiosk PDF viewer signals 'stepped back from page 1' — the engine
+        switches to the previous playlist item (opened at its last page)."""
+        from dsign.services import pdf_presenter
+
+        token = str(request.args.get("token") or "")
+        if pdf_presenter.trigger_retreat(token):
+            return jsonify({"success": True, "retreated": True})
+        return jsonify({"success": False, "error": "invalid token"}), 403
+
     @api_bp.route('/playback/stop', methods=['POST'])
     @api_rate_limit(*RATE_LIMIT_PLAYBACK_STOP, bucket="playback_stop")
     @api_session_or_token_required
