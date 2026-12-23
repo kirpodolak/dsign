@@ -1980,6 +1980,26 @@ def init_api_routes(api_bp, services):
                 if connector and not re.fullmatch(r"(?:HDMI-A|DP)-\d+", connector):
                     return jsonify({"success": False, "error": "Invalid connector"}), 400
 
+            # No-op when nothing changed: re-applying the same preset/connector
+            # would only reload the compositor (a visible HDMI re-handshake on
+            # the panel) for zero effect. State file is written by
+            # dsign-display-apply on every real apply.
+            try:
+                state_path = Path(os.environ.get("DSIGN_DISPLAY_STATE", "/etc/dsign/display-mode.json"))
+                cur = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
+                cur_connector = cur.get("connector") or None
+                if str(cur.get("preset") or "") == preset and cur_connector == (connector or None):
+                    settings_service.set_display_mode_preset(preset)
+                    settings_service.set_display_connector(connector or None)
+                    return jsonify({
+                        "success": True,
+                        "unchanged": True,
+                        "preset": preset,
+                        "connector": connector or "",
+                    })
+            except Exception:
+                pass
+
             # Persist selection in settings.json (so UI shows it even before reboot)
             settings_service.set_display_mode_preset(preset)
             settings_service.set_display_connector(connector or None)
