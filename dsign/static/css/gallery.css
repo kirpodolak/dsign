@@ -1243,6 +1243,13 @@ body.page-gallery .app-main {
     line-height: 1;
 }
 
+.pdf-preview{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px}
+.pdf-preview__bar{display:flex;align-items:center;gap:14px}
+.pdf-preview__nav{width:40px;height:40px;border-radius:10px;border:1px solid rgba(148,163,184,.5);
+  background:rgba(74,107,255,.10);color:#4a6bff;font-size:22px;line-height:1;cursor:pointer}
+.pdf-preview__nav:hover{background:rgba(74,107,255,.20)}
+.pdf-preview__counter{font:600 15px/1 system-ui,sans-serif;color:#334155;min-width:64px;text-align:center}
+
 .file-folder-pin--unsorted .file-folder-pin__glyph {
     text-decoration: line-through;
     text-decoration-thickness: 1px;

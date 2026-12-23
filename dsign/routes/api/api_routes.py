@@ -99,6 +99,7 @@ AUTO_FOLDER_VKVIDEO = "VK Видео"
 AUTO_FOLDER_KIOSK = "Киоск"
 AUTO_FOLDER_IMAGES = "Изображения"
 AUTO_FOLDER_VIDEOS = "Видео"
+AUTO_FOLDER_PDF = "PDF"
 
 AUTO_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg", ".tif", ".tiff"}
 AUTO_VIDEO_EXTS = {
@@ -3630,6 +3631,8 @@ def init_api_routes(api_bp, services):
                             auto_name = AUTO_FOLDER_IMAGES
                         elif ext in AUTO_VIDEO_EXTS:
                             auto_name = AUTO_FOLDER_VIDEOS
+                        elif ext == ".pdf":
+                            auto_name = AUTO_FOLDER_PDF
                         else:
                             continue
                         if auto_name not in auto_folder_cache:
@@ -3665,6 +3668,42 @@ def init_api_routes(api_bp, services):
         except Exception as e:
             current_app.logger.error(f"Error getting transcode status: {str(e)}")
             return jsonify({"success": False, "error": str(e)}), 500
+
+    @api_bp.route('/media/pdf_page', methods=['GET'])
+    @login_required
+    def media_pdf_page():
+        """One page of an uploaded PDF for the preview modal (cached PNG).
+
+        Query: filename=<name>&page=<1-based>. Response carries the total
+        page count in the X-Pdf-Pages header.
+        """
+        try:
+            filename = str(request.args.get("filename") or "")
+            page = int(request.args.get("page") or 1)
+        except (TypeError, ValueError):
+            return jsonify({"success": False, "error": "Invalid params"}), 400
+
+        from dsign.services import pdf_presenter
+
+        if not pdf_presenter.is_pdf(filename):
+            return jsonify({"success": False, "error": "Not a PDF"}), 400
+        name = filename.replace("\\", "/").rsplit("/", 1)[-1]
+        if name in (".", ".."):
+            return jsonify({"success": False, "error": "Invalid filename"}), 400
+        media_root = current_app.config.get("MEDIA_ROOT", "")
+        pdf_path = os.path.join(media_root, name)
+        if not os.path.exists(pdf_path):
+            return jsonify({"success": False, "error": "File not found"}), 404
+
+        total = pdf_presenter.page_count(pdf_path)
+        image = pdf_presenter.preview_page(pdf_path, page)
+        if image is None or total < 1:
+            return jsonify({"success": False, "error": "Page unavailable"}), 404
+
+        resp = send_file(str(image), mimetype="image/png")
+        resp.headers["X-Pdf-Pages"] = str(total)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
 
     @api_bp.route('/media/upload_logo', methods=['POST'])
     @login_required

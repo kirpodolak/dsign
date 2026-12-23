@@ -173,6 +173,8 @@ class ThumbnailService:
                     return self._generate_image_thumbnail(file_path, thumb_path)
                 elif ext in ('.mp4', '.avi', '.mov', '.mkv', '.m4v', '.webm'):
                     return self._generate_video_thumbnail(file_path, thumb_path)
+                elif ext == '.pdf':
+                    return self._generate_pdf_thumbnail(file_path, thumb_path)
             
                 self._log_warning(
                     "Unsupported file type",
@@ -227,6 +229,36 @@ class ThumbnailService:
                     'error': str(e),
                     'action': 'generate_image_thumbnail'
                 }
+            )
+            return None
+
+    def _generate_pdf_thumbnail(self, source_path: Path, thumb_path: Path) -> Optional[Path]:
+        """First page of a PDF becomes its thumbnail."""
+        try:
+            from .pdf_presenter import render_page_image
+
+            tmp_png = thumb_path.with_suffix(".tmp.png")
+            width = max(self.thumbnail_size) * 3
+            if not render_page_image(str(source_path), 0, tmp_png, width_px=width):
+                self._log_warning(
+                    "PDF thumbnail render failed",
+                    extra={'source_path': str(source_path), 'action': 'generate_pdf_thumbnail'},
+                )
+                return None
+            with Image.open(tmp_png) as img:
+                img.thumbnail(self.thumbnail_size)
+                if img.mode in ('RGBA', 'P'):
+                    img = img.convert('RGB')
+                img.save(thumb_path, quality=85, optimize=True)
+            try:
+                tmp_png.unlink()
+            except OSError:
+                pass
+            return thumb_path
+        except Exception as e:
+            self._log_error(
+                "PDF thumbnail generation failed",
+                extra={'source_path': str(source_path), 'error': str(e), 'action': 'generate_pdf_thumbnail'},
             )
             return None
 

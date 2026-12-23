@@ -6,6 +6,10 @@ WebViewer) — no server routes or auth needed. Two flip modes:
 - auto: pages advance every `interval` seconds;
 - click: a presenter clicker (USB HID keyboard: PageUp/PageDown/arrows/
   space/enter) or mouse/touch flips pages.
+
+Only the first page is rendered synchronously (so playback starts
+immediately); the remaining pages render in a background thread and the
+viewer retries a page image if it is not there yet.
 """
 
 import html
@@ -13,13 +17,17 @@ import hashlib
 import json
 import os
 import shutil
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 VIEWER_DIR = Path("/run/dsign/pdf-presenter")
+PREVIEW_DIR = Path("/run/dsign/pdf-preview")
 RENDER_DPI = 110
 VALID_MODES = ("auto", "click")
+
+_count_cache: Dict[str, int] = {}
 
 
 def is_pdf(path: str) -> bool:
@@ -34,15 +42,68 @@ def _fitz():
         return None
 
 
+def _cache_key(pdf_path: str) -> str:
+    try:
+        mtime = os.path.getmtime(pdf_path)
+    except OSError:
+        mtime = 0
+    return f"{pdf_path}:{mtime}"
+
+
 def page_count(pdf_path: str) -> int:
+    key = _cache_key(pdf_path)
+    cached = _count_cache.get(key)
+    if cached is not None:
+        return cached
     fitz = _fitz()
     if fitz is None:
         return 0
     try:
         with fitz.open(str(pdf_path)) as doc:
-            return int(doc.page_count)
+            total = int(doc.page_count)
+            if len(_count_cache) > 64:
+                _count_cache.clear()
+            _count_cache[key] = total
+            return total
     except Exception:
         return 0
+
+
+def render_page_image(pdf_path: str, page_index: int, dest_path: Path, width_px: Optional[int] = None) -> bool:
+    """Render a single page (0-based) to a PNG. Returns False on failure."""
+    fitz = _fitz()
+    if fitz is None:
+        return False
+    try:
+        dest_path = Path(dest_path)
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        with fitz.open(str(pdf_path)) as doc:
+            page = doc.load_page(page_index)
+            if width_px:
+                zoom = width_px / max(1.0, float(page.rect.width))
+            else:
+                zoom = RENDER_DPI / 72.0
+            pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+            pix.save(str(dest_path))
+        return True
+    except Exception:
+        return False
+
+
+def preview_page(pdf_path: str, page: int, width_px: int = 1400) -> Optional[Path]:
+    """Render (and cache) one page for the web preview modal. 1-based page."""
+    if not is_pdf(pdf_path) or not os.path.exists(str(pdf_path)):
+        return None
+    total = page_count(pdf_path)
+    if total < 1 or page < 1 or page > total:
+        return None
+    key = hashlib.sha1(_cache_key(pdf_path).encode()).hexdigest()[:16]
+    dest = PREVIEW_DIR / key / f"page-{page:04d}.png"
+    if dest.exists():
+        return dest
+    if render_page_image(pdf_path, page - 1, dest, width_px=width_px):
+        return dest
+    return None
 
 
 def build_viewer_html(pages: List[str], mode: str, interval: int) -> str:
@@ -81,11 +142,20 @@ const badge = document.getElementById('badge');
 let idx = 0, timer = null, badgeT = null;
 function show(i){
   idx = (i + CFG.pages.length) % CFG.pages.length;
-  img.src = CFG.pages[idx];
+  setSrc(CFG.pages[idx], 0);
   badge.textContent = (idx + 1) + ' / ' + CFG.pages.length;
   badge.classList.add('show');
   clearTimeout(badgeT);
   badgeT = setTimeout(() => badge.classList.remove('show'), 1200);
+}
+// Pages render in a background thread; retry briefly if an image is not
+// on disk yet.
+function setSrc(src, attempt){
+  img.onload = null;
+  img.onerror = () => {
+    if (attempt < 60) setTimeout(() => setSrc(src, attempt + 1), 1000);
+  };
+  img.src = src + (attempt ? ('?r=' + attempt) : '');
 }
 function arm(){
   if (timer) clearInterval(timer);
@@ -113,18 +183,45 @@ if (CFG.pages.length) { show(0); arm(); }
 """.replace("__CFG__", cfg)
 
 
-def prepare_viewer(pdf_path: str, mode: str, interval: int, work_dir: Path = VIEWER_DIR) -> Optional[str]:
-    """Render the PDF into `work_dir/<hash>/` and write viewer.html there.
+def _render_pages(pdf_path: str, out: Path, names: List[str]) -> None:
+    """Render all missing page images (runs in a background thread)."""
+    fitz = _fitz()
+    if fitz is None:
+        return
+    try:
+        with fitz.open(str(pdf_path)) as doc:
+            zoom = RENDER_DPI / 72.0
+            mat = fitz.Matrix(zoom, zoom)
+            for i, name in enumerate(names):
+                dest = out / name
+                if dest.exists():
+                    continue
+                try:
+                    pix = doc.load_page(i).get_pixmap(matrix=mat, alpha=False)
+                    pix.save(str(dest))
+                except Exception:
+                    return
+                # Keep the system responsive while a big deck renders.
+                if i % 5 == 4:
+                    time.sleep(0.05)
+    except Exception:
+        return
 
-    Returns a file:// URL for the viewer, or None when rendering is
-    impossible (missing PyMuPDF / unreadable file).
+
+def prepare_viewer(pdf_path: str, mode: str, interval: int, work_dir: Path = VIEWER_DIR) -> Optional[str]:
+    """Build the kiosk viewer for a PDF.
+
+    Renders the first page synchronously (playback starts immediately) and
+    the remaining pages in a background thread — rendering a large deck
+    inline used to hang the whole appliance on first play.
+    Returns a file:// URL for the viewer, or None on failure.
     """
     fitz = _fitz()
     if fitz is None:
         return None
     pdf_path = str(pdf_path)
     try:
-        key = hashlib.sha1(f"{pdf_path}:{os.path.getmtime(pdf_path)}".encode()).hexdigest()[:16]
+        key = hashlib.sha1(_cache_key(pdf_path).encode()).hexdigest()[:16]
         out = Path(work_dir) / key
         out.mkdir(parents=True, exist_ok=True)
         pages_dir = out / "pages"
@@ -134,27 +231,29 @@ def prepare_viewer(pdf_path: str, mode: str, interval: int, work_dir: Path = VIE
             total = int(doc.page_count)
             if total < 1:
                 return None
-            names: List[str] = []
-            zoom = RENDER_DPI / 72.0
-            mat = fitz.Matrix(zoom, zoom)
-            for i in range(total):
-                name = f"pages/page-{i + 1:04d}.png"
-                dest = out / name
-                if not dest.exists():
-                    pix = doc.load_page(i).get_pixmap(matrix=mat, alpha=False)
-                    pix.save(str(dest))
-                names.append(name)
+        names = [f"pages/page-{i + 1:04d}.png" for i in range(total)]
 
-        # Drop stale page images when the PDF changed to fewer pages.
+        # Drop stale images when the PDF changed to fewer pages.
+        live = {n.rsplit("/", 1)[-1] for n in names}
         for stale in pages_dir.glob("*.png"):
-            if stale.name not in {n.rsplit("/", 1)[-1] for n in names}:
+            if stale.name not in live:
                 try:
                     stale.unlink()
                 except OSError:
                     pass
 
+        # Page 1 must exist before the viewer opens.
+        if not (out / names[0]).exists():
+            if not render_page_image(pdf_path, 0, out / names[0]):
+                return None
+
         viewer = build_viewer_html(names, mode, interval)
         (out / "viewer.html").write_text(viewer, encoding="utf-8")
+
+        if total > 1:
+            threading.Thread(
+                target=_render_pages, args=(pdf_path, out, names), daemon=True
+            ).start()
         return f"file://{out}/viewer.html"
     except Exception:
         return None

@@ -1,6 +1,16 @@
 """PDF presenter: viewer HTML, extension detection, playlist persistence."""
 
+from pathlib import Path
+
+from flask_wtf.csrf import generate_csrf
+
 from dsign.services import pdf_presenter
+
+
+def _login_session(client, user) -> None:
+    with client.session_transaction() as sess:
+        sess["_user_id"] = str(user.id)
+        sess["_fresh"] = True
 
 
 def test_is_pdf():
@@ -81,3 +91,59 @@ def test_playlist_service_nulls_pdf_settings_for_non_pdf(schedule_db, tmp_path):
         row = next(i for i in items if i["file_name"] == "pic.png")
         assert row["is_pdf"] is False
         assert row["pdf_mode"] is None
+
+
+def _make_pdf(path: Path, pages: int = 3) -> None:
+    import fitz
+
+    doc = fitz.open()
+    for i in range(pages):
+        page = doc.new_page()
+        page.insert_text((72, 72), f"Slide {i + 1}", fontsize=24)
+    doc.save(str(path))
+    doc.close()
+
+
+def test_pdf_page_endpoint(api_client, tmp_path):
+    client, app, user, _playlist = api_client
+    _login_session(client, user)
+
+    media = tmp_path / "media"
+    media.mkdir(parents=True, exist_ok=True)
+    app.config["MEDIA_ROOT"] = str(media)
+    _make_pdf(media / "deck.pdf", pages=3)
+
+    rv = client.get("/api/media/pdf_page?filename=deck.pdf&page=2")
+    assert rv.status_code == 200
+    assert rv.headers.get("X-Pdf-Pages") == "3"
+    assert rv.mimetype == "image/png"
+    assert rv.data[:8] == b"\x89PNG\r\n\x1a\n"
+
+    rv2 = client.get("/api/media/pdf_page?filename=deck.pdf&page=99")
+    assert rv2.status_code == 404
+
+
+def test_pdf_thumbnail_first_page(tmp_path):
+    import fitz  # noqa: F401 -- ensure pymupdf is available for the service
+
+    from dsign.services.thumbnail_service import ThumbnailService
+
+    upload = tmp_path / "media"
+    thumbs = tmp_path / "thumbs"
+    upload.mkdir()
+    thumbs.mkdir()
+    _make_pdf(upload / "deck.pdf", pages=2)
+
+    class _L:
+        def debug(self, *a, **k): pass
+        def info(self, *a, **k): pass
+        def warning(self, *a, **k): pass
+        def error(self, *a, **k): pass
+
+    svc = ThumbnailService(str(upload), str(thumbs), logger=_L())
+    out = svc.generate_thumbnail("deck.pdf")
+    assert out is not None
+    from PIL import Image
+
+    with Image.open(out) as im:
+        assert im.size[0] <= 300 and im.size[1] <= 300

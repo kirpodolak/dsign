@@ -539,6 +539,7 @@ class MediaGallery {
         !this.elements.dateElement) return;
     
     this.elements.filenameElement.textContent = file.name || 'Unnamed file';
+    this._pdfPreviewState = null;
     const pf = this.elements.previewFolderElement;
     if (pf) {
       const lang = getUiLang();
@@ -567,6 +568,8 @@ class MediaGallery {
         }
       };
       this.elements.previewContainer.appendChild(img);
+    } else if (file.type === 'pdf' || String(file.name || '').toLowerCase().endsWith('.pdf')) {
+      this._renderPdfPreview(file);
     } else if (
       ALLOWED_VIDEO_TYPES.includes(file.type) ||
       Boolean(file?.is_video) ||
@@ -603,6 +606,66 @@ class MediaGallery {
       this.elements.previewModal.removeAttribute('hidden');
       document.body.style.overflow = 'hidden';
     }
+  }
+
+  _renderPdfPreview(file) {
+    const container = this.elements.previewContainer;
+    const lang = getUiLang();
+    const name = encodeURIComponent(file.name);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'pdf-preview';
+
+    const img = document.createElement('img');
+    img.className = 'preview-modal__img';
+    img.alt = file.name;
+
+    const bar = document.createElement('div');
+    bar.className = 'pdf-preview__bar';
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'pdf-preview__nav';
+    prevBtn.textContent = '‹';
+    prevBtn.title = t('gallery_pdf_prev', lang);
+    const counter = document.createElement('span');
+    counter.className = 'pdf-preview__counter';
+    counter.textContent = '…';
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'pdf-preview__nav';
+    nextBtn.textContent = '›';
+    nextBtn.title = t('gallery_pdf_next', lang);
+    bar.appendChild(prevBtn);
+    bar.appendChild(counter);
+    bar.appendChild(nextBtn);
+    wrap.appendChild(img);
+    wrap.appendChild(bar);
+    container.appendChild(wrap);
+
+    const state = { page: 1, total: 1 };
+    this._pdfPreviewState = state;
+    let lastUrl = null;
+
+    const show = async (p) => {
+      try {
+        const r = await fetch(`/api/media/pdf_page?filename=${name}&page=${p}`);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        state.total = parseInt(r.headers.get('X-Pdf-Pages') || '1', 10) || 1;
+        state.page = Math.min(Math.max(1, p), state.total);
+        const blob = await r.blob();
+        if (lastUrl) URL.revokeObjectURL(lastUrl);
+        lastUrl = URL.createObjectURL(blob);
+        img.src = lastUrl;
+        counter.textContent = `${state.page} / ${state.total}`;
+      } catch (e) {
+        img.src = PLACEHOLDER_IMAGE;
+        counter.textContent = '—';
+      }
+    };
+
+    prevBtn.addEventListener('click', () => show(state.page - 1));
+    nextBtn.addEventListener('click', () => show(state.page + 1));
+    show(1);
   }
 
   _renderExternalPreviewFallback(file, provider) {
@@ -1114,6 +1177,22 @@ class MediaGallery {
         }
         const modal = this.elements.previewModal;
         if (modal && !modal.hasAttribute('hidden')) {
+          // PDF preview: flip pages with arrows / PageUp / PageDown.
+          const st = this._pdfPreviewState;
+          if (st) {
+            if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) {
+              e.preventDefault();
+              const btn = modal.querySelector('.pdf-preview__nav:last-child');
+              btn?.click();
+              return;
+            }
+            if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) {
+              e.preventDefault();
+              const btn = modal.querySelector('.pdf-preview__nav');
+              btn?.click();
+              return;
+            }
+          }
           this.closePreview();
         }
       }
