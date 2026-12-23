@@ -164,6 +164,70 @@ const CFG = __CFG__;
 const img = document.getElementById('page');
 const badge = document.getElementById('badge');
 let idx = 0, timer = null, badgeT = null, finished = false;
+let pendingIdx = 0, lastPageSince = 0;
+const IMGS = new Map();
+
+// Load a page into an Image; retry (plain path — query strings break
+// file:// lookups) until the background renderer produces the file.
+function loadPage(i){
+  if (i < 0 || i >= CFG.pages.length) return null;
+  let im = IMGS.get(i);
+  if (im) return im;
+  im = new Image();
+  im.dataset.attempts = '0';
+  im.onload = () => { renderPending(); };
+  im.onerror = () => {
+    if (finished) return;
+    const n = (parseInt(im.dataset.attempts || '0', 10) || 0) + 1;
+    im.dataset.attempts = String(n);
+    if (n <= 240) setTimeout(() => { im.src = CFG.pages[i]; }, 1000);
+  };
+  im.src = CFG.pages[i];
+  IMGS.set(i, im);
+  return im;
+}
+function ready(im){ return im && im.complete && im.naturalWidth > 0; }
+function commit(i){
+  const im = IMGS.get(i);
+  if (!ready(im)) return;
+  idx = i;
+  img.src = im.src;
+  badge.textContent = (idx + 1) + ' / ' + CFG.pages.length;
+  badge.classList.add('show');
+  clearTimeout(badgeT);
+  badgeT = setTimeout(() => badge.classList.remove('show'), 1200);
+  if (idx === CFG.pages.length - 1) lastPageSince = Date.now();
+}
+function renderPending(){
+  const im = IMGS.get(pendingIdx);
+  if (ready(im)) commit(pendingIdx);
+}
+function preloadAround(i){
+  loadPage(i + 1); loadPage(i + 2); loadPage(i - 1);
+}
+function show(i){
+  if (!finished && CFG.advance_url && i >= CFG.pages.length) { maybeAdvance(); return; }
+  if (i < 0) i = 0;
+  if (!CFG.pages.length) return;
+  if (i >= CFG.pages.length) i = i % CFG.pages.length;
+  pendingIdx = i;
+  // If the page is already loaded swap instantly; otherwise keep the
+  // current slide on screen (no black flash) until it arrives.
+  renderPending();
+  loadPage(pendingIdx);
+  preloadAround(pendingIdx);
+}
+function next(){
+  if (finished) return;
+  // Guard against click-spam: advancing past the deck requires the last
+  // page to be on screen for a few seconds.
+  if (CFG.advance_url && idx === CFG.pages.length - 1) {
+    if (Date.now() - lastPageSince < 3000) return;
+    finish(); return;
+  }
+  show(idx + 1);
+}
+function prev(){ if (!finished) show(idx - 1); }
 function finish(){
   if (finished) return;
   finished = true;
@@ -172,28 +236,7 @@ function finish(){
   badge.classList.add('show');
   if (CFG.advance_url) fetch(CFG.advance_url, {cache: 'no-store'}).catch(() => {});
 }
-function show(i){
-  if (!finished && CFG.advance_url && i >= CFG.pages.length) { finish(); return; }
-  if (i < 0) i = 0;
-  idx = CFG.pages.length ? ((i + CFG.pages.length) % CFG.pages.length) : 0;
-  if (!CFG.pages.length) return;
-  setSrc(CFG.pages[idx], 0);
-  badge.textContent = (idx + 1) + ' / ' + CFG.pages.length;
-  badge.classList.add('show');
-  clearTimeout(badgeT);
-  badgeT = setTimeout(() => badge.classList.remove('show'), 1200);
-}
-// Pages render in a background thread; retry briefly if an image is not
-// on disk yet. No cache-busting query: file:// URLs treat "?..." as part
-// of the file name, which would break the lookup forever.
-function setSrc(src, attempt){
-  img.onload = null;
-  img.onerror = () => {
-    if (finished) return;
-    if (attempt < 90) setTimeout(() => setSrc(src, attempt + 1), 1000);
-  };
-  img.src = src;
-}
+function maybeAdvance(){ finish(); }
 function arm(){
   if (timer) clearInterval(timer);
   timer = null;
@@ -204,18 +247,22 @@ function arm(){
 const NEXT = ['ArrowRight','ArrowDown','PageDown',' ','Enter'];
 const PREV = ['ArrowLeft','ArrowUp','PageUp'];
 document.addEventListener('keydown', (e) => {
-  if (finished) return;
-  if (NEXT.includes(e.key)) { e.preventDefault(); show(idx + 1); arm(); }
-  else if (PREV.includes(e.key)) { e.preventDefault(); show(idx - 1); arm(); }
+  if (NEXT.includes(e.key)) { e.preventDefault(); next(); arm(); }
+  else if (PREV.includes(e.key)) { e.preventDefault(); prev(); arm(); }
   else if (e.key === 'Home') { e.preventDefault(); show(0); arm(); }
   else if (e.key === 'End') { e.preventDefault(); show(CFG.pages.length - 1); arm(); }
 });
 document.addEventListener('click', (e) => {
-  if (finished) return;
   // right 2/3 -> next, left 1/3 -> prev (also works for touch tap)
-  show(idx + (e.clientX > window.innerWidth / 3 ? 1 : -1)); arm();
+  if (e.clientX > window.innerWidth / 3) next(); else prev();
+  arm();
 });
-if (CFG.pages.length) { show(0); arm(); }
+if (CFG.pages.length) {
+  loadPage(0); loadPage(1);
+  pendingIdx = 0;
+  renderPending();
+  arm();
+}
 </script>
 </body>
 </html>
@@ -225,40 +272,57 @@ if (CFG.pages.length) { show(0); arm(); }
 def _render_pages(pdf_path: str, out: Path, names: List[str]) -> None:
     """Render all missing page images (runs in a background thread).
 
-    A single broken page must not abort the remaining ones — render the
-    rest, then retry the failed pages once."""
+    Two parallel workers (separate fitz document handles) halve the wait on
+    first play. A single broken page must not abort the rest — render the
+    remaining ones, then retry the failed pages once."""
     fitz = _fitz()
     if fitz is None:
         return
-    try:
-        with fitz.open(str(pdf_path)) as doc:
-            zoom = RENDER_DPI / 72.0
-            mat = fitz.Matrix(zoom, zoom)
-            failed: List[int] = []
-            for i, name in enumerate(names):
-                dest = out / name
-                if dest.exists():
-                    continue
-                try:
-                    pix = doc.load_page(i).get_pixmap(matrix=mat, alpha=False)
-                    pix.save(str(dest))
-                except Exception:
-                    failed.append(i)
-                    continue
-                # Keep the system responsive while a big deck renders.
-                if i % 5 == 4:
-                    time.sleep(0.05)
-            for i in failed:
-                dest = out / names[i]
-                if dest.exists():
-                    continue
-                try:
-                    pix = doc.load_page(i).get_pixmap(matrix=mat, alpha=False)
-                    pix.save(str(dest))
-                except Exception:
-                    pass
-    except Exception:
+
+    def worker(pages: List[int]) -> None:
+        failed: List[int] = []
+        try:
+            with fitz.open(str(pdf_path)) as doc:
+                zoom = RENDER_DPI / 72.0
+                mat = fitz.Matrix(zoom, zoom)
+                for i in pages:
+                    dest = out / names[i]
+                    if dest.exists():
+                        continue
+                    try:
+                        pix = doc.load_page(i).get_pixmap(matrix=mat, alpha=False)
+                        pix.save(str(dest))
+                    except Exception:
+                        failed.append(i)
+                        continue
+                    # Keep the system responsive while a big deck renders.
+                    if i % 10 == 9:
+                        time.sleep(0.02)
+                for i in failed:
+                    dest = out / names[i]
+                    if dest.exists():
+                        continue
+                    try:
+                        pix = doc.load_page(i).get_pixmap(matrix=mat, alpha=False)
+                        pix.save(str(dest))
+                    except Exception:
+                        pass
+        except Exception:
+            return
+
+    todo = [i for i in range(len(names)) if not (out / names[i]).exists()]
+    if not todo:
         return
+    mid = max(1, len(todo) // 2)
+    chunks = (todo[:mid], todo[mid:])
+    threads = [
+        threading.Thread(target=worker, args=(chunk,), daemon=True)
+        for chunk in chunks if chunk
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
 
 
 def prepare_viewer(
