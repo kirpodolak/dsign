@@ -51,6 +51,9 @@ def test_build_edid_checksums_and_clock(display_apply, preset, expected_khz):
     assert struct.unpack_from("<H", edid, 54)[0] * 10 == expected_khz
     assert struct.unpack_from("<H", edid, 128 + 26)[0] * 10 == expected_khz
     assert edid[0:8] == bytes.fromhex("00FFFFFFFFFFFF00")
+    # Basic-audio-supported bit must be set, otherwise HDMI audio is
+    # disabled on connectors with a forced EDID.
+    assert edid[20] & 0x40
 
 
 def test_apply_x86_forces_only_primary_hdmi(display_apply, tmp_path, monkeypatch):

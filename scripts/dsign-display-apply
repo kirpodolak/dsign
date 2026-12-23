@@ -134,7 +134,9 @@ def build_edid(preset: str) -> bytes:
     base[12:16] = struct.pack("<I", 1)
     base[16], base[17] = 1, 34
     base[18], base[19] = 1, 4
-    base[20] = 0x80
+    # 0x80 = digital input; 0x40 = "basic audio supported" — without it the
+    # HDMI audio pin stays disabled on connectors with a forced EDID.
+    base[20] = 0xC0
     base[21], base[22] = 160, 90
     base[23] = 0x78
     base[24] = 0x0A
