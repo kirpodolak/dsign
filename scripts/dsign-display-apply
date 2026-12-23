@@ -153,17 +153,17 @@ def build_edid(preset: str) -> bytes:
     # reports 'eld_valid 0' and the panel stays silent even though the
     # PCM stream runs.
     blocks = bytearray()
-    # Video data block
-    blocks += bytes([0x40 | len(vics), *vics])
     # Audio data block: LPCM, 2 channels, 32/44.1/48 kHz, 16/20/24 bit
     adb = bytes([0x09, 0x07, 0x07])
     blocks += bytes([0x20 | len(adb)]) + adb
-    # Speaker allocation data block: FL/FR present
-    sadb = bytes([0x03, 0x00, 0x00])
-    blocks += bytes([0x80 | len(sadb)]) + sadb
+    # Video data block
+    blocks += bytes([0x40 | len(vics), *vics])
     # HDMI vendor-specific data block
     vsdb = bytes([0x03, 0x0C, 0x00, 0x10, 0x00, max_tmds])
     blocks += bytes([0x60 | len(vsdb)]) + vsdb
+    # Speaker allocation data block: FL/FR present
+    sadb = bytes([0x03, 0x00, 0x00])
+    blocks += bytes([0x80 | len(sadb)]) + sadb
 
     cta[0], cta[1], cta[3] = 0x02, 0x03, 0x70
     cta[2] = len(blocks)
