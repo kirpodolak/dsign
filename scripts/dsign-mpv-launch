@@ -13,10 +13,12 @@ NET_TIMEOUT="${DSIGN_MPV_NETWORK_TIMEOUT_SEC:-15}"
 HLS_SEG_TIMEOUT="${DSIGN_MPV_HLS_SEGMENT_TIMEOUT_SEC:-15}"
 DEMUXER_MAX="${DSIGN_MPV_DEMUXER_MAX_BYTES:-64MiB}"
 CACHE_SECS="${DSIGN_MPV_CACHE_SECS:-20}"
-# Pin stream formats: h.264 <= 1080 first. Hosts occasionally serve
-# undecodable renditions (VC-1 PsF) as "best", which makes mpv spin in
-# hwdec retries at 100% CPU; this keeps every provider on a safe profile.
-YTDLP_FORMAT="${DSIGN_MPV_YTDLP_FORMAT:-bv[vcodec^=avc1][height<=1080]+ba/b[vcodec^=avc1][height<=1080]/b[height<=1080]/best}"
+# Prefer h.264 at the best available resolution (4K included — Intel vaapi
+# decodes it fine); fall back to h264<=1080, then any<=1080, then best.
+# This avoids undecodable renditions (VC-1 PsF) that hosts occasionally
+# serve as "best" — those sent mpv into an endless hwdec retry loop at
+# 100% CPU.
+YTDLP_FORMAT="${DSIGN_MPV_YTDLP_FORMAT:-bv[vcodec^=avc1]+ba/b[vcodec^=avc1]/bv[vcodec^=avc1][height<=1080]+ba/b[vcodec^=avc1][height<=1080]/b[height<=1080]/best}"
 AO="${DSIGN_MPV_AO:-alsa}"
 HWDEC="${DSIGN_MPV_HWDEC:-auto-safe}"
 
