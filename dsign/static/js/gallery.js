@@ -251,7 +251,7 @@ class MediaGallery {
         key = file.type?.toUpperCase() || 'OTHER';
       } else if (groupValue === 'date') {
         try {
-          const date = new Date(file.date || Date.now());
+          const date = new Date((file.modified || file.date) * 1000 || Date.now());
           key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
         } catch {
           key = 'Unknown date';
@@ -551,7 +551,9 @@ class MediaGallery {
       pf.hidden = false;
     }
     this.elements.filesizeElement.textContent = formatFileSize(file.size);
-    this.elements.dateElement.textContent = formatDate(file.date);
+    // The media listing provides `modified` (epoch seconds); `date` only
+    // existed in old payloads and produced a 1970 date when undefined.
+    this.elements.dateElement.textContent = formatDate(file.modified || file.date);
     
     this.elements.previewContainer.innerHTML = '';
     

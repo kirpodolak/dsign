@@ -1109,6 +1109,18 @@ body.page-gallery .app-main {
     color: #1f2937;
 }
 
+/* Folder / size / date on a single line */
+.preview-modal__facts {
+    display: flex;
+    justify-content: center;
+    align-items: baseline;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin: 0;
+    color: #6b7280;
+    font-size: 0.9rem;
+}
+
 .preview-modal__meta p {
     margin: 4px 0;
     font-size: 0.875rem;
@@ -1243,7 +1255,9 @@ body.page-gallery .app-main {
     line-height: 1;
 }
 
-.pdf-preview{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px}
+.pdf-preview{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;box-sizing:border-box}
+.pdf-preview .preview-modal__img{max-height:calc(min(68vh, 640px) - 72px)}
+.pdf-preview__bar{display:flex;align-items:center;gap:14px;flex:0 0 auto}
 .pdf-preview__bar{display:flex;align-items:center;gap:14px}
 .pdf-preview__nav{width:40px;height:40px;border-radius:10px;border:1px solid rgba(148,163,184,.5);
   background:rgba(74,107,255,.10);color:#4a6bff;font-size:22px;line-height:1;cursor:pointer}
