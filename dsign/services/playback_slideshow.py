@@ -21,6 +21,17 @@ class PlaybackSlideshowLoop:
     def __init__(self, pm: "PlaylistManager") -> None:
         self._pm = pm
 
+    @staticmethod
+    def _is_paused(pm: "PlaylistManager") -> bool:
+        ev = getattr(pm, "_pause_event", None)
+        return type(ev).__name__ == "Event" and ev.is_set()
+
+    def _sleep_pauseable(self, deadline: float, step: float = 0.2) -> bool:
+        """Sleep until `deadline`; pausing freezes the clock (see PlaylistManager._sleep_until).
+
+        Returns False when stop/skip was requested, True on deadline reached."""
+        return self._pm._sleep_until(deadline, step=step)
+
     def run(
         self,
         playlist_id: int,
@@ -230,7 +241,7 @@ class PlaybackSlideshowLoop:
                         if self._pm._web_viewer.start(web_url, swap=swap_viewer):
                             skip_start = None
                             try:
-                                self._pm._sleep_until(time.monotonic() + dur_web, step=0.5)
+                                self._sleep_pauseable(time.monotonic() + dur_web, step=0.5)
                                 if self._pm._stop_event.is_set():
                                     break
                                 skip_start = self._pm._apply_remote_skip_after_item(
@@ -332,6 +343,15 @@ class PlaybackSlideshowLoop:
                                     while time.monotonic() < deadline:
                                         if self._pm._stop_event.wait(timeout=0.5):
                                             break
+                                        if self._is_paused(self._pm):
+                                            _t0 = time.monotonic()
+                                            while (
+                                                self._is_paused(self._pm)
+                                                and not self._pm._stop_event.is_set()
+                                            ):
+                                                time.sleep(0.3)
+                                            deadline += time.monotonic() - _t0
+                                            continue
                                         if advance_evt.is_set():
                                             if not next_is_viewer:
                                                 self._pm._web_viewer.stop()
@@ -626,6 +646,23 @@ class PlaybackSlideshowLoop:
                                 profile_muted=profile_muted,
                             )
                         self._pm._schedule_content_cache_prefetch(items, item_index)
+                        # Resume-from-pause: seek the freshly loaded item to
+                        # the saved position (mpv queues the seek while the
+                        # stream opens).
+                        _seek_to = self._pm.pop_pending_seek(media_key)
+                        if _seek_to:
+                            try:
+                                self._pm._mpv_manager._send_command(
+                                    {"command": ["seek", _seek_to, "absolute", "exact"]},
+                                    timeout=3.0,
+                                    max_attempts=2,
+                                )
+                                self._pm.logger.info(
+                                    "Resumed playback from saved position",
+                                    extra={"media_key": str(media_key)[:120], "position_sec": _seek_to},
+                                )
+                            except Exception:
+                                pass
                         if not self._pm._wait_mpv_video_end(
                             playlist_id,
                             is_network=is_network,
@@ -730,7 +767,7 @@ class PlaybackSlideshowLoop:
                                 "load_wait_sec": load_wait_sec,
                             },
                         )
-                        reached = self._pm._sleep_until(switch_at, step=0.2)
+                        reached = self._sleep_pauseable(switch_at, step=0.2)
                         skip_start = self._pm._apply_remote_skip_after_item(item_index, len(items))
                         if skip_start is not None:
                             start_index = skip_start

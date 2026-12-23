@@ -2,7 +2,7 @@ import logging
 from flask_login import UserMixin
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime, date, time as dt_time
-from typing import List, Dict, Optional
+from typing import Any, List, Dict, Optional
 from .extensions import db, bcrypt
 import time
 from sqlalchemy import event
@@ -249,6 +249,27 @@ class ScheduleException(db.Model):
 
     def __repr__(self) -> str:
         return f'<ScheduleException rule={self.rule_id} date={self.exception_date}>'
+
+class PlaybackPause(db.Model):
+    """Saved pause position per playlist (resume-from-here support)."""
+
+    __tablename__ = "playback_pause"
+
+    playlist_id = db.Column(db.Integer, primary_key=True)
+    item_index = db.Column(db.Integer, nullable=False, default=0)
+    media_key = db.Column(db.String(512), nullable=False, default="")
+    position_sec = db.Column(db.Float, nullable=False, default=0.0)
+    updated_at = db.Column(db.Integer, default=lambda: int(time.time()))
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "playlist_id": self.playlist_id,
+            "item_index": self.item_index,
+            "media_key": self.media_key,
+            "position_sec": self.position_sec,
+            "updated_at": self.updated_at,
+        }
+
 
 class PlaybackStatus(db.Model):
     """Модель статуса воспроизведения"""

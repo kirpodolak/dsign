@@ -307,6 +307,12 @@ class PlaybackEofWaiter:
                 break
             if time.time() - start > 6 * 3600:
                 break
+            # Frozen while paused: mpv holds the paused frame; all stall
+            # and stagnation logic below is skipped via this continue.
+            _pause_ev = getattr(self._pm, "_pause_event", None)
+            if type(_pause_ev).__name__ == "Event" and _pause_ev.is_set():
+                time.sleep(0.3)
+                continue
 
             poll_wait = max(0.2, float(poll_sec))
             if use_eof_events and time.monotonic() >= grace_until:

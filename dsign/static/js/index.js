@@ -240,11 +240,27 @@ const api = {
         });
     },
 
-    async startPlayback(playlistId) {
+    async startPlayback(playlistId, resume = false) {
         return this.request(`${CONFIG.api.endpoints.playback}/play`, {
             method: 'POST',
-            body: JSON.stringify({ playlist_id: playlistId })
+            body: JSON.stringify({ playlist_id: playlistId, resume: Boolean(resume) })
         });
+    },
+
+    async pausePlayback() {
+        return this.request(`${CONFIG.api.endpoints.playback}/pause`, {
+            method: 'POST'
+        });
+    },
+
+    async resumePlayback() {
+        return this.request(`${CONFIG.api.endpoints.playback}/resume`, {
+            method: 'POST'
+        });
+    },
+
+    async getPauseState() {
+        return this.request(`${CONFIG.api.endpoints.playback}/pause_state`, { showLoading: false });
     },
 
     async stopPlayback() {
@@ -458,6 +474,7 @@ const ui = {
     _cardActionIcons() {
         return {
             play: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M9 5v14l12-7-12-7z" fill="currentColor"/></svg>',
+            pause: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>',
             stop: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M6 6h12v12H6z" fill="currentColor"/></svg>',
             edit: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" fill="currentColor"/></svg>',
             settings: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M19.14 12.94a7.75 7.75 0 0 0 .05-.94 7.75 7.75 0 0 0-.05-.94l2.03-1.58a.6.6 0 0 0 .14-.76l-1.92-3.32a.6.6 0 0 0-.73-.26l-2.39.96a7.35 7.35 0 0 0-1.63-.94l-.36-2.54A.6.6 0 0 0 13.7 1h-3.4a.6.6 0 0 0-.59.5l-.36 2.54c-.58.23-1.12.54-1.63.94l-2.39-.96a.6.6 0 0 0-.73.26L2.68 7.6a.6.6 0 0 0 .14.76L4.85 9.94c-.03.31-.05.63-.05.94s.02.63.05.94l-2.03 1.58a.6.6 0 0 0-.14.76l1.92 3.32c.15.26.46.37.73.26l2.39-.96c.5.4 1.05.71 1.63.94l.36 2.54c.05.29.3.5.59.5h3.4c.29 0 .54-.21.59-.5l.36-2.54c.58-.23 1.12-.54 1.63-.94l2.39.96c.27.11.58 0 .73-.26l1.92-3.32a.6.6 0 0 0-.14-.76l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8a3.5 3.5 0 0 1 0 7.5z" fill="currentColor"/></svg>',
@@ -620,6 +637,7 @@ const ui = {
         const lang = getUiLang();
         const un = t('unnamed', lang);
         const pt = t('play_title', lang);
+        const pauset = t('pause_title', lang);
         const st = t('stop_title', lang);
         const et = t('edit_title', lang);
         const ovt = t('pl_ov_title', lang);
@@ -648,6 +666,7 @@ const ui = {
                     <div class="card-meta">${meta}</div>
                     <div class="card-actions">
                         <button type="button" class="icon-btn play" data-id="${playlist.id}" title="${this.escapeHtml(pt)}">${icons.play}<span class="sr-only">${this.escapeHtml(pt)}</span></button>
+                        <button type="button" class="icon-btn pause" data-id="${playlist.id}" title="${this.escapeHtml(pauset)}" disabled>${icons.pause}<span class="sr-only">${this.escapeHtml(pauset)}</span></button>
                         <button type="button" class="icon-btn stop" data-id="${playlist.id}" title="${this.escapeHtml(st)}" disabled>${icons.stop}<span class="sr-only">${this.escapeHtml(st)}</span></button>
                         <button type="button" class="icon-btn edit" data-id="${playlist.id}" title="${this.escapeHtml(et)}">${icons.edit}<span class="sr-only">${this.escapeHtml(et)}</span></button>
                         <button type="button" class="icon-btn settings${hasOv ? ' is-active' : ''}" data-id="${playlist.id}" title="${this.escapeHtml(ovt)}">${icons.settings}<span class="sr-only">${this.escapeHtml(ovt)}</span></button>
@@ -697,11 +716,37 @@ const ui = {
      * @param {'playing'|'stopped'|'idle'} mode
      * @param {string|null|undefined} [currentMedia]
      */
+    showResumeModal(pauseRow, onChoose) {
+        const lang = getUiLang();
+        const wrap = document.getElementById('resume-modal');
+        if (!wrap) { onChoose(false); return; }
+        const pos = Number(pauseRow.position_sec || 0);
+        const mm = Math.floor(pos / 60);
+        const ss = Math.floor(pos % 60).toString().padStart(2, '0');
+        const textEl = document.getElementById('resume-modal-text');
+        if (textEl) {
+            textEl.textContent = t('resume_modal_text', lang)
+                .replace('{time}', `${mm}:${ss}`);
+        }
+        const fromStartBtn = document.getElementById('resume-modal-start');
+        const continueBtn = document.getElementById('resume-modal-continue');
+        const close = () => {
+            wrap.hidden = true;
+            if (fromStartBtn) fromStartBtn.onclick = null;
+            if (continueBtn) continueBtn.onclick = null;
+        };
+        if (fromStartBtn) fromStartBtn.onclick = async () => { close(); await onChoose(false); };
+        if (continueBtn) continueBtn.onclick = async () => { close(); await onChoose(true); };
+        wrap.querySelector('[data-resume-dismiss]')?.addEventListener('click', close, { once: true });
+        wrap.hidden = false;
+    },
+
     setPlaybackCardState(playlistId, mode, currentMedia) {
         const card = document.querySelector(`.playlist-card[data-id="${playlistId}"]`);
         if (!card) return;
 
         const playBtn = card.querySelector('button.play');
+        const pauseBtn = card.querySelector('button.pause');
         const stopBtn = card.querySelector('button.stop');
         const badge = card.querySelector('.card-status');
         if (!playBtn || !stopBtn || !badge) return;
@@ -709,7 +754,17 @@ const ui = {
         const lang = getUiLang();
         card.classList.toggle('active', mode === 'playing');
 
-        if (mode === 'playing') {
+        if (mode === 'paused') {
+            playBtn.disabled = true;
+            if (pauseBtn) pauseBtn.disabled = false;
+            stopBtn.disabled = false;
+            const media = String(currentMedia || '').trim();
+            const mediaHtml = media
+                ? `<span class="card-status__media">${this.escapeHtml(this._truncateText(media, 48))}</span>`
+                : '';
+            badge.innerHTML = `<span class="card-status__main">⏸ ${this.escapeHtml(t('status_paused', lang))}</span>${mediaHtml}`;
+            badge.className = 'card-status status-paused';
+        } else if (mode === 'playing') {
             playBtn.disabled = true;
             stopBtn.disabled = false;
             const media = String(currentMedia || '').trim();
@@ -720,11 +775,13 @@ const ui = {
             badge.className = 'card-status status-live';
         } else if (mode === 'stopped') {
             playBtn.disabled = false;
+            if (pauseBtn) pauseBtn.disabled = true;
             stopBtn.disabled = true;
             badge.textContent = `■ ${t('status_stopped', lang)}`;
             badge.className = 'card-status status-stopped';
         } else {
             playBtn.disabled = false;
+            if (pauseBtn) pauseBtn.disabled = true;
             stopBtn.disabled = true;
             badge.textContent = `⚪ ${t('status_idle', lang)}`;
             badge.className = 'card-status status-idle';
@@ -752,9 +809,10 @@ const ui = {
         const stopEnabled = st === 'playing' || orphan;
 
         const currentMedia = statusPayload?.current_media;
+        const pausedNow = Boolean(statusPayload?.paused);
         ids.forEach((id) => {
             if (pid === id && (st === 'playing' || orphan)) {
-                this.setPlaybackCardState(id, 'playing', currentMedia);
+                this.setPlaybackCardState(id, pausedNow ? 'paused' : 'playing', currentMedia);
             } else if (pid === id && st === 'stopped' && !orphan) {
                 this.setPlaybackCardState(id, 'stopped');
             } else {
@@ -1591,22 +1649,58 @@ const handlers = {
             
             try {
                 if (btn.classList.contains('play')) {
-                    await api.startPlayback(playlistId);
-                    state.playbackStatus = {
-                        status: 'playing',
-                        playlist_id: Number(playlistId),
-                        source: 'manual',
-                        rule_id: null,
+                    // Offer resume-from-pause when a saved position exists
+                    // for this playlist and it is not currently playing.
+                    const isCurrent = Number(state.playbackStatus?.playlist_id) === Number(playlistId)
+                        && String(state.playbackStatus?.status) === 'playing';
+                    let pauseRow = null;
+                    if (!isCurrent) {
+                        try {
+                            const ps = await api.getPauseState();
+                            pauseRow = (ps?.items || []).find(
+                                (r) => Number(r.playlist_id) === Number(playlistId)
+                            ) || null;
+                        } catch (e) { pauseRow = null; }
+                    }
+                    const doStart = async (resume) => {
+                        await api.startPlayback(playlistId, resume);
+                        state.playbackStatus = {
+                            status: 'playing',
+                            playlist_id: Number(playlistId),
+                            source: 'manual',
+                            rule_id: null,
+                        };
+                        ui.applyPlaybackStatusFromServer(state.playbackStatus, state.playlists);
+                        ui.renderSettings(state.currentSettings, {
+                            playlists: state.playlists,
+                            playbackStatus: state.playbackStatus,
+                            systemStatus: state.systemStatus,
+                            networkStatus: state.networkStatus,
+                        });
+                        showAlert(resume ? 'Playback resumed' : 'Playback started', 'success');
                     };
-                    ui.applyPlaybackStatusFromServer(state.playbackStatus, state.playlists);
-                    ui.renderSettings(state.currentSettings, {
-                        playlists: state.playlists,
-                        playbackStatus: state.playbackStatus,
-                        systemStatus: state.systemStatus,
-                        networkStatus: state.networkStatus,
-                    });
-                    showAlert('Playback started', 'success');
-                    
+                    if (pauseRow && Number(pauseRow.position_sec) > 1) {
+                        ui.showResumeModal(pauseRow, doStart);
+                    } else {
+                        if (pauseRow) { try { await api.startPlayback(playlistId, false); return; } catch (e) { /* fall through */ } }
+                        await doStart(false);
+                    }
+
+                } else if (btn.classList.contains('pause')) {
+                    const r = await api.pausePlayback();
+                    if (r && r.success) {
+                        showAlert('Playback paused', 'info');
+                        const statusResp = await api.getPlaybackStatus().catch(() => null);
+                        const inner = statusResp?.status && typeof statusResp.status === 'object'
+                            ? statusResp.status : null;
+                        if (inner) {
+                            state.playbackStatus = inner;
+                            ui.applyPlaybackStatusFromServer(state.playbackStatus, state.playlists);
+                        }
+                    } else {
+                        showError((r && r.error) || 'Pause failed');
+                    }
+
                 } else if (btn.classList.contains('stop')) {
                     await api.stopPlayback();
                     state.playbackStatus = {

@@ -192,3 +192,25 @@ def test_advance_token_roundtrip():
     assert not ret2.is_set()
     assert pdf_presenter.trigger_retreat("tok-2") is True
     assert ret2.is_set()
+
+
+def test_playback_pause_model_roundtrip(schedule_db):
+    from dsign.models import PlaybackPause
+
+    _app, session, user, playlist = schedule_db
+    row = PlaybackPause(
+        playlist_id=playlist.id,
+        item_index=2,
+        media_key="ext-2",
+        position_sec=12.5,
+    )
+    session.add(row)
+    session.commit()
+
+    got = session.get(PlaybackPause, playlist.id)
+    assert got is not None
+    assert got.item_index == 2
+    assert got.media_key == "ext-2"
+    assert abs(got.position_sec - 12.5) < 1e-6
+    d = got.to_dict()
+    assert d["playlist_id"] == playlist.id and d["item_index"] == 2

@@ -392,6 +392,18 @@
         <button type="button" class="btn primary" id="ip-rollback-confirm" data-i18n="ip_confirm">Confirm</button>
     </div>
 </div>
+
+<div id="resume-modal" class="resume-modal" role="dialog" aria-modal="true" hidden>
+    <div class="resume-modal__backdrop" data-resume-dismiss="1"></div>
+    <div class="resume-modal__panel">
+        <h2 class="resume-modal__title" data-i18n="resume_modal_title">Saved position</h2>
+        <p class="resume-modal__text" id="resume-modal-text"></p>
+        <div class="resume-modal__actions">
+            <button type="button" class="btn secondary" id="resume-modal-start" data-i18n="resume_modal_start">Start over</button>
+            <button type="button" class="btn primary" id="resume-modal-continue" data-i18n="resume_modal_continue">Continue</button>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}

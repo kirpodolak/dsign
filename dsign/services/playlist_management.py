@@ -33,6 +33,8 @@ class PlaylistManager:
 
         self._play_thread: Optional[Thread] = None
         self._stop_event = Event()
+        self._pause_event = Event()  # set = playback paused (resumable)
+        self._pending_seek: Dict[str, float] = {}  # media_key -> seconds, consumed on load
         self._active_playlist_id: Optional[int] = None
         # External media resolver is optional; attached lazily to avoid tight coupling.
         self._external_media_service = None
@@ -918,6 +920,99 @@ class PlaylistManager:
             self._last_good_item_index = int(item_index)
             self._last_good_items_count = max(1, int(items_count))
             self._last_good_media_key = str(media_key or "")
+            self._playback_current_item_index = int(item_index)
+
+    # ---------------- Pause / resume ----------------
+
+    def set_pending_seek(self, media_key: str, position_sec: float) -> None:
+        key = str(media_key or "").strip()
+        if key and float(position_sec or 0) > 1.0:
+            self._pending_seek[key] = float(position_sec)
+
+    def pop_pending_seek(self, media_key: str) -> Optional[float]:
+        return self._pending_seek.pop(str(media_key or ""), None)
+
+    def pause_playback(self) -> Dict[str, Any]:
+        """Freeze the active playback, remembering the exact position."""
+        pid = self._active_playlist_id
+        if not pid:
+            return {"success": False, "error": "Nothing is playing"}
+        with self._playback_mute_lock:
+            media_key = self._playback_current_media_key or ""
+        item_index = int(getattr(self, "_playback_current_item_index", 0) or 0)
+        pos = 0.0
+        try:
+            raw = self._mpv_get_light("time-pos", timeout=3.0)
+            val = self._snap_number({"time-pos": raw}, "time-pos")
+            if val is not None:
+                pos = float(val)
+        except Exception:
+            pos = 0.0
+        if pos < 3.0:
+            pos = 0.0  # near the start — resume naturally restarts the item
+        try:
+            from ..models import PlaybackPause
+
+            row = self.db_session.get(PlaybackPause, int(pid))
+            if row is None:
+                row = PlaybackPause(playlist_id=int(pid))
+            row.item_index = item_index
+            row.media_key = str(media_key or "")
+            row.position_sec = pos
+            row.updated_at = int(time.time())
+            self.db_session.add(row)
+            self.db_session.commit()
+        except Exception as exc:
+            self.logger.warning("Failed to persist pause state", extra={"error": str(exc)})
+        self._pause_event.set()
+        try:
+            self._mpv_manager._send_command(
+                {"command": ["set_property", "pause", True]},
+                timeout=2.0,
+                max_attempts=1,
+            )
+        except Exception:
+            pass
+        return {
+            "success": True,
+            "paused": True,
+            "playlist_id": int(pid),
+            "item_index": item_index,
+            "media_key": media_key,
+            "position_sec": pos,
+        }
+
+    def resume_playback(self) -> Dict[str, Any]:
+        self._pause_event.clear()
+        try:
+            self._mpv_manager._send_command(
+                {"command": ["set_property", "pause", False]},
+                timeout=2.0,
+                max_attempts=1,
+            )
+        except Exception:
+            pass
+        return {"success": True, "resumed": True}
+
+    def get_pause_state(self) -> List[Dict[str, Any]]:
+        try:
+            from ..models import PlaybackPause
+
+            rows = self.db_session.query(PlaybackPause).all()
+            return [r.to_dict() for r in rows]
+        except Exception:
+            return []
+
+    def clear_pause(self, playlist_id: int) -> None:
+        try:
+            from ..models import PlaybackPause
+
+            row = self.db_session.get(PlaybackPause, int(playlist_id))
+            if row is not None:
+                self.db_session.delete(row)
+                self.db_session.commit()
+        except Exception:
+            pass
 
     def _record_ytdl_open_success(self) -> None:
         with self._ytdl_health_lock:
@@ -1432,11 +1527,26 @@ class PlaylistManager:
         return False
 
     def _sleep_until(self, deadline_monotonic: float, step: float = 0.2) -> bool:
-        """Sleep until deadline or stop event; returns True if reached deadline."""
+        """Sleep until deadline or stop event; returns True if reached deadline.
+
+        While playback is paused the clock freezes: the deadline is extended
+        by the paused time, so items resume where they left off."""
         step = max(0.05, float(step))
+        pause_ev = getattr(self, "_pause_event", None)
         while True:
             if self._stop_event.is_set() or self._item_skip_event.is_set():
                 return False
+            if type(pause_ev).__name__ == "Event" and pause_ev.is_set():
+                paused_at = time.monotonic()
+                while (
+                    type(pause_ev).__name__ == "Event"
+                    and pause_ev.is_set()
+                    and not self._stop_event.is_set()
+                    and not self._item_skip_event.is_set()
+                ):
+                    self._stop_event.wait(timeout=0.2)
+                deadline_monotonic += time.monotonic() - paused_at
+                continue
             now = time.monotonic()
             remaining = deadline_monotonic - now
             if remaining <= 0:
@@ -2621,6 +2731,9 @@ class PlaylistManager:
         first Play was still inside ytdl open after Stop.
         """
         with self._app_context():
+            # A fresh Play always unpauses (pause is sticky only for the
+            # paused playlist until explicitly resumed or restarted).
+            self._pause_event.clear()
             with self._override_lock:
                 self._override_return_ctx = None
                 self._playlist_single_pass = False
@@ -3509,6 +3622,8 @@ class PlaylistManager:
                 )
             return {
                 'status': status.status if status else 'playing',
+                'paused': self._pause_event.is_set(),
+                'paused': self._pause_event.is_set(),
                 'playlist_id': status.playlist_id if status else self._active_playlist_id,
                 'source': (status.source or 'manual') if status else 'manual',
                 'rule_id': status.rule_id if status else None,

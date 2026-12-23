@@ -2803,22 +2803,33 @@ def init_api_routes(api_bp, services):
     @api_bp.route('/playback/pause', methods=['POST'])
     @api_session_or_token_required
     def playback_pause():
-        """B5: pause or resume current media (MPV pause property)."""
+        """Pause active playback, remembering position per playlist.
+
+        Legacy mode: with a ``paused`` boolean in the body toggles the MPV
+        pause property directly (old B5 remote-control behaviour).
+        """
         try:
             data = request.get_json(silent=True) or {}
             paused_raw = data.get('paused')
-            paused = None
             if paused_raw is not None:
                 if isinstance(paused_raw, bool):
                     paused = paused_raw
                 else:
                     paused = str(paused_raw).strip().lower() in ("1", "true", "yes", "on")
 
-            result = playback_service.remote_pause(paused=paused)
+                result = playback_service.remote_pause(paused=paused)
+                if not result.get("success"):
+                    code = 409 if result.get("error") == "not_playing" else 500
+                    return jsonify({"success": False, **result}), code
+                return jsonify({"success": True, **result})
+
+            pm = getattr(playback_service, "_playlist_manager", None)
+            if pm is None:
+                return jsonify({"success": False, "error": "Playback manager unavailable"}), 500
+            result = pm.pause_playback()
             if not result.get("success"):
-                code = 409 if result.get("error") == "not_playing" else 500
-                return jsonify({"success": False, **result}), code
-            return jsonify({"success": True, **result})
+                return jsonify(result), 409
+            return jsonify(result)
         except Exception as e:
             current_app.logger.error(f"Error in playback pause: {str(e)}", exc_info=True)
             return jsonify({"success": False, "error": str(e)}), 500
@@ -2886,12 +2897,31 @@ def init_api_routes(api_bp, services):
             # Backward-compatible: older clients might send `settings`, but PlaybackService.play() doesn't take it.
             # Never block the HTTP worker on ytdl/loadfile — UI Play/Stop would freeze otherwise.
             playlist_id = int(data['playlist_id'])
+            resume = bool(data.get('resume', False))
+            pm = getattr(playback_service, "_playlist_manager", None) or getattr(playback_service, "playlist_manager", None) or getattr(playback_service, "_pm", None)
+            start_index = 0
+            if pm is not None:
+                if resume:
+                    try:
+                        from dsign.models import PlaybackPause
+
+                        row = db.session.get(PlaybackPause, int(playlist_id))
+                        if row is not None:
+                            start_index = max(0, int(row.item_index or 0))
+                            pm.set_pending_seek(row.media_key, row.position_sec)
+                    except Exception:
+                        pass
+                else:
+                    try:
+                        pm.clear_pause(int(playlist_id))
+                    except Exception:
+                        pass
             enqueue = getattr(playback_service, "enqueue_play", None)
             if callable(enqueue):
-                details = enqueue(playlist_id=playlist_id, source="manual")
+                details = enqueue(playlist_id=playlist_id, source="manual", start_index=start_index)
             else:
                 details = playback_service.play(
-                    playlist_id=playlist_id, source="manual"
+                    playlist_id=playlist_id, source="manual", start_index=start_index
                 )
             # Keep response JSON-safe (tests may stub with MagicMock return values).
             if not isinstance(details, (dict, list, str, int, float, bool, type(None))):
@@ -2968,6 +2998,31 @@ def init_api_routes(api_bp, services):
                 "success": False,
                 "error": str(e)
             }), 500
+
+    @api_bp.route('/playback/resume', methods=['POST'])
+    @api_session_or_token_required
+    def playback_resume():
+        """Resume a paused playback in place (same playlist still active)."""
+        try:
+            pm = getattr(playback_service, "_playlist_manager", None)
+            if pm is None:
+                return jsonify({"success": False, "error": "Playback manager unavailable"}), 500
+            return jsonify(pm.resume_playback())
+        except Exception as e:
+            current_app.logger.error(f"Error resuming playback: {str(e)}")
+            return jsonify({"success": False, "error": str(e)}), 500
+
+    @api_bp.route('/playback/pause_state', methods=['GET'])
+    @api_session_or_token_required
+    def playback_pause_state():
+        """Saved pause positions per playlist (for the resume modal)."""
+        try:
+            pm = getattr(playback_service, "_playlist_manager", None)
+            rows = pm.get_pause_state() if pm is not None else []
+            return jsonify({"success": True, "items": rows})
+        except Exception as e:
+            current_app.logger.error(f"Error reading pause state: {str(e)}")
+            return jsonify({"success": True, "items": []})
 
     @api_bp.route('/playback/return-to-schedule', methods=['POST'])
     @api_session_or_token_required
