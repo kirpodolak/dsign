@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import secrets
 import time
+import traceback
 from typing import Any, Dict, List, Optional, TYPE_CHECKING
 
 from .playback_constants import PlaybackConstants
@@ -252,117 +253,133 @@ class PlaybackSlideshowLoop:
                             break
                         continue
 
-                    if pdf_presenter.is_pdf(path):
-                        mode = str(item.get("pdf_mode") or "click")
-                        try:
-                            interval = max(2, int(item.get("pdf_interval") or 15))
-                        except (TypeError, ValueError):
-                            interval = 15
-                        total_pages = pdf_presenter.page_count(path)
-                        if mode == "click":
-                            # Clicker-driven: hold the slot almost
-                            # indefinitely; advancing past the last page
-                            # (or remote skip / stop) moves on.
-                            dur_pdf = 8 * 3600
-                        else:
-                            # Auto: the slot is exactly one full pass of the
-                            # deck, so manual duration can't cut it short.
-                            dur_pdf = max(5, int(total_pages or 1) * interval)
-                        token = secrets.token_hex(8)
-                        advance_evt, retreat_evt = pdf_presenter.arm_signals(token)
-                        advance_url = (
-                            f"http://127.0.0.1/api/playback/pdf_advance?token={token}"
-                        )
-                        retreat_url = (
-                            f"http://127.0.0.1/api/playback/pdf_retreat?token={token}"
-                        )
-                        start_page = "last" if getattr(self, "_pdf_open_last", False) else None
-                        self._pdf_open_last = False
-                        viewer_url = pdf_presenter.prepare_viewer(
-                            path, mode, interval,
-                            advance_url=advance_url, retreat_url=retreat_url,
-                            start_page=start_page,
-                        )
-                        next_is_viewer = False
-                        next_is_pdf = False
-                        prev_is_viewer = False
-                        if len(items) > 0:
-                            nxt = items[(item_index + 1) % len(items)]
-                            nxt_path = str(nxt.get("path") or "")
-                            next_is_pdf = pdf_presenter.is_pdf(nxt_path)
-                            next_is_viewer = (
-                                bool(nxt.get("is_web"))
-                                or nxt_path.startswith("web://")
-                                or next_is_pdf
-                            )
-                            prv = items[(item_index - 1) % len(items)]
-                            prv_path = str(prv.get("path") or "")
-                            prev_is_viewer = (
-                                bool(prv.get("is_web"))
-                                or prv_path.startswith("web://")
-                                or pdf_presenter.is_pdf(prv_path)
-                            )
-                            # Pre-render the neighbouring decks so both
-                            # transitions start instantly.
-                            if next_is_pdf and str(nxt_path) != str(path):
-                                pdf_presenter.warm(nxt_path)
-                            if pdf_presenter.is_pdf(prv_path) and str(prv_path) != str(path):
-                                pdf_presenter.warm(prv_path)
-                        self._pm.logger.info(
-                            "Playing PDF item",
-                            extra={
-                                "playlist_id": playlist_id,
-                                "path": str(path)[:200],
-                                "mode": mode,
-                                "interval_sec": interval,
-                                "pages": total_pages,
-                                "duration_sec": dur_pdf,
-                            },
-                        )
-                        self._pm._set_last_good_playback(
-                            playlist_id, item_index, media_key, len(items)
-                        )
-                        if viewer_url and self._pm._web_viewer.start(viewer_url, swap=next_is_viewer):
-                            skip_start = None
+                        if pdf_presenter.is_pdf(path):
                             try:
-                                deadline = time.monotonic() + dur_pdf
-                                while time.monotonic() < deadline:
-                                    if self._pm._stop_event.wait(timeout=0.5):
-                                        break
-                                    if advance_evt.is_set():
-                                        if not next_is_viewer:
+                                mode = str(item.get("pdf_mode") or "click")
+                                try:
+                                    interval = max(2, int(item.get("pdf_interval") or 15))
+                                except (TypeError, ValueError):
+                                    interval = 15
+                                total_pages = pdf_presenter.page_count(path)
+                                if mode == "click":
+                                    # Clicker-driven: hold the slot almost
+                                    # indefinitely; advancing past the last page
+                                    # (or remote skip / stop) moves on.
+                                    dur_pdf = 8 * 3600
+                                else:
+                                    # Auto: the slot is exactly one full pass of the
+                                    # deck, so manual duration can't cut it short.
+                                    dur_pdf = max(5, int(total_pages or 1) * interval)
+                                token = secrets.token_hex(8)
+                                advance_evt, retreat_evt = pdf_presenter.arm_signals(token)
+                                advance_url = (
+                                    f"http://127.0.0.1/api/playback/pdf_advance?token={token}"
+                                )
+                                retreat_url = (
+                                    f"http://127.0.0.1/api/playback/pdf_retreat?token={token}"
+                                )
+                                start_page = "last" if getattr(self, "_pdf_open_last", False) else None
+                                self._pdf_open_last = False
+                                viewer_url = pdf_presenter.prepare_viewer(
+                                    path, mode, interval,
+                                    advance_url=advance_url, retreat_url=retreat_url,
+                                    start_page=start_page,
+                                )
+                                next_is_viewer = False
+                                next_is_pdf = False
+                                prev_is_viewer = False
+                                if len(items) > 0:
+                                    nxt = items[(item_index + 1) % len(items)]
+                                    nxt_path = str(nxt.get("path") or "")
+                                    next_is_pdf = pdf_presenter.is_pdf(nxt_path)
+                                    next_is_viewer = (
+                                        bool(nxt.get("is_web"))
+                                        or nxt_path.startswith("web://")
+                                        or next_is_pdf
+                                    )
+                                    prv = items[(item_index - 1) % len(items)]
+                                    prv_path = str(prv.get("path") or "")
+                                    prev_is_viewer = (
+                                        bool(prv.get("is_web"))
+                                        or prv_path.startswith("web://")
+                                        or pdf_presenter.is_pdf(prv_path)
+                                    )
+                                    # Pre-render the neighbouring decks so both
+                                    # transitions start instantly.
+                                    if next_is_pdf and str(nxt_path) != str(path):
+                                        pdf_presenter.warm(nxt_path)
+                                    if pdf_presenter.is_pdf(prv_path) and str(prv_path) != str(path):
+                                        pdf_presenter.warm(prv_path)
+                                self._pm.logger.info(
+                                    "Playing PDF item",
+                                    extra={
+                                        "playlist_id": playlist_id,
+                                        "path": str(path)[:200],
+                                        "mode": mode,
+                                        "interval_sec": interval,
+                                        "pages": total_pages,
+                                        "duration_sec": dur_pdf,
+                                    },
+                                )
+                                self._pm._set_last_good_playback(
+                                    playlist_id, item_index, media_key, len(items)
+                                )
+                                if viewer_url and self._pm._web_viewer.start(viewer_url, swap=next_is_viewer):
+                                    skip_start = None
+                                    try:
+                                        deadline = time.monotonic() + dur_pdf
+                                        while time.monotonic() < deadline:
+                                            if self._pm._stop_event.wait(timeout=0.5):
+                                                break
+                                            if advance_evt.is_set():
+                                                if not next_is_viewer:
+                                                    self._pm._web_viewer.stop()
+                                                break
+                                            if retreat_evt.is_set():
+                                                if not prev_is_viewer:
+                                                    self._pm._web_viewer.stop()
+                                                self._pdf_open_last = True
+                                                start_index = (item_index - 1) % len(items)
+                                                break
+                                        if self._pm._stop_event.is_set():
+                                            break
+                                        skip_start = self._pm._apply_remote_skip_after_item(
+                                            item_index, len(items)
+                                        )
+                                        if skip_start is not None:
+                                            start_index = skip_start
+                                            break
+                                    finally:
+                                        if (
+                                            skip_start is not None
+                                            or self._pm._stop_event.is_set()
+                                        ):
                                             self._pm._web_viewer.stop()
-                                        break
-                                    if retreat_evt.is_set():
-                                        if not prev_is_viewer:
-                                            self._pm._web_viewer.stop()
-                                        self._pdf_open_last = True
-                                        start_index = (item_index - 1) % len(items)
-                                        break
+                                else:
+                                    self._pm.logger.warning(
+                                        "PDF viewer failed to start",
+                                        extra={"path": str(path)[:200]},
+                                    )
+                                    self._pm._brief_idle_logo_on_skip()
+                                    self._pm._stop_event.wait(timeout=3.0)
                                 if self._pm._stop_event.is_set():
                                     break
-                                skip_start = self._pm._apply_remote_skip_after_item(
-                                    item_index, len(items)
+                                continue
+
+                            except Exception:
+                                self._pm.logger.error(
+                                    "PDF item failed; skipping",
+                                    extra={
+                                        "path": str(path)[:200],
+                                        "traceback": traceback.format_exc(),
+                                    },
                                 )
-                                if skip_start is not None:
-                                    start_index = skip_start
-                                    break
-                            finally:
-                                if (
-                                    skip_start is not None
-                                    or self._pm._stop_event.is_set()
-                                ):
+                                try:
                                     self._pm._web_viewer.stop()
-                        else:
-                            self._pm.logger.warning(
-                                "PDF viewer failed to start",
-                                extra={"path": str(path)[:200]},
-                            )
-                            self._pm._brief_idle_logo_on_skip()
-                            self._pm._stop_event.wait(timeout=3.0)
-                        if self._pm._stop_event.is_set():
-                            break
-                        continue
+                                except Exception:
+                                    pass
+                                self._pm._stop_event.wait(timeout=1.0)
+                                continue
 
                     self._pm.logger.debug(
                         "Playlist item",
