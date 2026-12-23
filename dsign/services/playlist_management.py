@@ -2967,6 +2967,9 @@ class PlaylistManager:
                 )
                 return True
 
+            # Stopping discards the frozen state; a later Play starts fresh.
+            self._pause_event.clear()
+
             # Join / signal OUTSIDE handoff — holding handoff across join + mpv halt
             # made Stop→Play fail with play_lock_timeout (~13s IPC under the lock).
             if stop_generation is None:
@@ -3623,7 +3626,6 @@ class PlaylistManager:
             return {
                 'status': status.status if status else 'playing',
                 'paused': self._pause_event.is_set(),
-                'paused': self._pause_event.is_set(),
                 'playlist_id': status.playlist_id if status else self._active_playlist_id,
                 'source': (status.source or 'manual') if status else 'manual',
                 'rule_id': status.rule_id if status else None,
@@ -3733,6 +3735,7 @@ class PlaylistManager:
 
         return {
             'status': out_status,
+            'paused': self._pause_event.is_set(),
             'playlist_id': out_playlist_id,
             'source': out_source,
             'rule_id': out_rule_id,
