@@ -90,6 +90,12 @@ def page_count(pdf_path: str) -> int:
         return 0
 
 
+def _save_jpg(pix, dest_path: Path) -> None:
+    """JPEG ~10x lighter than PNG for photo-heavy slides: fast decode on the
+    weak player CPU, no click lag, tiny tmpfs footprint."""
+    dest_path.write_bytes(pix.tobytes("jpg", jpg_quality=85))
+
+
 def render_page_image(pdf_path: str, page_index: int, dest_path: Path, width_px: Optional[int] = None) -> bool:
     """Render a single page (0-based) to a PNG. Returns False on failure."""
     fitz = _fitz()
@@ -291,20 +297,17 @@ def _render_pages(pdf_path: str, out: Path, names: List[str]) -> None:
                         continue
                     try:
                         pix = doc.load_page(i).get_pixmap(matrix=mat, alpha=False)
-                        pix.save(str(dest))
+                        _save_jpg(pix, dest)
                     except Exception:
                         failed.append(i)
                         continue
-                    # Keep the system responsive while a big deck renders.
-                    if i % 10 == 9:
-                        time.sleep(0.02)
                 for i in failed:
                     dest = out / names[i]
                     if dest.exists():
                         continue
                     try:
                         pix = doc.load_page(i).get_pixmap(matrix=mat, alpha=False)
-                        pix.save(str(dest))
+                        _save_jpg(pix, dest)
                     except Exception:
                         pass
         except Exception:
@@ -313,16 +316,9 @@ def _render_pages(pdf_path: str, out: Path, names: List[str]) -> None:
     todo = [i for i in range(len(names)) if not (out / names[i]).exists()]
     if not todo:
         return
-    mid = max(1, len(todo) // 2)
-    chunks = (todo[:mid], todo[mid:])
-    threads = [
-        threading.Thread(target=worker, args=(chunk,), daemon=True)
-        for chunk in chunks if chunk
-    ]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
+    # One worker: two render threads starve the weak player CPU during
+    # playback (click lag); JPEG output already renders ~2x lighter.
+    worker(todo)
 
 
 def prepare_viewer(
@@ -354,12 +350,13 @@ def prepare_viewer(
             total = int(doc.page_count)
             if total < 1:
                 return None
-        names = [f"pages/page-{i + 1:04d}.png" for i in range(total)]
+        names = [f"pages/page-{i + 1:04d}.jpg" for i in range(total)]
 
-        # Drop stale images when the PDF changed to fewer pages.
+        # Drop stale images when the PDF changed to fewer pages or when the
+        # output format changed (png -> jpg).
         live = {n.rsplit("/", 1)[-1] for n in names}
-        for stale in pages_dir.glob("*.png"):
-            if stale.name not in live:
+        for stale in pages_dir.glob("*.*"):
+            if stale.suffix.lower() in (".png", ".jpg") and stale.name not in live:
                 try:
                     stale.unlink()
                 except OSError:
@@ -367,7 +364,13 @@ def prepare_viewer(
 
         # Page 1 must exist before the viewer opens.
         if not (out / names[0]).exists():
-            if not render_page_image(pdf_path, 0, out / names[0]):
+            fitz = _fitz()
+            try:
+                with fitz.open(pdf_path) as doc:
+                    zoom = RENDER_DPI / 72.0
+                    pix = doc.load_page(0).get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+                    _save_jpg(pix, out / names[0])
+            except Exception:
                 return None
 
         viewer = build_viewer_html(names, mode, interval, advance_url=advance_url)
