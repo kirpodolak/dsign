@@ -2909,6 +2909,13 @@ def init_api_routes(api_bp, services):
                         if row is not None:
                             start_index = max(0, int(row.item_index or 0))
                             pm.set_pending_seek(row.media_key, row.position_sec)
+                            # Consume the bookmark: a stale saved position
+                            # must not offer the resume modal on every Play.
+                            try:
+                                db.session.delete(row)
+                                db.session.commit()
+                            except Exception:
+                                db.session.rollback()
                     except Exception:
                         pass
                 else:
