@@ -756,7 +756,10 @@ const ui = {
 
         if (mode === 'paused') {
             playBtn.disabled = true;
-            if (pauseBtn) pauseBtn.disabled = false;
+            if (pauseBtn) {
+                pauseBtn.disabled = false;
+                pauseBtn.title = t('resume_modal_continue', lang);
+            }
             stopBtn.disabled = false;
             const media = String(currentMedia || '').trim();
             const mediaHtml = media
@@ -766,6 +769,10 @@ const ui = {
             badge.className = 'card-status status-paused';
         } else if (mode === 'playing') {
             playBtn.disabled = true;
+            if (pauseBtn) {
+                pauseBtn.disabled = false;
+                pauseBtn.title = t('pause_title', lang);
+            }
             stopBtn.disabled = false;
             const media = String(currentMedia || '').trim();
             const mediaHtml = media
@@ -1687,9 +1694,16 @@ const handlers = {
                     }
 
                 } else if (btn.classList.contains('pause')) {
-                    const r = await api.pausePlayback();
+                    // Toggle: pause during playback, resume while paused.
+                    const cardEl = btn.closest('.playlist-card');
+                    const isPaused = Boolean(
+                        cardEl && cardEl.querySelector('.card-status.status-paused')
+                    );
+                    const r = isPaused
+                        ? await api.resumePlayback()
+                        : await api.pausePlayback();
                     if (r && r.success) {
-                        showAlert('Playback paused', 'info');
+                        showAlert(isPaused ? 'Playback resumed' : 'Playback paused', 'info');
                         const statusResp = await api.getPlaybackStatus().catch(() => null);
                         const inner = statusResp?.status && typeof statusResp.status === 'object'
                             ? statusResp.status : null;
@@ -1698,7 +1712,7 @@ const handlers = {
                             ui.applyPlaybackStatusFromServer(state.playbackStatus, state.playlists);
                         }
                     } else {
-                        showError((r && r.error) || 'Pause failed');
+                        showError((r && r.error) || (isPaused ? 'Resume failed' : 'Pause failed'));
                     }
 
                 } else if (btn.classList.contains('stop')) {
