@@ -367,12 +367,18 @@ class PlaybackSlideshowLoop:
                                 continue
 
                             except Exception:
+                                _tb = traceback.format_exc()
+                                try:
+                                    from flask import current_app
+
+                                    current_app.logger.error(
+                                        "PDF item failed; skipping: " + _tb[-1800:]
+                                    )
+                                except Exception:
+                                    pass
                                 self._pm.logger.error(
                                     "PDF item failed; skipping",
-                                    extra={
-                                        "path": str(path)[:200],
-                                        "traceback": traceback.format_exc(),
-                                    },
+                                    extra={"path": str(path)[:200], "traceback": _tb},
                                 )
                                 try:
                                     self._pm._web_viewer.stop()
