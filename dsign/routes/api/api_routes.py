@@ -3739,6 +3739,15 @@ def init_api_routes(api_bp, services):
                         extra={"error": str(folder_err)},
                     )
 
+            # Warm thumbnails right after upload (background, single worker,
+            # deduped) so the gallery never pays the PDF/ffmpeg render cost
+            # on first view — big PDFs could freeze page loads for a minute.
+            for fn in saved_files:
+                try:
+                    _schedule_thumbnail_generation(current_app, fn)
+                except Exception:
+                    pass
+
             return jsonify({
                 "success": True,
                 "files": saved_files,
