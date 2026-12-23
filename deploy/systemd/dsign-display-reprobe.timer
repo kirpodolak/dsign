@@ -1,0 +1,11 @@
+[Unit]
+Description=DSign display re-probe 2.5 min after boot
+Requires=dsign-display-reprobe.service
+
+[Timer]
+OnBootSec=150s
+AccuracySec=30s
+Unit=dsign-display-reprobe.service
+
+[Install]
+WantedBy=timers.target

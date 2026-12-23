@@ -337,6 +337,12 @@ else
   systemctl disable --now screenshot.timer >/dev/null 2>&1 || true
 fi
 
+# Boot-time display re-probe: recover signal when the panel wakes after the
+# compositor already started with zero outputs. Always on, no-op when a
+# display is already connected.
+systemctl daemon-reload >/dev/null 2>&1 || true
+systemctl enable --now dsign-display-reprobe.timer >/dev/null 2>&1 || true
+
 # Appliance: unattended-upgrades restarts services (ssh, fwupd, dsign-mpv) when
 # libraries change, which interrupts playback at random hours. Keep the box on a
 # fixed package set; update deliberately via "apt upgrade" during maintenance.

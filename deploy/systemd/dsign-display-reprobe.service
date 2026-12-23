@@ -1,0 +1,10 @@
+[Unit]
+Description=DSign display re-probe (recover signal when the panel woke late)
+After=dsign-compositor.service
+Wants=dsign-compositor.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/dsign-display-reprobe
+TimeoutStartSec=120
+SuccessExitStatus=0 1
