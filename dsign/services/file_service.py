@@ -693,12 +693,29 @@ class FileService:
             return {'success': False, 'error': error_msg}
 
     def _resolve_existing(self, filename: str) -> Optional[Path]:
-        """Resolve a stored file name to a real path inside upload_folder."""
+        """Resolve a stored file name to a real path inside upload_folder.
+
+        Falls back to Unicode-normalized matching: names that travelled
+        through browsers can differ in NFC/NFD form from what the
+        filesystem actually holds.
+        """
+        import unicodedata
+
         name = str(filename or "").replace("\\", "/").rsplit("/", 1)[-1]
         if not name or name in (".", ".."):
             return None
         path = self.upload_folder / name
-        return path if path.exists() else None
+        if path.exists():
+            return path
+        wanted = unicodedata.normalize("NFC", name)
+        try:
+            for entry in os.listdir(self.upload_folder):
+                if unicodedata.normalize("NFC", entry) == wanted:
+                    alt = self.upload_folder / entry
+                    return alt if alt.exists() else None
+        except OSError:
+            return None
+        return None
 
     def delete_files(self, filenames: List[str]) -> Dict[str, Any]:
         """Удаление файлов"""

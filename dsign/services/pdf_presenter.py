@@ -19,6 +19,7 @@ import os
 import shutil
 import threading
 import time
+import unicodedata
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -34,6 +35,27 @@ _render_lock = threading.Lock()
 _advance_token: Optional[str] = None
 _advance_event = threading.Event()
 _retreat_event = threading.Event()
+
+
+def resolve_on_disk(path: str) -> str:
+    """Resolve a stored file name to the actual on-disk name.
+
+    Names that travelled through browsers / macOS can differ in Unicode
+    normalization (NFC vs NFD) from what the filesystem holds — ext4 treats
+    them as different files, so an exact open fails with FileNotFoundError.
+    """
+    path = str(path or "")
+    if not path or os.path.exists(path):
+        return path
+    directory = os.path.dirname(path) or "."
+    wanted = unicodedata.normalize("NFC", os.path.basename(path))
+    try:
+        for name in os.listdir(directory):
+            if unicodedata.normalize("NFC", name) == wanted:
+                return os.path.join(directory, name)
+    except OSError:
+        pass
+    return path
 
 
 def arm_signals(token: str):
@@ -88,6 +110,7 @@ def _cache_key(pdf_path: str) -> str:
 
 
 def page_count(pdf_path: str) -> int:
+    pdf_path = resolve_on_disk(pdf_path)
     key = _cache_key(pdf_path)
     cached = _count_cache.get(key)
     if cached is not None:
@@ -135,6 +158,7 @@ def render_page_image(pdf_path: str, page_index: int, dest_path: Path, width_px:
 
 def preview_page(pdf_path: str, page: int, width_px: int = 1400) -> Optional[Path]:
     """Render (and cache) one page for the web preview modal. 1-based page."""
+    pdf_path = resolve_on_disk(pdf_path)
     if not is_pdf(pdf_path) or not os.path.exists(str(pdf_path)):
         return None
     total = page_count(pdf_path)
@@ -403,7 +427,7 @@ def prepare_viewer(
     fitz = _fitz()
     if fitz is None:
         return None
-    pdf_path = str(pdf_path)
+    pdf_path = resolve_on_disk(str(pdf_path))
     try:
         key = hashlib.sha1(_cache_key(pdf_path).encode()).hexdigest()[:16]
         out = Path(work_dir) / key
@@ -474,7 +498,7 @@ def warm(pdf_path: str) -> None:
     fitz = _fitz()
     if fitz is None:
         return
-    pdf_path = str(pdf_path)
+    pdf_path = resolve_on_disk(str(pdf_path))
     try:
         key = hashlib.sha1(_cache_key(pdf_path).encode()).hexdigest()[:16]
         out = Path(VIEWER_DIR) / key
