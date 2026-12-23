@@ -302,10 +302,12 @@ class PlaybackSlideshowLoop:
                                 or prv_path.startswith("web://")
                                 or pdf_presenter.is_pdf(prv_path)
                             )
-                            # Pre-render the next deck so the transition to
-                            # it starts instantly.
+                            # Pre-render the neighbouring decks so both
+                            # transitions start instantly.
                             if next_is_pdf and str(nxt_path) != str(path):
                                 pdf_presenter.warm(nxt_path)
+                            if pdf_presenter.is_pdf(prv_path) and str(prv_path) != str(path):
+                                pdf_presenter.warm(prv_path)
                         self._pm.logger.info(
                             "Playing PDF item",
                             extra={

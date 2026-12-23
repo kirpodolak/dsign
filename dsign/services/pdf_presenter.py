@@ -172,6 +172,7 @@ def build_viewer_html(
         "advance_url": advance_url or "",
         "retreat_url": retreat_url or "",
         "start": max(0, int(start_idx or 0)),
+        "end_hint": "Конец документа · ещё один клик — следующий файл",
     }
     cfg = json.dumps(config, ensure_ascii=False)
     return """<!DOCTYPE html>
@@ -187,17 +188,23 @@ def build_viewer_html(
          font:600 22px/1.2 system-ui,sans-serif;padding:6px 12px;border-radius:10px;
          opacity:0;transition:opacity .25s ease;pointer-events:none}
   #badge.show{opacity:1}
+  #hint{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);
+        background:rgba(15,23,42,.82);color:#f8fafc;font:600 20px/1.3 system-ui,sans-serif;
+        padding:10px 18px;border-radius:12px;opacity:0;transition:opacity .2s ease;pointer-events:none}
+  #hint.show{opacity:1}
 </style>
 </head>
 <body>
 <img id="page" alt="">
 <div id="badge"></div>
+<div id="hint"></div>
 <script>
 const CFG = __CFG__;
 const img = document.getElementById('page');
 const badge = document.getElementById('badge');
+const hint = document.getElementById('hint');
 let idx = 0, timer = null, badgeT = null, finished = false;
-let pendingIdx = 0, lastPageSince = 0;
+let pendingIdx = 0, endArmedAt = 0;
 const IMGS = new Map();
 
 // Load a page into an Image; retry (plain path — query strings break
@@ -225,11 +232,12 @@ function commit(i){
   if (!ready(im)) return;
   idx = i;
   img.src = im.src;
+  endArmedAt = 0;
+  hint.classList.remove('show');
   badge.textContent = (idx + 1) + ' / ' + CFG.pages.length;
   badge.classList.add('show');
   clearTimeout(badgeT);
   badgeT = setTimeout(() => badge.classList.remove('show'), 1200);
-  if (idx === CFG.pages.length - 1) lastPageSince = Date.now();
 }
 function renderPending(){
   const im = IMGS.get(pendingIdx);
@@ -244,19 +252,32 @@ function show(i){
   if (!CFG.pages.length) return;
   if (i >= CFG.pages.length) i = i % CFG.pages.length;
   pendingIdx = i;
-  // If the page is already loaded swap instantly; otherwise keep the
-  // current slide on screen (no black flash) until it arrives.
+  // Instant feedback: reflect the requested page right away (with a …
+  // marker while its image is still loading), then swap when ready.
+  const loaded = ready(IMGS.get(pendingIdx));
+  badge.textContent = (pendingIdx + 1) + ' / ' + CFG.pages.length + (loaded ? '' : ' …');
+  badge.classList.add('show');
+  clearTimeout(badgeT);
+  badgeT = setTimeout(() => badge.classList.remove('show'), 1500);
   renderPending();
   loadPage(pendingIdx);
   preloadAround(pendingIdx);
 }
 function next(){
   if (finished) return;
-  // Guard against click-spam: advancing past the deck requires the last
-  // page to be on screen for a few seconds.
-  if (CFG.advance_url && idx === CFG.pages.length - 1) {
-    if (Date.now() - lastPageSince < 3000) return;
-    finish(); return;
+  // Boundary confirmation: the first click on the last page shows a clear
+  // hint, the second click (not a double-fire of the first) advances.
+  if (CFG.advance_url && CFG.pages.length > 0 && idx === CFG.pages.length - 1) {
+    const now = Date.now();
+    if (!endArmedAt) {
+      endArmedAt = now;
+      hint.textContent = CFG.end_hint || '';
+      hint.classList.add('show');
+      return;
+    }
+    if (now - endArmedAt < 400) return;
+    finish();
+    return;
   }
   show(idx + 1);
 }
@@ -408,18 +429,25 @@ def prepare_viewer(
                     except OSError:
                         pass
 
-            # Page 1 must exist before the viewer opens.
-            first = out / names[0]
-            if not first.exists():
-                try:
-                    pix = doc.load_page(0).get_pixmap(matrix=mat, alpha=False)
-                    _save_jpg(pix, first)
-                except Exception:
+            start_idx = total - 1 if start_page == "last" else 0
+            # The opening page must exist before the viewer opens — render
+            # it synchronously (this is the frame shown on the first swap).
+            try:
+                opener = out / names[start_idx]
+                if not opener.exists():
+                    pix = doc.load_page(start_idx).get_pixmap(matrix=mat, alpha=False)
+                    _save_jpg(pix, opener)
+            except Exception:
+                if start_idx == 0:
                     return None
-
-            start_idx = 0
-            if start_page == "last":
-                start_idx = total - 1
+                start_idx = 0
+                opener = out / names[0]
+                if not opener.exists():
+                    try:
+                        pix = doc.load_page(0).get_pixmap(matrix=mat, alpha=False)
+                        _save_jpg(pix, opener)
+                    except Exception:
+                        return None
             viewer = build_viewer_html(
                 names, mode, interval,
                 advance_url=advance_url, retreat_url=retreat_url, start_idx=start_idx,
