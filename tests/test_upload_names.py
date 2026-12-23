@@ -59,3 +59,23 @@ def test_delete_resolves_unicode_name(tmp_path):
     result = svc.delete_files([saved])
     assert result["deleted"] == [saved]
     assert not (tmp_path / saved).exists()
+
+
+def test_catalog_delete_resolves_unicode_name(tmp_path):
+    from unittest.mock import MagicMock
+
+    from dsign.services.file_service import FileService
+    from dsign.services.media_catalog_service import remove_storage_key_everywhere
+
+    svc = _svc(tmp_path)
+    saved = _upload(svc, "Презентация для родителей.pdf")
+
+    result = remove_storage_key_everywhere(
+        db_session=MagicMock(),
+        playlist_service=MagicMock(),
+        file_service=svc,
+        external_media_service=None,
+        storage_key=saved,
+    )
+    assert result.get("success") is True
+    assert not (tmp_path / saved).exists()

@@ -28,6 +28,8 @@ RENDER_DPI = 110
 VALID_MODES = ("auto", "click")
 
 _count_cache: Dict[str, int] = {}
+_render_in_progress: set = set()
+_render_lock = threading.Lock()
 
 
 def is_pdf(path: str) -> bool:
@@ -251,12 +253,25 @@ def prepare_viewer(pdf_path: str, mode: str, interval: int, work_dir: Path = VIE
         (out / "viewer.html").write_text(viewer, encoding="utf-8")
 
         if total > 1:
-            threading.Thread(
-                target=_render_pages, args=(pdf_path, out, names), daemon=True
-            ).start()
+            with _render_lock:
+                already = key in _render_in_progress
+                if not already:
+                    _render_in_progress.add(key)
+            if not already:
+                threading.Thread(
+                    target=_render_pages_guarded, args=(key, pdf_path, out, names), daemon=True
+                ).start()
         return f"file://{out}/viewer.html"
     except Exception:
         return None
+
+
+def _render_pages_guarded(key: str, pdf_path: str, out: Path, names: List[str]) -> None:
+    try:
+        _render_pages(pdf_path, out, names)
+    finally:
+        with _render_lock:
+            _render_in_progress.discard(key)
 
 
 def cleanup(max_age_sec: int = 24 * 3600, work_dir: Path = VIEWER_DIR) -> int:

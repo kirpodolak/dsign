@@ -7,8 +7,10 @@ set -euo pipefail
 URL="${1:-}"
 case "$URL" in
   http://*|https://*) ;;
+  # Locally generated viewers (e.g. the PDF presenter) open via file://.
+  file:///run/dsign/*) ;;
   *)
-    echo "dsign-web-launch: URL must start with http:// or https://" >&2
+    echo "dsign-web-launch: URL must start with http(s):// or file:///run/dsign/" >&2
     exit 2
     ;;
 esac

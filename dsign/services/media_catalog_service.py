@@ -7,8 +7,6 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, Optional
 
-from werkzeug.utils import secure_filename
-
 from dsign.models import ExternalMedia, MediaItemMeta
 
 logger = logging.getLogger(__name__)
@@ -61,13 +59,17 @@ def remove_storage_key_everywhere(
                         pass
                 db_session.delete(row)
         else:
-            safe = secure_filename(key)
-            fp = file_service.upload_folder / safe
-            try:
-                if fp.is_file():
-                    fp.unlink()
-            except OSError as exc:
-                logger.warning("Failed to unlink local media %s: %s", key, exc)
+            # Stored names may contain unicode (Cyrillic etc.) — resolving
+            # through secure_filename stripped them to the bare extension and
+            # the file was never deleted.
+            name = key.replace("\\", "/").rsplit("/", 1)[-1]
+            if name and name not in (".", ".."):
+                fp = file_service.upload_folder / name
+                try:
+                    if fp.is_file():
+                        fp.unlink()
+                except OSError as exc:
+                    logger.warning("Failed to unlink local media %s: %s", key, exc)
 
         db_session.commit()
         return {"success": True, "key": key}
