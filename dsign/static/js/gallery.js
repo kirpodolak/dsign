@@ -354,6 +354,33 @@ class MediaGallery {
         previewContainer.appendChild(img);
       } else if (isAudio) {
         previewContainer = createAudioNotePreview();
+      } else if (
+        String(file.type || '').toLowerCase() === 'pdf' ||
+        String(file.name || '').toLowerCase().endsWith('.pdf')
+      ) {
+        // PDF: first-page thumbnail (generated lazily by the thumbnail service).
+        previewContainer.classList.add('file-preview-container');
+        const img = document.createElement('img');
+        img.src = this.getThumbnailUrl(file.name);
+        img.alt = file.name;
+        img.classList.add('file-preview');
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.dataset.thumbRetries = '0';
+        img.onerror = () => {
+          // Thumbnail may still be rendering in the background — retry briefly.
+          const cur = parseInt(img.dataset.thumbRetries || '0', 10) || 0;
+          if (cur >= 4) {
+            img.src = PLACEHOLDER_IMAGE;
+            img.style.opacity = '0.7';
+            return;
+          }
+          img.dataset.thumbRetries = String(cur + 1);
+          setTimeout(() => {
+            img.src = `${img.src.split('?')[0]}?r=${Date.now()}`;
+          }, 4000);
+        };
+        previewContainer.appendChild(img);
       } else if (isVideo) {
         previewContainer.classList.add('file-preview-container', 'file-preview-container--video');
         const img = document.createElement('img');

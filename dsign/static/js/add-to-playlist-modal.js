@@ -308,11 +308,14 @@ export class AddToPlaylistModal {
       if (aud) {
         previewEl = createAudioNotePreview({ className: 'pl-add-tile__preview' });
       } else {
+        const isPdf =
+          String(file?.type || '').toLowerCase() === 'pdf' ||
+          String(fn || '').toLowerCase().endsWith('.pdf');
         const img = document.createElement('img');
         img.className = 'pl-add-tile__img';
         img.alt = '';
         img.loading = 'lazy';
-        img.src = vid ? thumbUrl(fn) : `/api/media/${encodeURIComponent(fn)}`;
+        img.src = (vid || isPdf) ? thumbUrl(fn) : `/api/media/${encodeURIComponent(fn)}`;
         img.onerror = () => {
           img.src = '/static/images/placeholder.jpg';
         };
