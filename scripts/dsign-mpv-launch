@@ -57,6 +57,10 @@ BASE=(
   --gpu-context=wayland
   --hwdec="$HWDEC"
   --vd-lavc-dr=no
+  # Cap decoder threads: an undecodable stream (e.g. VC-1 PsF) otherwise
+  # spawns a thread per core and spins at 100% CPU, starving the UI and
+  # mpv's own IPC.
+  --vd-lavc-threads=2
   --ao="$AO"
   --audio-device=auto
 )
