@@ -1689,7 +1689,8 @@ const handlers = {
                     if (pauseRow && Number(pauseRow.position_sec) > 1) {
                         ui.showResumeModal(pauseRow, doStart);
                     } else {
-                        if (pauseRow) { try { await api.startPlayback(playlistId, false); return; } catch (e) { /* fall through */ } }
+                        // Server clears a trivial (<1s) saved position on
+                        // resume=false — a single request covers both cases.
                         await doStart(false);
                     }
 
