@@ -21,9 +21,17 @@ edid_ok() {
 
 compositor_blind() {
     # labwc with zero outputs makes its clients log "view has no output".
-    # Look back only a few minutes so transient startup lines right after a
-    # compositor restart don't keep us in recovery mode.
-    journalctl -u dsign-compositor.service --since "-6 minutes" --no-pager 2>/dev/null \
+    # Those lines also appear transiently right after every compositor
+    # restart (clients map before outputs attach), so skip a grace window
+    # after the service start; only errors beyond it mean a truly blind
+    # compositor.
+    local start_epoch grace since_epoch
+    start_epoch=$(date -d "$(systemctl show dsign-compositor.service -p ActiveEnterTimestamp --value 2>/dev/null)" +%s 2>/dev/null)
+    [ -n "${start_epoch:-}" ] || return 1
+    grace=$((start_epoch + 90))
+    since_epoch=$(( $(date +%s) - 360 ))
+    [ "$grace" -gt "$since_epoch" ] && since_epoch=$grace
+    journalctl -u dsign-compositor.service --since "@${since_epoch}" --no-pager 2>/dev/null \
         | grep -q "view has no output"
 }
 
