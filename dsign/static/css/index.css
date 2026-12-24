@@ -786,15 +786,14 @@ body.page-home .home-btn--replace-logo:disabled {
 }
 
 /* Playlist cards: play/pause/stop/edit/settings/delete must stay on one
-   line; let the buttons compress slightly instead of wrapping. */
+   line; center the row and let the buttons compress instead of wrapping. */
 .playlist-card .card-actions {
     flex-wrap: nowrap;
-    gap: 4px;
+    justify-content: center;
+    gap: 6px;
 }
 
 .playlist-card .icon-btn {
-    width: 34px;
-    height: 34px;
     flex-shrink: 1;
     min-width: 26px;
 }
