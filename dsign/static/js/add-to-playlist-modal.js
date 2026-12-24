@@ -374,6 +374,13 @@ export class AddToPlaylistModal {
             await this._reloadGrid();
           }
         });
+        // Tapping anywhere on the tile toggles selection — the raw checkbox
+        // is too small a target on touch screens.
+        tile.addEventListener('click', (e) => {
+          if (cb.disabled || e.target === cb) return;
+          cb.checked = !cb.checked;
+          cb.dispatchEvent(new Event('change', { bubbles: true }));
+        });
       }
 
       const name = document.createElement('div');

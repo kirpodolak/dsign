@@ -746,111 +746,6 @@ body.pl-add-modal--open {
     overflow: hidden;
 }
 
-@media (max-width: 900px) {
-    /* Full-screen sheet: folders as horizontal chips, search+sort in one
-       row, media grid takes the remaining space, cart pinned to the bottom. */
-    .pl-add-modal {
-        padding: 0;
-    }
-
-    .pl-add-modal__dialog {
-        width: 100%;
-        height: 100vh;
-        height: 100dvh;
-        max-height: none;
-        border-radius: 0;
-    }
-
-    .pl-add-modal__body {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        max-height: none;
-        overflow-y: auto;
-        padding: 10px;
-    }
-
-    .pl-add-modal__side {
-        order: 1;
-        flex: 0 0 auto;
-    }
-
-    .pl-add-modal__side > .pl-add-modal__side-title {
-        display: none;
-    }
-
-    /* Folders as horizontal pill chips on their own strip. */
-    .pl-add-modal__nav {
-        flex: 0 0 auto;
-        flex-direction: row;
-        flex-wrap: nowrap;
-        align-items: center;
-        max-height: none;
-        overflow-x: auto;
-        overflow-y: hidden;
-        padding: 2px 2px 8px;
-        gap: 6px;
-        border-bottom: 1px solid var(--border-color, #e2e8f0);
-    }
-
-    .pl-add-modal__nav-btn {
-        flex-shrink: 0;
-        white-space: nowrap;
-        height: 34px;
-        padding: 0 14px;
-        border-radius: 999px;
-        display: inline-flex;
-        align-items: center;
-    }
-
-    /* Search + sort as a clearly separated boxed row. */
-    .pl-add-modal__side-bottom {
-        order: 2;
-        margin-top: 0;
-        padding: 8px;
-        flex-direction: row;
-        align-items: center;
-        gap: 8px;
-        background: var(--bg-secondary, #f8fafc);
-        border: 1px solid var(--border-color, #e2e8f0);
-        border-radius: 10px;
-    }
-
-    .pl-add-modal__side-bottom .pl-add-modal__label {
-        display: none;
-    }
-
-    .pl-add-modal__side-bottom .pl-add-modal__input {
-        flex: 1 1 auto;
-        min-width: 0;
-    }
-
-    .pl-add-modal__side-bottom .pl-add-modal__select {
-        flex: 0 0 42%;
-        min-width: 0;
-    }
-
-    .pl-add-modal__center {
-        order: 3;
-        flex: 1 1 auto;
-        min-height: 30vh;
-    }
-
-    .pl-add-modal__grid {
-        max-height: none;
-    }
-
-    .pl-add-modal__cart-panel {
-        order: 4;
-        flex: 0 0 auto;
-    }
-
-    .pl-add-modal__cart-list {
-        min-height: 40px;
-        max-height: 18vh;
-        flex: 0 1 auto;
-    }
-}
 
 .pl-add-modal__side,
 .pl-add-modal__cart-panel {
@@ -1110,4 +1005,118 @@ body.pl-add-modal--open {
 .pl-add-modal__submit {
     width: 100%;
     margin-top: 0.25rem;
+}
+@media (max-width: 900px) {
+    /* Full-screen sheet: folders as horizontal chips, search+sort in one
+       row, media grid takes the remaining space, cart pinned to the bottom. */
+    .pl-add-modal {
+        padding: 0;
+    }
+
+    .pl-add-modal__dialog {
+        width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        max-height: none;
+        border-radius: 0;
+    }
+
+    .pl-add-modal__body {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        max-height: none;
+        overflow-y: auto;
+        padding: 10px;
+    }
+
+    .pl-add-modal__side {
+        order: 1;
+        flex: 0 0 auto;
+    }
+
+    .pl-add-modal__side > .pl-add-modal__side-title {
+        display: none;
+    }
+
+    /* Folders as horizontal pill chips on their own strip. */
+    .pl-add-modal__nav {
+        flex: 0 0 auto;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: center;
+        max-height: none;
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding: 2px 2px 8px;
+        gap: 6px;
+        border-bottom: 1px solid var(--border-color, #e2e8f0);
+    }
+
+    .pl-add-modal__nav-btn {
+        flex-shrink: 0;
+        white-space: nowrap;
+        height: 34px;
+        padding: 0 14px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+    }
+
+    /* Search + sort as a clearly separated boxed row. */
+    .pl-add-modal__side-bottom {
+        order: 2;
+        margin-top: 0;
+        padding: 8px;
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+        background: var(--bg-secondary, #f8fafc);
+        border: 1px solid var(--border-color, #e2e8f0);
+        border-radius: 10px;
+    }
+
+    .pl-add-modal__side-bottom .pl-add-modal__label {
+        display: none;
+    }
+
+    .pl-add-modal__side-bottom .pl-add-modal__input {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .pl-add-modal__side-bottom .pl-add-modal__select {
+        flex: 0 0 42%;
+        min-width: 0;
+    }
+
+    .pl-add-modal__center {
+        order: 3;
+        flex: 1 1 auto;
+        min-height: 30vh;
+    }
+
+    .pl-add-modal__grid {
+        max-height: none;
+    }
+
+    .pl-add-modal__cart-panel {
+        order: 4;
+        flex: 0 0 auto;
+    }
+
+    .pl-add-modal__cart-list {
+        min-height: 40px;
+        max-height: 18vh;
+        flex: 0 1 auto;
+    }
+}
+
+
+@media (max-width: 900px) {
+    /* Taller 16:9 previews on touch — the checkbox sits comfortably below. */
+    .pl-add-modal__grid .pl-add-tile__img,
+    .pl-add-modal__grid .pl-add-tile__preview.file-preview-container--audio {
+        aspect-ratio: 16 / 9;
+    }
 }
