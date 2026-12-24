@@ -1495,3 +1495,20 @@
 .submit-btn[hidden] {
     display: none;
 }
+
+/* Primakov: columns as flex so the status column matches the left height
+   and hugs the buttons to the bottom. */
+.primakov-col {
+    display: flex;
+    flex-direction: column;
+}
+
+.primakov-col .primakov-hint {
+    flex: 0 0 auto;
+}
+
+.primakov-actions {
+    margin-top: auto;
+    margin-bottom: 0;
+    padding-top: 0.75rem;
+}

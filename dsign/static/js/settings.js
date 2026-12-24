@@ -1470,24 +1470,27 @@ export class SettingsManager {
                 btn.disabled = !this._primakovEnabled && !(data.configured || this._primakovDraft.url);
             }
             this._syncPrimakovSaveBtn();
-            const parts = [];
-            if (data.last_error) parts.push(`${t('primakov_st_error', lang)}: ${data.last_error}`);
-            if (data.override) parts.push(t('primakov_st_override', lang));
+            const esc = (s) => this._escapeHtml(String(s ?? ''));
+            const lines = [];
+            if (data.last_error) lines.push(`${esc(t('primakov_st_error', lang))}: ${esc(data.last_error)}`);
+            if (data.override) lines.push(esc(t('primakov_st_override', lang)));
             if (data.registered) {
-                parts.push(
+                lines.push(
                     data.enabled
-                        ? (data.override ? '' : t('primakov_st_controlled', lang))
-                        : t('primakov_st_disabled', lang)
+                        ? (data.override ? '' : esc(t('primakov_st_controlled', lang)))
+                        : esc(t('primakov_st_disabled', lang))
                 );
-                parts.push(`GUID: ${String(data.guid).slice(0, 8)}…`);
-                if (data.playlist_name) parts.push(`${t('primakov_st_playlist', lang)}: ${data.playlist_name}`);
+                if (data.playlist_name) {
+                    lines.push(`${esc(t('primakov_st_playlist', lang))}: ${esc(data.playlist_name)}`);
+                }
+                lines.push(`GUID: ${esc(data.guid)}`);
             } else if (data.enabled) {
-                parts.push(t('primakov_st_pending', lang));
+                lines.push(esc(t('primakov_st_pending', lang)));
             } else {
-                parts.push(t('primakov_st_off', lang));
+                lines.push(esc(t('primakov_st_off', lang)));
             }
             if (this.elements.primakovStatusEl) {
-                this.elements.primakovStatusEl.textContent = parts.filter(Boolean).join(' · ') || '—';
+                this.elements.primakovStatusEl.innerHTML = lines.filter(Boolean).join('<br>') || '—';
             }
         } catch (e) { /* status is best-effort */ }
     }
