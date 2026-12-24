@@ -8,37 +8,35 @@ set -u
 
 log() { echo "dsign-display-reprobe: $*"; }
 
-compositor_blind() {
-    # labwc with zero outputs makes its clients log "view has no output".
-    # A video-only link (broken adapter: picture passes, EDID does not)
-    # leaves the compositor with real outputs — no such errors. Look back
-    # only a few minutes so stale lines from an old restart don't count.
-    journalctl -u dsign-compositor.service --since "-6 minutes" --no-pager 2>/dev/null \
-        | grep -q "view has no output"
-}
-
-healthy_output() {
+edid_ok() {
     local f
     for f in /sys/class/drm/card*-*/status; do
         [ -e "$f" ] || continue
         [ "$(cat "$f" 2>/dev/null)" = "connected" ] || continue
         local edid="${f%/status}/edid"
         [ -e "$edid" ] && [ "$(stat -c %s "$edid" 2>/dev/null || echo 0)" -gt 0 ] && return 0
-        # No EDID, but the compositor clearly has outputs — video-only link.
-        compositor_blind || return 0
     done
     return 1
 }
 
-if healthy_output; then
-    log "display link up, nothing to do"
+compositor_blind() {
+    # labwc with zero outputs makes its clients log "view has no output".
+    # Look back only a few minutes so transient startup lines right after a
+    # compositor restart don't keep us in recovery mode.
+    journalctl -u dsign-compositor.service --since "-6 minutes" --no-pager 2>/dev/null \
+        | grep -q "view has no output"
+}
+
+if edid_ok; then
+    log "EDID readable, display link is up"
     exit 0
 fi
 
 if ! compositor_blind; then
-    # Video-only link or outputs present but no EDID (broken adapter):
-    # poking the link can only disturb the picture — leave it alone.
-    log "compositor has outputs but no EDID (video-only link); leaving alone"
+    # No EDID, but the compositor has real outputs (e.g. a video-only link
+    # through a broken adapter) — poking the link can only disturb the
+    # picture, so leave everything alone.
+    log "no EDID but compositor has outputs; leaving the display alone"
     exit 0
 fi
 
@@ -50,7 +48,7 @@ done
 
 deadline=$((SECONDS + 45))
 while [ "$SECONDS" -lt "$deadline" ]; do
-    if healthy_output; then
+    if edid_ok; then
         log "display answered after re-probe, restarting compositor"
         systemctl restart dsign-compositor.service
         exit 0
