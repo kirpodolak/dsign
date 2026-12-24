@@ -43,6 +43,20 @@ PROJECT_ROOT = Path(os.environ.get("DSIGN_PROJECT_ROOT", "/opt/dsign"))
 log_prefix = "dsign-primakov-agent"
 
 
+
+def sget(data: dict, name: str, default=None):
+    """Case-insensitive dict lookup (the console speaks camelCase JSON,
+    its C# models are PascalCase — accept both)."""
+    if not isinstance(data, dict):
+        return default
+    if name in data:
+        return data[name]
+    lowered = name.lower()
+    for key in data:
+        if str(key).lower() == lowered:
+            return data[key]
+    return default
+
 def log(msg: str) -> None:
     print(f"{log_prefix}: {msg}", flush=True)
 
@@ -409,10 +423,10 @@ class Syncer:
 
     def apply_assignment(self, console: Console, device: dict, state: dict) -> str:
         """Rebuild the managed playlist in place. Returns a content descriptor."""
-        desired_url = (state.get("DesiredUrl") or "").strip()
-        video_id = state.get("DesiredVideoId") or ""
-        photos = state.get("DesiredPhotos") or []
-        interval = int(state.get("PhotoIntervalSeconds") or 15)
+        desired_url = (str(sget(state, "DesiredUrl", "") or "")).strip()
+        video_id = sget(state, "DesiredVideoId") or ""
+        photos = sget(state, "DesiredPhotos") or []
+        interval = int(sget(state, "PhotoIntervalSeconds") or 15)
         interval = max(2, min(3600, interval))
 
         old_console_files = list(device.get("console_files") or [])
@@ -427,7 +441,7 @@ class Syncer:
                 descriptor = f"web:{desired_url}"
             elif video_id:
                 vid = re.sub(r"[^A-F0-9]", "", str(video_id).upper())[:64] or str(video_id)
-                fname = sanitize_filename(str(state.get("DesiredVideoName") or ""),
+                fname = sanitize_filename(str(sget(state, "DesiredVideoName", "") or ""),
                                           f"primakov_video_{vid[:8]}.mp4")
                 if not fname.lower().endswith(".mp4"):
                     fname += ".mp4"
@@ -512,11 +526,11 @@ def main() -> int:
 
             ds_status = local.get("/api/playback/status").get("status") or {}
             held = bool(
-                (state.get("DesiredUrl") or "").strip()
-                or state.get("DesiredVideoId")
-                or state.get("DesiredPhotos")
+                (str(sget(state, "DesiredUrl", "") or "")).strip()
+                or sget(state, "DesiredVideoId")
+                or sget(state, "DesiredPhotos")
             )
-            revision = state.get("Revision")
+            revision = sget(state, "Revision")
             managed_pid = device.get("playlist_id")
             managed_playing = bool(
                 managed_pid
@@ -525,7 +539,7 @@ def main() -> int:
             )
 
             if held:
-                playlist_name = (state.get("DesiredName") or label)[:100]
+                playlist_name = (sget(state, "DesiredName") or label)[:100]
                 pid = syncer.ensure_playlist(device, playlist_name)
                 syncer.rename_playlist(device, playlist_name)
 
@@ -566,7 +580,7 @@ def main() -> int:
                 save_device(device)
 
             # Screenshots.
-            shot_rev = state.get("ScreenshotRequestRevision")
+            shot_rev = sget(state, "ScreenshotRequestRevision")
             now = time.time()
             need_shot = (
                 shot_rev is not None and shot_rev != device.get("shot_revision")

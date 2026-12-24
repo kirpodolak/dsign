@@ -121,7 +121,7 @@ def _register_bearer_request_loader(app) -> None:
     """Accept Authorization: Bearer <DSIGN_API_TOKEN> on plain @login_required
     API routes as an admin user — the token is a first-class API identity
     (fleet agents drive media/playlist endpoints without a session)."""
-    login_manager = app.extensions.get("login_manager")
+    login_manager = getattr(app, "login_manager", None)
     if login_manager is None or getattr(login_manager, "_dsign_bearer_loader", False):
         return
     try:
