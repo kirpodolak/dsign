@@ -785,6 +785,20 @@ body.page-home .home-btn--replace-logo:disabled {
     flex-wrap: wrap;
 }
 
+/* Playlist cards: play/pause/stop/edit/settings/delete must stay on one
+   line; let the buttons compress slightly instead of wrapping. */
+.playlist-card .card-actions {
+    flex-wrap: nowrap;
+    gap: 4px;
+}
+
+.playlist-card .icon-btn {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 1;
+    min-width: 26px;
+}
+
 .icon-btn {
     width: 36px;
     height: 36px;
