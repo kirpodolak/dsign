@@ -576,17 +576,19 @@
 
     /* Uniform 40px control row across file types; the checkbox becomes a
        same-height square (also a bigger touch target). */
-    .playlist-table .duration-input,
-    .playlist-table .pdf-mode-select {
-        width: auto;
-        flex: 1 1 0;
+    .playlist-table .duration-input {
+        flex: 1 1 auto;
         min-width: 0;
         height: 40px;
         font-size: 16px; /* keeps iOS from zooming on focus */
     }
 
     .playlist-table .pdf-mode-select {
-        flex: 0 0 auto;
+        flex: 0 1 64px;
+        min-width: 50px;
+        height: 40px;
+        padding: 4px;
+        font-size: 15px;
     }
 
     .playlist-table td.playlist-col-mute .mute-checkbox {
