@@ -382,12 +382,21 @@ systemctl reload NetworkManager >/dev/null 2>&1 || true
 
 systemctl daemon-reload
 systemctl stop digital-signage.service 2>/dev/null || true
-systemctl restart seatd.service
-systemctl restart dsign-network-assistant.service
-systemctl restart dsign-compositor.service
-sleep 1
-systemctl restart dsign-logo.service dsign-cursor.service dsign-mpv.service
-systemctl restart digital-signage.service dsign-netsetup.service
+if [ "${DSIGN_SKIP_DISPLAY_RESTART:-0}" = "1" ]; then
+  # Routine code deploys: do NOT tear down the display stack. Restarting
+  # labwc retrains the DP/HDMI link, and a half-dead adapter then needs a
+  # physical re-plug before the panel shows a picture again.
+  log "DSIGN_SKIP_DISPLAY_RESTART=1 — keeping the compositor/display stack running"
+  systemctl restart dsign-network-assistant.service
+  systemctl restart digital-signage.service dsign-netsetup.service
+else
+  systemctl restart seatd.service
+  systemctl restart dsign-network-assistant.service
+  systemctl restart dsign-compositor.service
+  sleep 1
+  systemctl restart dsign-logo.service dsign-cursor.service dsign-mpv.service
+  systemctl restart digital-signage.service dsign-netsetup.service
+fi
 systemctl start dsign-show-startup-ip.service || true
 systemctl start --no-block dsign-netsetup-boot.service || true
 
