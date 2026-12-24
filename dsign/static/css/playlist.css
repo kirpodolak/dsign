@@ -468,9 +468,41 @@ body.pl-add-modal--open {
 
 .pl-add-modal__title {
     margin: 0;
+    margin-right: auto;
     font-size: 1.1rem;
     font-weight: 700;
     color: var(--text-primary, #0f172a);
+}
+
+.pl-add-modal__view {
+    display: inline-flex;
+    gap: 2px;
+    margin-right: 0.5rem;
+    padding: 2px;
+    border: 1px solid var(--border-color, #e2e8f0);
+    border-radius: 8px;
+    background: #fff;
+}
+
+.pl-add-modal__view button {
+    appearance: none;
+    border: none;
+    background: transparent;
+    padding: 0.18rem 0.55rem;
+    border-radius: 6px;
+    cursor: pointer;
+    color: #64748b;
+    font-size: 0.9rem;
+    line-height: 1.1;
+}
+
+.pl-add-modal__view button:hover {
+    color: #0f172a;
+}
+
+.pl-add-modal__view button.is-active {
+    background: var(--ds-accent-weak, rgba(74, 107, 255, 0.12));
+    color: var(--ds-accent, #4a6bff);
 }
 
 .pl-add-modal__close {
@@ -516,6 +548,14 @@ body.pl-add-modal--open {
     min-width: 0;
     min-height: 0;
     max-height: 100%;
+}
+
+.pl-add-modal__side-bottom {
+    margin-top: auto;
+    padding-top: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
 }
 
 .pl-add-modal__side-title {
@@ -593,6 +633,39 @@ body.pl-add-modal--open {
     flex: 1 1 auto;
     min-height: 0;
     max-height: min(64vh, 640px);
+}
+
+.pl-add-modal__grid--list {
+    grid-template-columns: 1fr;
+    gap: 0.35rem;
+}
+
+.pl-add-modal__grid--list .pl-add-tile {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.25rem 0.5rem;
+}
+
+.pl-add-modal__grid--list .pl-add-tile__img,
+.pl-add-modal__grid--list .pl-add-tile__preview.file-preview-container--audio {
+    width: 84px;
+    flex-shrink: 0;
+    aspect-ratio: 16 / 10;
+}
+
+.pl-add-modal__grid--list .pl-add-tile__meta {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 0;
+    font-size: 0.75rem;
+}
+
+.pl-add-modal__grid--list .pl-add-tile__badge {
+    grid-column: auto;
 }
 
 .pl-add-modal__empty {
@@ -682,13 +755,18 @@ body.pl-add-modal--open {
     list-style: none;
     margin: 0;
     padding: 0;
-    flex: 1;
+    flex: 1 1 auto;
     min-height: 120px;
-    max-height: 38vh;
+    max-height: none;
     overflow-y: auto;
     border: 1px dashed var(--border-color, #e2e8f0);
     border-radius: 8px;
     background: #fafafa;
+}
+
+.pl-add-modal__submit {
+    margin-top: auto;
+    flex-shrink: 0;
 }
 
 .pl-add-cart__item {

@@ -47,6 +47,7 @@ export class AddToPlaylistModal {
     this._navDelegated = false;
     this._files = [];
     this._searchTimer = null;
+    this._view = localStorage.getItem('dsign-pl-add-view') || 'grid';
     this._boundDocKeydown = (e) => {
       if (e.key === 'Escape' && this.isOpen()) this.close();
     };
@@ -68,22 +69,28 @@ export class AddToPlaylistModal {
       <div class="pl-add-modal__dialog" role="dialog" aria-modal="true" aria-labelledby="pl-add-modal-title">
         <header class="pl-add-modal__head">
           <h2 id="pl-add-modal-title" class="pl-add-modal__title" data-i18n="pl_modal_title">Добавить медиа в плейлист</h2>
+          <div class="pl-add-modal__view" role="group" aria-label="View mode">
+            <button type="button" data-pl-view="grid" class="is-active" data-i18n-title="view_tiles" title="Плитки">▦</button>
+            <button type="button" data-pl-view="list" data-i18n-title="view_list" title="Список">☰</button>
+          </div>
           <button type="button" class="pl-add-modal__close" data-act="close" aria-label="×">×</button>
         </header>
         <div class="pl-add-modal__body">
           <aside class="pl-add-modal__side">
             <div class="pl-add-modal__side-title" data-i18n="pl_modal_filter">Папка</div>
             <div class="pl-add-modal__nav" id="pl-add-folder-nav"></div>
-            <label class="pl-add-modal__label" for="pl-add-search" data-i18n="gallery_search_sort">Поиск</label>
-            <input type="search" id="pl-add-search" class="pl-add-modal__input" data-i18n-placeholder="search_placeholder" autocomplete="off" />
-            <label class="pl-add-modal__label" for="pl-add-sort" data-i18n="sort_type">Сортировка</label>
-            <select id="pl-add-sort" class="pl-add-modal__select">
-              <option value="name-asc" data-i18n="sort_name_az">Имя А–Я</option>
-              <option value="name-desc" data-i18n="sort_name_za">Имя Я–А</option>
-              <option value="date-newest" data-i18n="sort_date_new">Дата новые</option>
-              <option value="date-oldest" data-i18n="sort_date_old">Дата старые</option>
-              <option value="type" data-i18n="sort_type">Тип</option>
-            </select>
+            <div class="pl-add-modal__side-bottom">
+              <label class="pl-add-modal__label" for="pl-add-search" data-i18n="gallery_search_sort">Поиск</label>
+              <input type="search" id="pl-add-search" class="pl-add-modal__input" data-i18n-placeholder="search_placeholder" autocomplete="off" />
+              <label class="pl-add-modal__label" for="pl-add-sort" data-i18n="sort_type">Сортировка</label>
+              <select id="pl-add-sort" class="pl-add-modal__select">
+                <option value="name-asc" data-i18n="sort_name_az">Имя А–Я</option>
+                <option value="name-desc" data-i18n="sort_name_za">Имя Я–А</option>
+                <option value="date-newest" data-i18n="sort_date_new">Дата новые</option>
+                <option value="date-oldest" data-i18n="sort_date_old">Дата старые</option>
+                <option value="type" data-i18n="sort_type">Тип</option>
+              </select>
+            </div>
           </aside>
           <section class="pl-add-modal__center" aria-live="polite">
             <div id="pl-add-grid" class="pl-add-modal__grid"></div>
@@ -104,6 +111,12 @@ export class AddToPlaylistModal {
     wrap.addEventListener('click', (e) => {
       const t = e.target;
       if (t && t.getAttribute && t.getAttribute('data-act') === 'close') this.close();
+      const viewBtn = t && t.closest ? t.closest('[data-pl-view]') : null;
+      if (viewBtn && this._root && this._root.contains(viewBtn)) {
+        this._view = viewBtn.dataset.plView === 'list' ? 'list' : 'grid';
+        try { localStorage.setItem('dsign-pl-add-view', this._view); } catch (e2) { /* private mode */ }
+        this._applyView();
+      }
     });
     wrap.querySelector('#pl-add-search').addEventListener('input', () => {
       this._search = wrap.querySelector('#pl-add-search').value || '';
@@ -116,6 +129,16 @@ export class AddToPlaylistModal {
     });
     wrap.querySelector('#pl-add-submit').addEventListener('click', () => this._submitAppend());
     this._initNavDelegation();
+    this._applyView();
+  }
+
+  _applyView() {
+    if (!this._root) return;
+    const grid = this._root.querySelector('#pl-add-grid');
+    if (grid) grid.classList.toggle('pl-add-modal__grid--list', this._view === 'list');
+    this._root.querySelectorAll('[data-pl-view]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.plView === this._view);
+    });
   }
 
   _initNavDelegation() {

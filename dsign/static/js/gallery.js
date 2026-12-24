@@ -1183,6 +1183,7 @@ class MediaGallery {
     this._initFolderNavDelegation();
     this._bindFolderScrollHints();
     this._bindViewToggleButtons();
+    this._bindViewShapeButtons();
     this._bindMoveModal();
 
     if (this.elements.closeModalBtn) {
@@ -1399,6 +1400,33 @@ class MediaGallery {
     };
     this.elements.viewAllBtn?.addEventListener('click', () => setMode('all'));
     this.elements.viewByFolderBtn?.addEventListener('click', () => setMode('by_folder'));
+  }
+
+  _bindViewShapeButtons() {
+    const tilesBtn = document.getElementById('gallery-view-tiles');
+    const listBtn = document.getElementById('gallery-view-list');
+    if (!tilesBtn || !listBtn || this._viewShapeBound) return;
+    this._viewShapeBound = true;
+    this.viewShape = localStorage.getItem('dsign-gallery-view') || 'grid';
+    const apply = () => {
+      const list = this.viewShape === 'list';
+      this.elements.container?.classList.toggle('file-grid--list', list);
+      tilesBtn.classList.toggle('is-active', !list);
+      listBtn.classList.toggle('is-active', list);
+    };
+    tilesBtn.addEventListener('click', () => {
+      if (this.viewShape === 'grid') return;
+      this.viewShape = 'grid';
+      try { localStorage.setItem('dsign-gallery-view', this.viewShape); } catch (e) { /* private mode */ }
+      apply();
+    });
+    listBtn.addEventListener('click', () => {
+      if (this.viewShape === 'list') return;
+      this.viewShape = 'list';
+      try { localStorage.setItem('dsign-gallery-view', this.viewShape); } catch (e) { /* private mode */ }
+      apply();
+    });
+    apply();
   }
 
   _bindFolderScrollHints() {
