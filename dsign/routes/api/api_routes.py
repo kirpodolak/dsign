@@ -1976,6 +1976,23 @@ def init_api_routes(api_bp, services):
                 os.chmod(_primakov_env_path, 0o600)
             except OSError:
                 pass
+            if not enabled:
+                # Clean disconnect: release the screen if the managed
+                # playlist is still on air, so the box returns to its
+                # normal schedule/idle instead of frozen console content.
+                try:
+                    device = _read_primakov_device()
+                    managed_pid = device.get("playlist_id")
+                    if managed_pid and playback_service is not None:
+                        status = playback_service.get_status() or {}
+                        if str(status.get("playlist_id")) == str(managed_pid):
+                            enqueue = getattr(playback_service, "enqueue_stop", None)
+                            if callable(enqueue):
+                                enqueue(source="manual")
+                            else:
+                                playback_service.stop(source="manual")
+                except Exception:
+                    pass
             return jsonify({"success": True, "saved": True})
         except Exception as e:
             current_app.logger.error(f"Primakov apply error: {e}")

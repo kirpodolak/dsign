@@ -167,19 +167,16 @@
         <div class="primakov-status-line" data-k="primakovStatus">—</div>
 
         <div class="controls controls--stack">
-            <label class="toggle">
-                <input type="checkbox" id="primakov-enabled">
-                <span data-i18n="primakov_enable">Managed by the Primakov console</span>
-            </label>
             <label class="control-label" for="primakov-url" data-i18n="primakov_url">Console address</label>
             <input type="text" id="primakov-url" data-i18n-placeholder="primakov_url_placeholder" placeholder="http://10.10.25.14:5080" autocomplete="off">
-            <label class="control-label" for="primakov-key" data-i18n="primakov_key">PlayerKey (from the console settings)</label>
-            <input type="password" id="primakov-key" autocomplete="new-password">
+            <label class="control-label" for="primakov-key" data-i18n="primakov_key">Device PlayerKey</label>
+            <input type="password" id="primakov-key" data-i18n-placeholder="primakov_key_placeholder" placeholder="ключ устройства из консоли (не пароль администратора)" autocomplete="new-password">
+            <p class="primakov-hint" data-i18n="primakov_key_hint">В консоли откройте «Подключение устройства» — там показан PlayerKey. Это НЕ пароль администратора.</p>
         </div>
 
         <div class="settings-system-actions">
-            <button type="button" id="btn-primakov-save" class="submit-btn">
-                <span data-i18n="primakov_save">Save &amp; connect</span>
+            <button type="button" id="btn-primakov-toggle" class="submit-btn">
+                <span data-i18n="primakov_connect">Connect to console</span>
             </button>
             <button type="button" id="btn-primakov-reset" class="submit-btn submit-btn--secondary">
                 <span data-i18n="primakov_reset">Reset identity</span>

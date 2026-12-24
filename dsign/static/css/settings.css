@@ -1415,3 +1415,9 @@
     margin: 0 0 0.6rem;
     min-height: 1.2em;
 }
+
+.primakov-hint {
+    margin: -0.2rem 0 0.4rem;
+    font-size: 0.75rem;
+    color: var(--text-secondary, #64748b);
+}

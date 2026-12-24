@@ -66,10 +66,9 @@ export class SettingsManager {
             scheduleNtpSyncBtn: document.getElementById('schedule-ntp-sync-btn'),
             openNetsetupBtn: document.getElementById('btn-open-netsetup'),
             rebootSystemBtn: document.getElementById('btn-reboot-system'),
-            primakovEnabled: document.getElementById('primakov-enabled'),
             primakovUrl: document.getElementById('primakov-url'),
             primakovKey: document.getElementById('primakov-key'),
-            primakovSaveBtn: document.getElementById('btn-primakov-save'),
+            primakovToggleBtn: document.getElementById('btn-primakov-toggle'),
             primakovResetBtn: document.getElementById('btn-primakov-reset'),
             primakovStatusEl: document.querySelector('#primakov-panel [data-k="primakovStatus"]'),
         };
@@ -954,9 +953,12 @@ export class SettingsManager {
             }
         });
 
-        // External console (Primakov) bridge controls.
-        this.elements.primakovSaveBtn?.addEventListener('click', () => {
-            this._savePrimakov().catch(() => {});
+        // External console (Primakov) bridge controls: one prominent toggle.
+        this.elements.primakovToggleBtn?.addEventListener('click', () => {
+            const lang = getUiLang();
+            const enabling = !this._primakovEnabled;
+            if (!enabling && !confirm(t('primakov_disconnect_confirm', lang))) return;
+            this._applyPrimakov(enabling).catch(() => {});
         });
         this.elements.primakovResetBtn?.addEventListener('click', () => {
             const lang = getUiLang();
@@ -1379,13 +1381,24 @@ export class SettingsManager {
             const data = await resp.json().catch(() => ({}));
             if (!resp.ok || !data.success) return;
             const lang = getUiLang();
-            if (this.elements.primakovEnabled) this.elements.primakovEnabled.checked = Boolean(data.enabled);
+            this._primakovEnabled = Boolean(data.enabled);
             if (this.elements.primakovUrl && !this.elements.primakovUrl.value) {
                 this.elements.primakovUrl.value = data.console_url || '';
             }
+            const btn = this.elements.primakovToggleBtn;
+            if (btn) {
+                btn.classList.toggle('submit-btn--danger', this._primakovEnabled);
+                const span = btn.querySelector('span');
+                if (span) {
+                    span.textContent = this._primakovEnabled
+                        ? t('primakov_disconnect', lang)
+                        : t('primakov_connect', lang);
+                }
+                btn.disabled = !this._primakovEnabled && !data.configured;
+            }
             const parts = [];
-            if (data.override) parts.push(t('primakov_st_override', lang));
             if (data.last_error) parts.push(`${t('primakov_st_error', lang)}: ${data.last_error}`);
+            if (data.override) parts.push(t('primakov_st_override', lang));
             if (data.registered) {
                 parts.push(
                     data.enabled
@@ -1405,25 +1418,26 @@ export class SettingsManager {
         } catch (e) { /* status is best-effort */ }
     }
 
-    async _savePrimakov() {
+    async _applyPrimakov(enabling) {
         const lang = getUiLang();
-        const btn = this.elements.primakovSaveBtn;
+        const btn = this.elements.primakovToggleBtn;
         if (btn) btn.disabled = true;
         try {
+            const url = this.elements.primakovUrl?.value || '';
+            const key = this.elements.primakovKey?.value || '';
+            if (enabling && (!url.trim() || !key.trim())) {
+                throw new Error(t('primakov_need_url_key', lang));
+            }
             const resp = await fetch('/api/primakov/apply', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCSRFToken() },
                 credentials: 'include',
-                body: JSON.stringify({
-                    enabled: Boolean(this.elements.primakovEnabled?.checked),
-                    console_url: this.elements.primakovUrl?.value || '',
-                    player_key: this.elements.primakovKey?.value || '',
-                }),
+                body: JSON.stringify({ enabled: enabling, console_url: url, player_key: key }),
             });
             const data = await resp.json().catch(() => ({}));
             if (!resp.ok || !data.success) throw new Error(data.error || `HTTP ${resp.status}`);
             if (this.elements.primakovKey) this.elements.primakovKey.value = '';
-            showAlert(t('primakov_saved', lang), 'success');
+            showAlert(enabling ? t('primakov_saved', lang) : t('primakov_disconnected', lang), 'success');
             await this.refreshPrimakovStatus();
         } catch (e) {
             showAlert(String(e.message || e), 'error');

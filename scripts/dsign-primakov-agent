@@ -523,9 +523,17 @@ def main() -> int:
                 save_device(device)
                 time.sleep(5)
                 continue
+            if int(reg.get("_status") or 0) in (401, 403):
+                device["last_error"] = "invalid PlayerKey (401) — use the device key, not the admin password"
+                save_device(device)
+                time.sleep(60)
+                continue
 
             state = console.state(device["guid"])
             if not state:
+                if device.get("last_error", "").startswith("invalid PlayerKey"):
+                    time.sleep(60)
+                    continue
                 device["last_error"] = "console unreachable"
                 save_device(device)
                 time.sleep(30)
