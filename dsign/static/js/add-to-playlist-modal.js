@@ -108,6 +108,9 @@ export class AddToPlaylistModal {
     document.body.appendChild(wrap);
     this._root = wrap;
 
+    document.body.appendChild(wrap);
+    this._root = wrap;
+
     wrap.addEventListener('click', (e) => {
       const t = e.target;
       if (t && t.getAttribute && t.getAttribute('data-act') === 'close') this.close();
@@ -118,16 +121,16 @@ export class AddToPlaylistModal {
         this._applyView();
       }
     });
-    wrap.querySelector('#pl-add-search').addEventListener('input', () => {
+    wrap.querySelector('#pl-add-search')?.addEventListener('input', () => {
       this._search = wrap.querySelector('#pl-add-search').value || '';
       clearTimeout(this._searchTimer);
       this._searchTimer = setTimeout(() => this._reloadGrid(), 280);
     });
-    wrap.querySelector('#pl-add-sort').addEventListener('change', () => {
+    wrap.querySelector('#pl-add-sort')?.addEventListener('change', () => {
       this._sort = wrap.querySelector('#pl-add-sort').value || 'name-asc';
       this._reloadGrid();
     });
-    wrap.querySelector('#pl-add-submit').addEventListener('click', () => this._submitAppend());
+    wrap.querySelector('#pl-add-submit')?.addEventListener('click', () => this._submitAppend());
     this._initNavDelegation();
     this._applyView();
   }

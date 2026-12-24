@@ -204,7 +204,14 @@ export class PlaylistManager {
                 },
                 showMessage: (msg, type = 'info') => this.ui.showAlert(msg, type),
             });
-            this.addMediaBtn.addEventListener('click', () => this._addModal.open());
+            this.addMediaBtn.addEventListener('click', async () => {
+                try {
+                    await this._addModal.open();
+                } catch (err) {
+                    console.error('Add-media modal failed:', err);
+                    this.ui.showAlert(`Add-media error: ${err && err.message ? err.message : err}`, 'error');
+                }
+            });
         }
 
         if (this.exportBtn) {
