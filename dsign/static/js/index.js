@@ -755,7 +755,9 @@ const ui = {
         card.classList.toggle('active', mode === 'playing');
 
         if (mode === 'paused') {
-            playBtn.disabled = true;
+            // Play stays enabled: pressing the triangle is the natural way
+            // to continue — it opens the resume choice modal.
+            playBtn.disabled = false;
             if (pauseBtn) {
                 pauseBtn.disabled = false;
                 pauseBtn.title = t('resume_modal_continue', lang);
@@ -1667,12 +1669,16 @@ const handlers = {
             
             try {
                 if (btn.classList.contains('play')) {
-                    // Offer resume-from-pause when a saved position exists
-                    // for this playlist and it is not currently playing.
-                    const isCurrent = Number(state.playbackStatus?.playlist_id) === Number(playlistId)
-                        && String(state.playbackStatus?.status) === 'playing';
+                    // Offer resume-from-pause when a saved position exists.
+                    // That includes the "still paused on this playlist" case:
+                    // users naturally press the Play triangle to continue.
+                    const samePlaylist = Number(state.playbackStatus?.playlist_id) === Number(playlistId);
+                    const isCurrentPlaying = samePlaylist
+                        && String(state.playbackStatus?.status) === 'playing'
+                        && !state.playbackStatus?.paused;
+                    const isPausedHere = samePlaylist && Boolean(state.playbackStatus?.paused);
                     let pauseRow = null;
-                    if (!isCurrent) {
+                    if (!isCurrentPlaying) {
                         try {
                             const ps = await api.getPauseState();
                             pauseRow = (ps?.items || []).find(
@@ -1680,6 +1686,15 @@ const handlers = {
                             ) || null;
                         } catch (e) { pauseRow = null; }
                     }
+                    const refreshStatus = async () => {
+                        const statusResp = await api.getPlaybackStatus().catch(() => null);
+                        const inner = statusResp?.status && typeof statusResp.status === 'object'
+                            ? statusResp.status : null;
+                        if (inner) {
+                            state.playbackStatus = inner;
+                            ui.applyPlaybackStatusFromServer(state.playbackStatus, state.playlists);
+                        }
+                    };
                     const doStart = async (resume) => {
                         await api.startPlayback(playlistId, resume);
                         state.playbackStatus = {
@@ -1698,7 +1713,25 @@ const handlers = {
                         showAlert(resume ? 'Playback resumed' : 'Playback started', 'success');
                     };
                     if (pauseRow && Number(pauseRow.position_sec) > 1) {
-                        ui.showResumeModal(pauseRow, doStart);
+                        if (isPausedHere) {
+                            // Live pause: "continue" unfreezes in place — no
+                            // stream reload; "start over" restarts the playlist.
+                            ui.showResumeModal(pauseRow, async (resume) => {
+                                if (resume) {
+                                    const r = await api.resumePlayback();
+                                    if (r && r.success) {
+                                        await refreshStatus();
+                                        showAlert('Playback resumed', 'success');
+                                    } else {
+                                        showError((r && r.error) || 'Resume failed');
+                                    }
+                                } else {
+                                    await doStart(false);
+                                }
+                            });
+                        } else {
+                            ui.showResumeModal(pauseRow, doStart);
+                        }
                     } else {
                         // Server clears a trivial (<1s) saved position on
                         // resume=false — a single request covers both cases.
