@@ -512,6 +512,9 @@
         text-align: left;
         align-self: start;
         border-top: 1px dashed var(--border-color, #e2e8f0);
+        display: flex;
+        flex-wrap: wrap;
+        align-content: flex-start;
     }
 
     .playlist-table td.playlist-col-duration {
@@ -522,9 +525,17 @@
         align-self: start;
         border-top: 1px dashed var(--border-color, #e2e8f0);
         display: flex;
+        flex-wrap: wrap;
+        align-content: flex-start;
         align-items: center;
         gap: 6px;
         white-space: nowrap;
+    }
+
+    /* Captions form a full-width first line inside control cells. */
+    .playlist-table td.playlist-col-mute > .pl-ctl-label,
+    .playlist-table td.playlist-col-duration > .pl-ctl-label {
+        flex: 0 0 100%;
     }
 
     /* Control captions are visible only in the mobile card layout. */
@@ -563,24 +574,26 @@
         padding: 1px 5px;
     }
 
-    /* Uniform control height across file types. */
+    /* Uniform 40px control row across file types; the checkbox becomes a
+       same-height square (also a bigger touch target). */
     .playlist-table .duration-input,
     .playlist-table .pdf-mode-select {
-        width: 100%;
+        width: auto;
+        flex: 1 1 0;
         min-width: 0;
         height: 40px;
         font-size: 16px; /* keeps iOS from zooming on focus */
     }
 
     .playlist-table .pdf-mode-select {
-        width: auto;
-        flex-shrink: 0;
+        flex: 0 0 auto;
     }
 
     .playlist-table td.playlist-col-mute .mute-checkbox {
-        width: 1.35rem;
-        height: 1.35rem;
-        margin: 9px 0; /* centers in the 40px control row */
+        flex: 0 0 auto;
+        width: 40px;
+        height: 40px;
+        margin: 0;
     }
 }
 
