@@ -174,10 +174,10 @@ const api = {
             if (!response.ok) {
                 let errorDetails = '';
                 try {
-                    const errorResponse = await response.json();
+                    const errorResponse = await response.clone().json();
                     errorDetails = errorResponse.message || JSON.stringify(errorResponse);
                 } catch (e) {
-                    errorDetails = await response.text();
+                    errorDetails = await response.text().catch(() => '');
                 }
                 
                 const error = new Error(`HTTP error! status: ${response.status}. Details: ${errorDetails}`);
@@ -264,7 +264,7 @@ const api = {
     },
 
     async setSystemAudio(payload) {
-        return this.request('/system/audio', {
+        return this.request('/api/system/audio', {
             method: 'POST',
             body: JSON.stringify(payload || {}),
             showLoading: false,
@@ -310,10 +310,10 @@ const api = {
             if (!response.ok) {
                 let errorDetails = '';
                 try {
-                    const errorResponse = await response.json();
+                    const errorResponse = await response.clone().json();
                     errorDetails = errorResponse.message || JSON.stringify(errorResponse);
                 } catch (e) {
-                    errorDetails = await response.text();
+                    errorDetails = await response.text().catch(() => '');
                 }
                 
                 throw new Error(`Logo upload failed: ${errorDetails}`);
@@ -351,10 +351,10 @@ const api = {
             if (!response.ok) {
                 let errorDetails = '';
                 try {
-                    const errorResponse = await response.json();
+                    const errorResponse = await response.clone().json();
                     errorDetails = errorResponse.message || JSON.stringify(errorResponse);
                 } catch (e) {
-                    errorDetails = await response.text();
+                    errorDetails = await response.text().catch(() => '');
                 }
                 throw new Error(`Media upload failed: ${errorDetails}`);
             }
