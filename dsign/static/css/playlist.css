@@ -268,6 +268,12 @@
     width: 8.5rem;
 }
 
+/* Captions for the control columns; rendered into every row but only
+   displayed by the mobile card layout. */
+.playlist-table .pl-ctl-label {
+    display: none;
+}
+
 .playlist-table td.playlist-col-mute {
     text-align: center;
     width: 5.5rem;
@@ -516,6 +522,37 @@
         width: auto;
         padding: 0;
         text-align: left;
+    }
+
+    /* Control captions are visible only in the mobile card layout. */
+    .playlist-table .pl-ctl-label {
+        display: block;
+        font-size: 0.62rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--text-secondary, #64748b);
+        margin-bottom: 3px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .playlist-table td.playlist-col-mute,
+    .playlist-table td.playlist-col-pdf,
+    .playlist-table td.playlist-col-duration {
+        align-self: end;
+        border-top: 1px dashed var(--border-color, #e2e8f0);
+        padding-top: 6px;
+    }
+
+    .playlist-table td.playlist-col-preview,
+    .playlist-table td.playlist-col-name {
+        align-self: start;
+    }
+
+    .playlist-table .playlist-video-hint {
+        white-space: nowrap;
     }
 
     .playlist-table .playlist-thumb-wrap {

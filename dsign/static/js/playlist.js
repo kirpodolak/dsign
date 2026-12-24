@@ -569,6 +569,11 @@ export class PlaylistManager {
 
             const muteTd = document.createElement('td');
             muteTd.className = 'playlist-col-mute';
+            const muteLabel = document.createElement('span');
+            muteLabel.className = 'pl-ctl-label';
+            muteLabel.dataset.i18n = 'pl_col_mute';
+            muteLabel.textContent = t('pl_col_mute', lang);
+            muteTd.appendChild(muteLabel);
             if (isTimed) {
                 const mc = document.createElement('input');
                 mc.type = 'checkbox';
@@ -592,6 +597,11 @@ export class PlaylistManager {
 
             const pdfTd = document.createElement('td');
             pdfTd.className = 'playlist-col-pdf';
+            const pdfLabel = document.createElement('span');
+            pdfLabel.className = 'pl-ctl-label';
+            pdfLabel.dataset.i18n = 'pl_col_pdf';
+            pdfLabel.textContent = t('pl_col_pdf', lang);
+            pdfTd.appendChild(pdfLabel);
             if (isPdf) {
                 const sel = document.createElement('select');
                 sel.className = 'pdf-mode-select';
@@ -624,6 +634,11 @@ export class PlaylistManager {
 
             const durTd = document.createElement('td');
             durTd.className = 'playlist-col-duration';
+            const durLabel = document.createElement('span');
+            durLabel.className = 'pl-ctl-label';
+            durLabel.dataset.i18n = 'pl_col_duration';
+            durLabel.textContent = t('pl_col_duration', lang);
+            durTd.appendChild(durLabel);
             const videoFullLabel = t('pl_video_full', lang);
             const imageSeconds = (() => {
                 const d = file.duration;
