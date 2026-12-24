@@ -586,6 +586,7 @@ body.pl-add-modal--open {
 .pl-add-modal__grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+    align-content: start;
     gap: 0.5rem;
     overflow-y: auto;
     padding: 0.15rem;
