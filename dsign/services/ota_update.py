@@ -549,6 +549,37 @@ def _restart_units(cfg: OtaConfig, run_fn: Optional[RunFn] = None) -> List[str]:
     return restarted
 
 
+def _ensure_ssh_enabled(run_fn: Optional[RunFn] = None) -> None:
+    """Best-effort: fleet boxes must stay SSH-reachable for maintenance.
+
+    Images cloned from a box with sshd stopped/masked would otherwise stay
+    unreachable forever; every successful OTA apply re-enables it."""
+    run = run_fn or subprocess.run
+    try:
+        if shutil.which("systemctl") is None:
+            return
+        proc = run(
+            ["systemctl", "is-enabled", "--quiet", "ssh.service"],
+            capture_output=True,
+            timeout=10.0,
+        )
+        if proc.returncode == 0:
+            proc = run(
+                ["systemctl", "is-active", "--quiet", "ssh.service"],
+                capture_output=True,
+                timeout=10.0,
+            )
+            if proc.returncode == 0:
+                return  # already enabled and running
+        run(
+            ["systemctl", "enable", "--now", "ssh.service"],
+            capture_output=True,
+            timeout=30.0,
+        )
+    except Exception:
+        pass
+
+
 def apply_update(
     cfg: OtaConfig,
     *,
@@ -569,6 +600,7 @@ def apply_update(
         if _ota_smoke_enabled(cfg):
             smoke = _smoke_check(cfg, run_fn=run_fn)
         restarted = _restart_units(cfg, run_fn=run_fn)
+        _ensure_ssh_enabled(run_fn=run_fn)
     except Exception as exc:
         if auto_rollback and _ota_auto_rollback_enabled(cfg) and load_rollback(cfg):
             rb = _auto_rollback_after_failed_apply(cfg, run_fn=run_fn, reason=str(exc))

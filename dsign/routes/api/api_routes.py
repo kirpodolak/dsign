@@ -226,6 +226,7 @@ def init_api_routes(api_bp, services):
         "logo": "dsign-logo.service",
         "network-assistant": "dsign-network-assistant.service",
         "screenshot": "screenshot.service",
+        "ssh": "ssh.service",
     }
 
     @api_bp.before_request
