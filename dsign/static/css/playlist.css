@@ -137,7 +137,7 @@
 }
 
 .playlist-table__th--duration {
-    width: 8.5rem;
+    width: 9.5rem;
     text-align: right;
 }
 
@@ -265,7 +265,13 @@
 
 .playlist-table td.playlist-col-duration {
     text-align: right;
-    width: 11.5rem;
+    width: auto;
+    white-space: nowrap;
+}
+
+/* Flex wrapper keeps the td itself a real table cell (display:flex on a
+   td would evict it from the table grid and skew the whole layout). */
+.playlist-table .pl-dur-ctl {
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -450,12 +456,12 @@
 
     .playlist-table tbody tr {
         display: grid;
-        grid-template-columns: auto minmax(0, 78px) minmax(0, 0.6fr) minmax(0, 1.7fr) auto;
+        grid-template-columns: auto minmax(0, 78px) minmax(0, 1fr) minmax(0, 1.4fr) auto;
         grid-template-areas:
             "drag preview name   name   remove"
-            "drag preview mute   dur    remove";
+            "mute mute    dur    dur    remove";
         gap: 6px 8px;
-        align-items: stretch;
+        align-items: center;
         margin-bottom: 10px;
         padding: 10px;
         background: var(--surface, #fff);
@@ -513,8 +519,10 @@
         align-self: start;
         border-top: 1px dashed var(--border-color, #e2e8f0);
         display: flex;
-        flex-wrap: wrap;
-        align-content: flex-start;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 6px;
     }
 
     .playlist-table td.playlist-col-duration {
@@ -525,30 +533,44 @@
         align-self: start;
         border-top: 1px dashed var(--border-color, #e2e8f0);
         display: flex;
-        flex-wrap: wrap;
-        align-content: flex-start;
+        flex-direction: row;
+        flex-wrap: nowrap;
         align-items: center;
+        justify-content: flex-end;
         gap: 6px;
         white-space: nowrap;
     }
 
-    /* Captions form a full-width first line inside control cells. */
-    .playlist-table td.playlist-col-mute > .pl-ctl-label,
-    .playlist-table td.playlist-col-duration > .pl-ctl-label {
-        flex: 0 0 100%;
+    /* The wrapper dissolves so caption/select/input share the cell's row. */
+    .playlist-table .pl-dur-ctl {
+        display: contents;
     }
 
-    /* Control captions are visible only in the mobile card layout. */
+    /* Control captions are visible only in the mobile card layout; inline
+       with their controls on a single level. */
     .playlist-table .pl-ctl-label {
         display: block;
-        font-size: 0.58rem;
+        font-size: 0.55rem;
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.02em;
         line-height: 1.2;
         color: var(--text-secondary, #64748b);
-        margin-bottom: 3px;
-        min-height: 2.3em; /* uniform caption block — controls line up */
+        margin: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        flex: 0 0 auto;
+        min-width: 0;
+    }
+
+    /* Short "сек" caption on mobile, long "Длит. (сек)" on desktop. */
+    .playlist-table .pl-ctl-label--short {
+        display: block;
+    }
+
+    .playlist-table .pl-ctl-label:not(.pl-ctl-label--short) {
+        display: none;
     }
 
     .playlist-table .playlist-video-hint {
@@ -592,11 +614,11 @@
     }
 
     .playlist-table .pdf-mode-select {
-        flex: 0 0 58px;
+        flex: 0 0 48px;
         min-width: 0;
         height: 40px;
-        padding: 4px 2px;
-        font-size: 14px;
+        padding: 4px 1px;
+        font-size: 13px;
     }
 
     .playlist-table td.playlist-col-mute .mute-checkbox {
@@ -750,34 +772,48 @@ body.pl-add-modal--open {
 
     .pl-add-modal__side {
         order: 1;
+        flex: 0 0 auto;
     }
 
     .pl-add-modal__side > .pl-add-modal__side-title {
         display: none;
     }
 
+    /* Folders as horizontal pill chips on their own strip. */
     .pl-add-modal__nav {
+        flex: 0 0 auto;
         flex-direction: row;
         flex-wrap: nowrap;
+        align-items: center;
         max-height: none;
         overflow-x: auto;
         overflow-y: hidden;
-        padding-bottom: 4px;
+        padding: 2px 2px 8px;
         gap: 6px;
+        border-bottom: 1px solid var(--border-color, #e2e8f0);
     }
 
     .pl-add-modal__nav-btn {
         flex-shrink: 0;
         white-space: nowrap;
+        height: 34px;
+        padding: 0 14px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
     }
 
+    /* Search + sort as a clearly separated boxed row. */
     .pl-add-modal__side-bottom {
         order: 2;
         margin-top: 0;
-        padding-top: 0;
+        padding: 8px;
         flex-direction: row;
         align-items: center;
         gap: 8px;
+        background: var(--bg-secondary, #f8fafc);
+        border: 1px solid var(--border-color, #e2e8f0);
+        border-radius: 10px;
     }
 
     .pl-add-modal__side-bottom .pl-add-modal__label {

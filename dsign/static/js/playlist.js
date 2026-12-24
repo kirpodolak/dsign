@@ -605,11 +605,18 @@ export class PlaylistManager {
 
             const durTd = document.createElement('td');
             durTd.className = 'playlist-col-duration';
+            const durCtl = document.createElement('div');
+            durCtl.className = 'pl-dur-ctl';
             const durLabel = document.createElement('span');
             durLabel.className = 'pl-ctl-label';
             durLabel.dataset.i18n = 'pl_col_duration';
             durLabel.textContent = t('pl_col_duration', lang);
-            durTd.appendChild(durLabel);
+            durCtl.appendChild(durLabel);
+            const durLabelShort = document.createElement('span');
+            durLabelShort.className = 'pl-ctl-label pl-ctl-label--short';
+            durLabelShort.dataset.i18n = 'pl_col_sec';
+            durLabelShort.textContent = t('pl_col_sec', lang);
+            durCtl.appendChild(durLabelShort);
             const videoFullLabel = t('pl_video_full', lang);
             const imageSeconds = (() => {
                 const d = file.duration;
@@ -623,7 +630,7 @@ export class PlaylistManager {
                 const span = document.createElement('span');
                 span.className = 'playlist-video-hint';
                 span.textContent = videoFullLabel;
-                durTd.appendChild(span);
+                durCtl.appendChild(span);
             } else {
                 if (isPdf) {
                     // Mode lives in the duration cell next to the interval —
@@ -647,7 +654,7 @@ export class PlaylistManager {
                         const inp = row.querySelector('.duration-input');
                         if (inp) inp.disabled = sel.value !== 'auto';
                     });
-                    durTd.appendChild(sel);
+                    durCtl.appendChild(sel);
                 }
                 const inp = document.createElement('input');
                 inp.type = 'number';
@@ -661,8 +668,9 @@ export class PlaylistManager {
                     inp.title = t('pl_pdf_interval_hint', lang);
                     inp.disabled = (file.pdf_mode !== 'auto');
                 }
-                durTd.appendChild(inp);
+                durCtl.appendChild(inp);
             }
+            durTd.appendChild(durCtl);
             row.appendChild(durTd);
             this.fileListEl.appendChild(row);
 
