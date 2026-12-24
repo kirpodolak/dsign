@@ -450,7 +450,7 @@
 
     .playlist-table tbody tr {
         display: grid;
-        grid-template-columns: auto minmax(0, 88px) minmax(0, 0.8fr) minmax(0, 1.6fr) auto;
+        grid-template-columns: auto minmax(0, 78px) minmax(0, 0.6fr) minmax(0, 1.7fr) auto;
         grid-template-areas:
             "drag preview name   name   remove"
             "drag preview mute   dur    remove";
@@ -560,7 +560,7 @@
     }
 
     .playlist-table .playlist-thumb-wrap {
-        --playlist-thumb-h: 48px;
+        --playlist-thumb-h: 44px;
         max-width: none;
     }
 
@@ -581,14 +581,22 @@
         min-width: 0;
         height: 40px;
         font-size: 16px; /* keeps iOS from zooming on focus */
+        appearance: textfield;
+        -moz-appearance: textfield;
+    }
+
+    .playlist-table .duration-input::-webkit-outer-spin-button,
+    .playlist-table .duration-input::-webkit-inner-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
     }
 
     .playlist-table .pdf-mode-select {
-        flex: 0 1 64px;
-        min-width: 50px;
+        flex: 0 0 58px;
+        min-width: 0;
         height: 40px;
-        padding: 4px;
-        font-size: 15px;
+        padding: 4px 2px;
+        font-size: 14px;
     }
 
     .playlist-table td.playlist-col-mute .mute-checkbox {
