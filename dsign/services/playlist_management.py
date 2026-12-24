@@ -613,23 +613,6 @@ class PlaylistManager:
             self._playback_item_muted = bool(item_muted)
         return bool(item_muted), bool(profile_muted)
 
-    def _maybe_clear_global_mute_on_item_start(
-        self, *, item_muted: bool, profile_muted: bool
-    ) -> None:
-        """Global dashboard mute is per-item; unmuted playlist files should not inherit it."""
-        if item_muted or profile_muted:
-            return
-        svc = self._settings_service
-        if not svc:
-            return
-        try:
-            st = svc.load_settings()
-            if not bool(st.get("mute", False)):
-                return
-            svc.set_master_audio(muted=False)
-        except Exception:
-            pass
-
     def try_clear_global_mute_on_volume(self, volume_percent: int | None) -> None:
         """Volume knob clears global mute only (not per-file playlist mute)."""
         if volume_percent is None or int(volume_percent) <= 0:
@@ -725,10 +708,10 @@ class PlaylistManager:
             item_muted=item_muted_flag,
             profile_muted=profile_muted,
         )
-        self._maybe_clear_global_mute_on_item_start(
-            item_muted=item_muted_flag,
-            profile_muted=profile_muted,
-        )
+        # NOTE: no global-mute auto-clear here. The dashboard mute is a real
+        # user intent and must persist (and show in settings) until the user
+        # unmutes — clearing it on every item start made dashboard mutes
+        # evaporate seconds after being set.
         self._publish_current_media(playlist_id, item)
 
     def _media_label_for_file_name(self, file_name: str) -> str:

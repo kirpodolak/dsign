@@ -1442,6 +1442,10 @@ const handlers = {
             } else {
                 this._setVolumeUi(vol, true);
             }
+            // Mute is a discrete action — save right away instead of waiting
+            // out the wheel debounce (user may navigate off immediately).
+            clearTimeout(state.volumeUiFlushTimer);
+            this._flushVolumeUi();
         });
     },
 
