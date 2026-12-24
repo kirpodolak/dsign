@@ -551,22 +551,29 @@ def main() -> int:
                 syncer.rename_playlist(device, playlist_name)
 
                 revision_changed = revision != device.get("applied_revision")
-                if revision_changed or not managed_playing:
-                    if revision_changed:
-                        log(f"assignment changed (rev {device.get('applied_revision')} -> {revision}); syncing")
-                        try:
-                            device["descriptor"] = syncer.apply_assignment(console, device, state)
-                            device["applied_revision"] = revision
-                        except Exception as e:
-                            log(f"sync error: {e}")
-                    # Take the screen: fresh assignment, or the operator asked
-                    # to hand control back (return-to-schedule / nothing playing).
-                    local.post("/api/playback/play", {"playlist_id": int(pid), "resume": False})
-                    device["override"] = False
-                    save_device(device)
-                    time.sleep(3)
-                    ds_status = local.get("/api/playback/status").get("status") or {}
-                    managed_playing = str(ds_status.get("playlist_id")) == str(managed_pid or pid) and str(ds_status.get("status")) == "playing"
+                if revision_changed:
+                    # A fresh assignment from the console is an explicit order:
+                    # sync the playlist and take the screen, ending any local
+                    # override.
+                    log(f"assignment changed (rev {device.get('applied_revision')} -> {revision}); syncing")
+                    try:
+                        device["descriptor"] = syncer.apply_assignment(console, device, state)
+                        device["applied_revision"] = revision
+                    except Exception as e:
+                        log(f"sync error: {e}")
+
+                if not managed_playing and not revision_changed:
+                    ds_state = str(ds_status.get("status") or "")
+                    if ds_state != "playing":
+                        # Nothing on air (operator pressed return-to-schedule
+                        # or stop): hand the screen back to the console.
+                        local.post("/api/playback/play", {"playlist_id": int(pid), "resume": False})
+                        log("console-held but idle; resumed managed playlist")
+                        time.sleep(3)
+                        ds_status = local.get("/api/playback/status").get("status") or {}
+                        managed_playing = str(ds_status.get("playlist_id")) == str(managed_pid or pid) and str(ds_status.get("status")) == "playing"
+                    # else: something else is playing — a conscious local
+                    # override. Respect it and only report (see below).
 
                 override = not managed_playing and str(ds_status.get("status")) == "playing"
                 if override != bool(device.get("override")):
