@@ -265,7 +265,12 @@
 
 .playlist-table td.playlist-col-duration {
     text-align: right;
-    width: 8.5rem;
+    width: 11.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    white-space: nowrap;
 }
 
 /* Captions for the control columns; rendered into every row but only
@@ -291,18 +296,6 @@
     opacity: 0.35;
 }
 
-.playlist-table td.playlist-col-pdf {
-    text-align: center;
-    width: 11rem;
-    white-space: nowrap;
-}
-
-.playlist-table .pdf-ctl {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-
 .playlist-table .pdf-mode-select {
     min-width: 0;
     padding: 4px 6px;
@@ -310,6 +303,7 @@
     border-radius: 8px;
     font-size: 12px;
     background: #fff;
+    flex-shrink: 0;
 }
 
 .playlist-table .pdf-interval-input {
@@ -456,12 +450,12 @@
 
     .playlist-table tbody tr {
         display: grid;
-        grid-template-columns: auto minmax(0, 88px) minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+        grid-template-columns: auto minmax(0, 88px) minmax(0, 0.8fr) minmax(0, 1.6fr) auto;
         grid-template-areas:
-            "drag preview name   name   name   remove"
-            "drag preview mute   pdf    dur    remove";
+            "drag preview name   name   remove"
+            "drag preview mute   dur    remove";
         gap: 6px 8px;
-        align-items: center;
+        align-items: stretch;
         margin-bottom: 10px;
         padding: 10px;
         background: var(--surface, #fff);
@@ -497,6 +491,11 @@
         max-width: none;
         word-break: break-word;
         overflow-wrap: anywhere;
+        align-self: start;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
     }
 
     .playlist-table td.playlist-col-remove {
@@ -509,21 +508,23 @@
     .playlist-table td.playlist-col-mute {
         grid-area: mute;
         width: auto;
-        padding: 0;
+        padding: 6px 0 0;
         text-align: left;
-    }
-
-    .playlist-table td.playlist-col-pdf {
-        grid-area: pdf;
-        width: auto;
-        padding: 0;
+        align-self: start;
+        border-top: 1px dashed var(--border-color, #e2e8f0);
     }
 
     .playlist-table td.playlist-col-duration {
         grid-area: dur;
         width: auto;
-        padding: 0;
+        padding: 6px 0 0;
         text-align: left;
+        align-self: start;
+        border-top: 1px dashed var(--border-color, #e2e8f0);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
     }
 
     /* Control captions are visible only in the mobile card layout. */
@@ -536,23 +537,15 @@
         line-height: 1.2;
         color: var(--text-secondary, #64748b);
         margin-bottom: 3px;
-    }
-
-    .playlist-table td.playlist-col-mute,
-    .playlist-table td.playlist-col-pdf,
-    .playlist-table td.playlist-col-duration {
-        align-self: end;
-        border-top: 1px dashed var(--border-color, #e2e8f0);
-        padding-top: 6px;
-    }
-
-    .playlist-table td.playlist-col-preview,
-    .playlist-table td.playlist-col-name {
-        align-self: start;
+        min-height: 2.3em; /* uniform caption block — controls line up */
     }
 
     .playlist-table .playlist-video-hint {
         white-space: nowrap;
+        min-height: 40px;
+        display: inline-flex;
+        align-items: center;
+        font-style: normal;
     }
 
     .playlist-table .playlist-thumb-wrap {
@@ -570,11 +563,24 @@
         padding: 1px 5px;
     }
 
+    /* Uniform control height across file types. */
     .playlist-table .duration-input,
     .playlist-table .pdf-mode-select {
         width: 100%;
         min-width: 0;
+        height: 40px;
         font-size: 16px; /* keeps iOS from zooming on focus */
+    }
+
+    .playlist-table .pdf-mode-select {
+        width: auto;
+        flex-shrink: 0;
+    }
+
+    .playlist-table td.playlist-col-mute .mute-checkbox {
+        width: 1.35rem;
+        height: 1.35rem;
+        margin: 9px 0; /* centers in the 40px control row */
     }
 }
 
@@ -696,10 +702,94 @@ body.pl-add-modal--open {
 }
 
 @media (max-width: 900px) {
+    /* Full-screen sheet: folders as horizontal chips, search+sort in one
+       row, media grid takes the remaining space, cart pinned to the bottom. */
+    .pl-add-modal {
+        padding: 0;
+    }
+
+    .pl-add-modal__dialog {
+        width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        max-height: none;
+        border-radius: 0;
+    }
+
     .pl-add-modal__body {
-        grid-template-columns: 1fr;
-        max-height: 80vh;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        max-height: none;
         overflow-y: auto;
+        padding: 10px;
+    }
+
+    .pl-add-modal__side {
+        order: 1;
+    }
+
+    .pl-add-modal__side > .pl-add-modal__side-title {
+        display: none;
+    }
+
+    .pl-add-modal__nav {
+        flex-direction: row;
+        flex-wrap: nowrap;
+        max-height: none;
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding-bottom: 4px;
+        gap: 6px;
+    }
+
+    .pl-add-modal__nav-btn {
+        flex-shrink: 0;
+        white-space: nowrap;
+    }
+
+    .pl-add-modal__side-bottom {
+        order: 2;
+        margin-top: 0;
+        padding-top: 0;
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .pl-add-modal__side-bottom .pl-add-modal__label {
+        display: none;
+    }
+
+    .pl-add-modal__side-bottom .pl-add-modal__input {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .pl-add-modal__side-bottom .pl-add-modal__select {
+        flex: 0 0 42%;
+        min-width: 0;
+    }
+
+    .pl-add-modal__center {
+        order: 3;
+        flex: 1 1 auto;
+        min-height: 30vh;
+    }
+
+    .pl-add-modal__grid {
+        max-height: none;
+    }
+
+    .pl-add-modal__cart-panel {
+        order: 4;
+        flex: 0 0 auto;
+    }
+
+    .pl-add-modal__cart-list {
+        min-height: 40px;
+        max-height: 18vh;
+        flex: 0 1 auto;
     }
 }
 

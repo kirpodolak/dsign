@@ -566,6 +566,7 @@ export class PlaylistManager {
             const nameTd = document.createElement('td');
             nameTd.className = 'playlist-col-name';
             nameTd.textContent = file.title || file.filename;
+            nameTd.title = file.title || file.filename;
 
             const muteTd = document.createElement('td');
             muteTd.className = 'playlist-col-mute';
@@ -595,43 +596,6 @@ export class PlaylistManager {
             row.appendChild(nameTd);
             row.appendChild(muteTd);
 
-            const pdfTd = document.createElement('td');
-            pdfTd.className = 'playlist-col-pdf';
-            const pdfLabel = document.createElement('span');
-            pdfLabel.className = 'pl-ctl-label';
-            pdfLabel.dataset.i18n = 'pl_col_pdf';
-            pdfLabel.textContent = t('pl_col_pdf', lang);
-            pdfTd.appendChild(pdfLabel);
-            if (isPdf) {
-                const sel = document.createElement('select');
-                sel.className = 'pdf-mode-select';
-                sel.dataset.filename = file.filename;
-                const modeClick = document.createElement('option');
-                modeClick.value = 'click';
-                modeClick.dataset.i18n = 'pl_pdf_click';
-                modeClick.textContent = t('pl_pdf_click', lang);
-                const modeAuto = document.createElement('option');
-                modeAuto.value = 'auto';
-                modeAuto.dataset.i18n = 'pl_pdf_auto';
-                modeAuto.textContent = t('pl_pdf_auto', lang);
-                sel.appendChild(modeClick);
-                sel.appendChild(modeAuto);
-                sel.value = (file.pdf_mode === 'auto') ? 'auto' : 'click';
-                // The duration column carries the per-slide interval; it is
-                // only editable in auto mode.
-                sel.addEventListener('change', () => {
-                    const inp = row.querySelector('.duration-input');
-                    if (inp) inp.disabled = sel.value !== 'auto';
-                });
-                pdfTd.appendChild(sel);
-            } else {
-                const span = document.createElement('span');
-                span.className = 'playlist-video-hint';
-                span.textContent = '—';
-                pdfTd.appendChild(span);
-            }
-            row.appendChild(pdfTd);
-
             const durTd = document.createElement('td');
             durTd.className = 'playlist-col-duration';
             const durLabel = document.createElement('span');
@@ -654,6 +618,30 @@ export class PlaylistManager {
                 span.textContent = videoFullLabel;
                 durTd.appendChild(span);
             } else {
+                if (isPdf) {
+                    // Mode lives in the duration cell next to the interval —
+                    // the old standalone PDF column was dropped as redundant.
+                    const sel = document.createElement('select');
+                    sel.className = 'pdf-mode-select';
+                    sel.dataset.filename = file.filename;
+                    const modeClick = document.createElement('option');
+                    modeClick.value = 'click';
+                    modeClick.dataset.i18n = 'pl_pdf_click_short';
+                    modeClick.textContent = t('pl_pdf_click_short', lang);
+                    const modeAuto = document.createElement('option');
+                    modeAuto.value = 'auto';
+                    modeAuto.dataset.i18n = 'pl_pdf_auto_short';
+                    modeAuto.textContent = t('pl_pdf_auto_short', lang);
+                    sel.appendChild(modeClick);
+                    sel.appendChild(modeAuto);
+                    sel.value = (file.pdf_mode === 'auto') ? 'auto' : 'click';
+                    // The interval input is only editable in auto mode.
+                    sel.addEventListener('change', () => {
+                        const inp = row.querySelector('.duration-input');
+                        if (inp) inp.disabled = sel.value !== 'auto';
+                    });
+                    durTd.appendChild(sel);
+                }
                 const inp = document.createElement('input');
                 inp.type = 'number';
                 inp.className = 'duration-input';
