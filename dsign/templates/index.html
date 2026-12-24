@@ -80,7 +80,7 @@
                          alt=""
                          style="display: none;"
                          onload="this.style.display='block'"
-                         onerror="this.onerror=null;this.src='{{ url_for('static', filename='default-logo.jpg') }}?t={{ default_logo_cache_buster }}'">
+                         onerror="this.onerror=null;this.src='{{ url_for('static', filename='placeholder.jpg') }}?t={{ default_logo_cache_buster }}'">
                 </button>
                 <form id="logo-upload-form" enctype="multipart/form-data" hidden>
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

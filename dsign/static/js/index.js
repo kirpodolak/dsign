@@ -67,7 +67,7 @@ const CONFIG = {
         playbackSourceLabel: '#playback-source-label',
         returnToScheduleBtn: '#return-to-schedule-btn',
     },
-    defaultLogo: '/static/images/default-logo.jpg',
+    defaultLogo: '/static/images/placeholder.jpg',
     defaultPreview: '/static/images/default-preview.jpg',
     // Polling cadence. Playing used 2s × 4 endpoints → noisy logs and IPC contention; 5s is enough for UI.
     refreshIntervalActiveMs: 5000,

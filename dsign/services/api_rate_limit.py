@@ -18,7 +18,7 @@ F = TypeVar("F", bound=Callable[..., Any])
 _lock = Lock()
 _buckets: dict[str, dict[str, Any]] = {}
 
-GLOBAL_MAX_REQUESTS = int(os.environ.get("DSIGN_API_GLOBAL_RATE_MAX", "100"))
+GLOBAL_MAX_REQUESTS = int(os.environ.get("DSIGN_API_GLOBAL_RATE_MAX", "300"))
 GLOBAL_WINDOW_SEC = float(os.environ.get("DSIGN_API_GLOBAL_RATE_WINDOW_SEC", "60"))
 
 RATE_LIMIT_PLAYBACK_PLAY = (15, 60.0)
