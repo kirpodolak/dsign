@@ -1425,6 +1425,7 @@ export class SettingsManager {
         const lang = getUiLang();
         const url = this._primakovDraft.url || '';
         const key = this._primakovDraft.key || '';
+        const hasKey = Boolean(this._primakovHasKey);
         if (this.elements.primakovUrlValue) {
             this.elements.primakovUrlValue.textContent = url || t('primakov_url_placeholder', lang);
             this.elements.primakovUrlValue.classList.toggle('pkv-value--empty', !url);
@@ -1432,8 +1433,8 @@ export class SettingsManager {
         if (this.elements.primakovKeyValue) {
             this.elements.primakovKeyValue.textContent = key
                 ? '•'.repeat(Math.min(20, Math.max(8, key.length)))
-                : t('primakov_key_placeholder', lang);
-            this.elements.primakovKeyValue.classList.toggle('pkv-value--empty', !key);
+                : (hasKey ? '••••••••' : t('primakov_key_placeholder', lang));
+            this.elements.primakovKeyValue.classList.toggle('pkv-value--empty', !key && !hasKey);
         }
     }
 
@@ -1454,6 +1455,7 @@ export class SettingsManager {
             const lang = getUiLang();
             this._primakovEnabled = Boolean(data.enabled);
             this._primakovSaved = { url: data.console_url || '' };
+            this._primakovHasKey = Boolean(data.has_key);
             if (!this._primakovDraft.url) this._primakovDraft.url = data.console_url || '';
             this._renderPrimakovValues();
             const btn = this.elements.primakovToggleBtn;

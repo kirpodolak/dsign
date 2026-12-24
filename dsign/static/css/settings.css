@@ -1491,3 +1491,7 @@
     color: var(--text-primary, #1f2937);
     line-height: 1.45;
 }
+
+.submit-btn[hidden] {
+    display: none;
+}
