@@ -456,7 +456,7 @@
 
     .playlist-table tbody tr {
         display: grid;
-        grid-template-columns: auto 88px minmax(0, 0.55fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+        grid-template-columns: auto minmax(0, 88px) minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 1fr) auto;
         grid-template-areas:
             "drag preview name   name   name   remove"
             "drag preview mute   pdf    dur    remove";
@@ -527,15 +527,13 @@
     /* Control captions are visible only in the mobile card layout. */
     .playlist-table .pl-ctl-label {
         display: block;
-        font-size: 0.62rem;
+        font-size: 0.58rem;
         font-weight: 600;
         text-transform: uppercase;
-        letter-spacing: 0.04em;
+        letter-spacing: 0.02em;
+        line-height: 1.2;
         color: var(--text-secondary, #64748b);
         margin-bottom: 3px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
     }
 
     .playlist-table td.playlist-col-mute,
@@ -557,6 +555,10 @@
 
     .playlist-table .playlist-thumb-wrap {
         --playlist-thumb-h: 48px;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 16 / 9;
+        max-height: none;
         max-width: none;
     }
 
