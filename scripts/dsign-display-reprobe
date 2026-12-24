@@ -8,15 +8,24 @@ set -u
 
 log() { echo "dsign-display-reprobe: $*"; }
 
+compositor_blind() {
+    # labwc with zero outputs makes its clients log "view has no output".
+    # A video-only link (broken adapter: picture passes, EDID does not)
+    # leaves the compositor with real outputs — no such errors. Look back
+    # only a few minutes so stale lines from an old restart don't count.
+    journalctl -u dsign-compositor.service --since "-6 minutes" --no-pager 2>/dev/null \
+        | grep -q "view has no output"
+}
+
 healthy_output() {
     local f
     for f in /sys/class/drm/card*-*/status; do
         [ -e "$f" ] || continue
         [ "$(cat "$f" 2>/dev/null)" = "connected" ] || continue
-        # A zero-byte EDID means the sink never answered the handshake
-        # (panel asleep / dead adapter) — treat as absent.
         local edid="${f%/status}/edid"
         [ -e "$edid" ] && [ "$(stat -c %s "$edid" 2>/dev/null || echo 0)" -gt 0 ] && return 0
+        # No EDID, but the compositor clearly has outputs — video-only link.
+        compositor_blind || return 0
     done
     return 1
 }
