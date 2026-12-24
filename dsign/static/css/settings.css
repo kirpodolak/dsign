@@ -1543,3 +1543,8 @@
         border-right: none;
     }
 }
+
+.svc-list-item__info {
+    flex: 1 1 auto;
+    justify-content: center;
+}

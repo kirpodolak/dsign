@@ -572,12 +572,10 @@ export class SettingsManager {
             return `
                 <div class="svc-list-item" data-svc="${e.key}">
                     <div class="svc-list-item__info">
-                        <div class="svc-list-item__title-row">
-                            <span class="svc-list-item__name">${e.name}</span>
-                            <span class="svc-status-badge ${badgeCls}">${badgeText}</span>
-                        </div>
+                        <span class="svc-list-item__name">${e.name}</span>
                     </div>
                     <div class="svc-list-item__actions">
+                        <span class="svc-status-badge ${badgeCls}">${badgeText}</span>
                         ${toggleBlock}
                         <button type="button"
                                 class="btn secondary svc-restart-btn"
