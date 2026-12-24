@@ -326,13 +326,20 @@ class Console:
                   headers=self.headers, payload=payload, timeout=15)
 
     def upload_shot(self, guid: str, jpg: bytes, thumb: bytes) -> None:
-        http_upload(f"{self.cfg.console_url}/api/player/{guid}/screenshot",
-                    headers=self.headers, field="file", filename="screen.jpg",
-                    content=jpg, ctype="image/jpeg")
-        if thumb:
-            http_upload(f"{self.cfg.console_url}/api/player/{guid}/thumbnail",
-                        headers=self.headers, field="file", filename="thumb.jpg",
-                        content=thumb, ctype="image/jpeg")
+        # The console stores Request.Body verbatim — raw JPEG, no multipart.
+        for path, payload in (("screenshot", jpg), ("thumbnail", thumb)):
+            if not payload:
+                continue
+            req = urllib.request.Request(
+                f"{self.cfg.console_url}/api/player/{guid}/{path}",
+                data=payload, method="POST",
+                headers={**self.headers, "Content-Type": "image/jpeg"},
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=60):
+                    pass
+            except Exception as e:
+                log(f"{path} upload failed: {e}")
 
     def download(self, url_path: str) -> tuple[int, bytes, str]:
         status, body = http_bytes(f"{self.cfg.console_url}{url_path}", headers=self.headers)
