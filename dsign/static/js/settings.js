@@ -66,9 +66,11 @@ export class SettingsManager {
             scheduleNtpSyncBtn: document.getElementById('schedule-ntp-sync-btn'),
             openNetsetupBtn: document.getElementById('btn-open-netsetup'),
             rebootSystemBtn: document.getElementById('btn-reboot-system'),
-            primakovUrl: document.getElementById('primakov-url'),
-            primakovKey: document.getElementById('primakov-key'),
+            primakovPanel: document.getElementById('primakov-panel'),
+            primakovUrlValue: document.querySelector('#primakov-panel [data-k="primakovUrlValue"]'),
+            primakovKeyValue: document.querySelector('#primakov-panel [data-k="primakovKeyValue"]'),
             primakovToggleBtn: document.getElementById('btn-primakov-toggle'),
+            primakovSaveBtn: document.getElementById('btn-primakov-save'),
             primakovResetBtn: document.getElementById('btn-primakov-reset'),
             primakovStatusEl: document.querySelector('#primakov-panel [data-k="primakovStatus"]'),
         };
@@ -953,17 +955,30 @@ export class SettingsManager {
             }
         });
 
-        // External console (Primakov) bridge controls: one prominent toggle.
+        // External console (Primakov) bridge controls: one prominent toggle,
+        // values are inline-editable rows (click the text to edit).
+        this._primakovDraft = { url: '', key: '' };
         this.elements.primakovToggleBtn?.addEventListener('click', () => {
             const lang = getUiLang();
             const enabling = !this._primakovEnabled;
             if (!enabling && !confirm(t('primakov_disconnect_confirm', lang))) return;
             this._applyPrimakov(enabling).catch(() => {});
         });
+        this.elements.primakovSaveBtn?.addEventListener('click', () => {
+            this._applyPrimakov(true).catch(() => {});
+        });
         this.elements.primakovResetBtn?.addEventListener('click', () => {
             const lang = getUiLang();
             if (!confirm(t('primakov_reset_confirm', lang))) return;
             this._resetPrimakov().catch(() => {});
+        });
+        this.elements.primakovPanel?.addEventListener('click', (e) => {
+            const row = e.target.closest?.('.pkv-row[data-pkv]');
+            if (!row || row.querySelector('.pkv-input')) return;
+            const field = row.dataset.pkv;
+            const valueEl = row.querySelector('.pkv-value');
+            if (!valueEl) return;
+            this._editPrimakovRow(field, valueEl);
         });
         this.refreshPrimakovStatus().catch(() => {});
 
@@ -1375,6 +1390,62 @@ export class SettingsManager {
         setInterval(sync, 15000);
     }
 
+    _editPrimakovRow(field, valueEl) {
+        const lang = getUiLang();
+        const isKey = field === 'key';
+        const current = this._primakovDraft[field] || '';
+        const input = document.createElement('input');
+        input.type = isKey ? 'password' : 'text';
+        input.className = 'pkv-input';
+        input.value = current;
+        input.placeholder = isKey
+            ? t('primakov_key_placeholder', lang)
+            : t('primakov_url_placeholder', lang);
+        valueEl.replaceWith(input);
+        input.focus();
+        if (!isKey) input.select();
+
+        let done = false;
+        const commit = (save) => {
+            if (done) return;
+            done = true;
+            if (save) this._primakovDraft[field] = input.value.trim();
+            this._renderPrimakovValues();
+            this._syncPrimakovSaveBtn();
+        };
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') commit(true);
+            else if (e.key === 'Escape') commit(false);
+            e.stopPropagation();
+        });
+        input.addEventListener('blur', () => commit(true));
+    }
+
+    _renderPrimakovValues() {
+        const lang = getUiLang();
+        const url = this._primakovDraft.url || '';
+        const key = this._primakovDraft.key || '';
+        if (this.elements.primakovUrlValue) {
+            this.elements.primakovUrlValue.textContent = url || t('primakov_url_placeholder', lang);
+            this.elements.primakovUrlValue.classList.toggle('pkv-value--empty', !url);
+        }
+        if (this.elements.primakovKeyValue) {
+            this.elements.primakovKeyValue.textContent = key
+                ? '•'.repeat(Math.min(20, Math.max(8, key.length)))
+                : t('primakov_key_placeholder', lang);
+            this.elements.primakovKeyValue.classList.toggle('pkv-value--empty', !key);
+        }
+    }
+
+    _syncPrimakovSaveBtn() {
+        const saveBtn = this.elements.primakovSaveBtn;
+        if (!saveBtn) return;
+        const dirty =
+            this._primakovDraft.url !== (this._primakovSaved?.url || '') ||
+            this._primakovDraft.key !== '';
+        saveBtn.hidden = !(this._primakovEnabled && dirty);
+    }
+
     async refreshPrimakovStatus() {
         try {
             const resp = await fetch('/api/primakov/status', { credentials: 'include' });
@@ -1382,9 +1453,9 @@ export class SettingsManager {
             if (!resp.ok || !data.success) return;
             const lang = getUiLang();
             this._primakovEnabled = Boolean(data.enabled);
-            if (this.elements.primakovUrl && !this.elements.primakovUrl.value) {
-                this.elements.primakovUrl.value = data.console_url || '';
-            }
+            this._primakovSaved = { url: data.console_url || '' };
+            if (!this._primakovDraft.url) this._primakovDraft.url = data.console_url || '';
+            this._renderPrimakovValues();
             const btn = this.elements.primakovToggleBtn;
             if (btn) {
                 btn.classList.toggle('submit-btn--danger', this._primakovEnabled);
@@ -1394,8 +1465,9 @@ export class SettingsManager {
                         ? t('primakov_disconnect', lang)
                         : t('primakov_connect', lang);
                 }
-                btn.disabled = !this._primakovEnabled && !data.configured;
+                btn.disabled = !this._primakovEnabled && !(data.configured || this._primakovDraft.url);
             }
+            this._syncPrimakovSaveBtn();
             const parts = [];
             if (data.last_error) parts.push(`${t('primakov_st_error', lang)}: ${data.last_error}`);
             if (data.override) parts.push(t('primakov_st_override', lang));
@@ -1423,8 +1495,8 @@ export class SettingsManager {
         const btn = this.elements.primakovToggleBtn;
         if (btn) btn.disabled = true;
         try {
-            const url = this.elements.primakovUrl?.value || '';
-            const key = this.elements.primakovKey?.value || '';
+            const url = this._primakovDraft.url || '';
+            const key = this._primakovDraft.key || '';
             if (enabling && (!url.trim() || !key.trim())) {
                 throw new Error(t('primakov_need_url_key', lang));
             }
@@ -1436,9 +1508,11 @@ export class SettingsManager {
             });
             const data = await resp.json().catch(() => ({}));
             if (!resp.ok || !data.success) throw new Error(data.error || `HTTP ${resp.status}`);
-            if (this.elements.primakovKey) this.elements.primakovKey.value = '';
+            this._primakovDraft.key = '';
+            this._primakovSaved = { url };
             showAlert(enabling ? t('primakov_saved', lang) : t('primakov_disconnected', lang), 'success');
             await this.refreshPrimakovStatus();
+            this._syncPrimakovSaveBtn();
         } catch (e) {
             showAlert(String(e.message || e), 'error');
         } finally {

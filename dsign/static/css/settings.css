@@ -1421,3 +1421,73 @@
     font-size: 0.75rem;
     color: var(--text-secondary, #64748b);
 }
+
+/* Primakov console bridge — inline-edit rows, laconic style */
+.primakov-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.25rem 2rem;
+    margin-bottom: 0.75rem;
+}
+
+@media (max-width: 768px) {
+    .primakov-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.pkv-row {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-bottom: 0.7rem;
+}
+
+.pkv-label {
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary, #64748b);
+}
+
+.pkv-value {
+    font-size: 0.95rem;
+    color: var(--text-primary, #0f172a);
+    cursor: text;
+    padding: 2px 2px 1px;
+    border-bottom: 1px dashed transparent;
+    min-height: 1.4em;
+    word-break: break-all;
+}
+
+.pkv-value:hover {
+    border-bottom-color: var(--border-color, #cbd5e1);
+}
+
+.pkv-value--empty {
+    color: var(--text-secondary, #94a3b8);
+}
+
+.pkv-value--secret {
+    letter-spacing: 0.08em;
+}
+
+.pkv-input {
+    font: inherit;
+    font-size: 0.95rem;
+    color: var(--text-primary, #0f172a);
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid var(--ds-accent, #4a6bff);
+    outline: none;
+    padding: 2px 2px 1px;
+    width: 100%;
+    min-width: 0;
+}
+
+.pkv-status {
+    font-size: 0.9rem;
+    color: var(--text-primary, #1f2937);
+    line-height: 1.45;
+}

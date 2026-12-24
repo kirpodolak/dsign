@@ -158,25 +158,39 @@
     </section>
 
     <!-- External console (Primakov) — managed by the bridge agent -->
-    <section class="settings-panel settings-card" id="primakov-panel" aria-labelledby="settings-primakov-heading">
+    <section class="settings-panel settings-card settings-panel--wide" id="primakov-panel" aria-labelledby="settings-primakov-heading">
         <header class="settings-card__header">
             <h2 id="settings-primakov-heading" data-i18n="primakov_sec_title">External console (Primakov)</h2>
             <p class="settings-card__lead" data-i18n="primakov_sec_hint">This player can be driven from the external signage console. One managed playlist, content is replaced in place.</p>
         </header>
 
-        <div class="primakov-status-line" data-k="primakovStatus">—</div>
-
-        <div class="controls controls--stack">
-            <label class="control-label" for="primakov-url" data-i18n="primakov_url">Console address</label>
-            <input type="text" id="primakov-url" data-i18n-placeholder="primakov_url_placeholder" placeholder="http://10.10.25.14:5080" autocomplete="off">
-            <label class="control-label" for="primakov-key" data-i18n="primakov_key">Device PlayerKey</label>
-            <input type="password" id="primakov-key" data-i18n-placeholder="primakov_key_placeholder" placeholder="ключ устройства из консоли (не пароль администратора)" autocomplete="new-password">
-            <p class="primakov-hint" data-i18n="primakov_key_hint">В консоли откройте «Подключение устройства» — там показан PlayerKey. Это НЕ пароль администратора.</p>
+        <div class="primakov-grid">
+            <div class="primakov-col">
+                <div class="pkv-row" data-pkv="url">
+                    <span class="pkv-label" data-i18n="primakov_url">Console address</span>
+                    <span class="pkv-value" data-k="primakovUrlValue"></span>
+                </div>
+                <div class="pkv-row" data-pkv="key">
+                    <span class="pkv-label" data-i18n="primakov_key">Device PlayerKey</span>
+                    <span class="pkv-value pkv-value--secret" data-k="primakovKeyValue"></span>
+                </div>
+                <p class="primakov-hint" data-i18n="primakov_key_hint">In the console open "Connect a device" — it shows the PlayerKey. This is NOT the admin password.</p>
+            </div>
+            <div class="primakov-col">
+                <div class="pkv-row">
+                    <span class="pkv-label" data-i18n="primakov_status_label">Status</span>
+                    <span class="pkv-status" data-k="primakovStatus">—</span>
+                </div>
+                <p class="primakov-hint" data-i18n="primakov_status_hint">Red flag and "ЛОКАЛЬНО" in the console mean a conscious local takeover here; offline means no connection at all.</p>
+            </div>
         </div>
 
         <div class="settings-system-actions">
             <button type="button" id="btn-primakov-toggle" class="submit-btn">
                 <span data-i18n="primakov_connect">Connect to console</span>
+            </button>
+            <button type="button" id="btn-primakov-save" class="submit-btn submit-btn--secondary" hidden>
+                <span data-i18n="primakov_save_changes">Save changes</span>
             </button>
             <button type="button" id="btn-primakov-reset" class="submit-btn submit-btn--secondary">
                 <span data-i18n="primakov_reset">Reset identity</span>
