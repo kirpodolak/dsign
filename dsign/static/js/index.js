@@ -263,6 +263,14 @@ const api = {
         return this.request(`${CONFIG.api.endpoints.playback}/pause_state`, { showLoading: false });
     },
 
+    async setSystemAudio(payload) {
+        return this.request('/system/audio', {
+            method: 'POST',
+            body: JSON.stringify(payload || {}),
+            showLoading: false,
+        });
+    },
+
     async stopPlayback() {
         return this.request(`${CONFIG.api.endpoints.playback}/stop`, {
             method: 'POST'
@@ -548,14 +556,22 @@ const ui = {
         const audioAvailable = Boolean(systemAudio?.available);
         const systemMuted = systemAudio?.muted;
         const settingsMuted = settings?.mute;
-        const isMuted = typeof systemMuted === 'boolean'
-            ? systemMuted
-            : (typeof settingsMuted === 'boolean' ? settingsMuted : false);
+        // Local wheel/mute edits win over polled values for a few seconds so
+        // the metric does not flicker back while the user is scrolling volume.
+        const volUi = (state.volumeUi && state.volumeUi.holdUntil > Date.now()) ? state.volumeUi : null;
+        const isMuted = volUi
+            ? volUi.muted
+            : (typeof systemMuted === 'boolean'
+                ? systemMuted
+                : (typeof settingsMuted === 'boolean' ? settingsMuted : false));
         const systemVolumeNum = Number(systemAudio?.volume_percent);
         const settingsVolumeNum = Number(settings?.volume);
-        const volumeNum = audioAvailable && Number.isFinite(systemVolumeNum)
-            ? systemVolumeNum
-            : (Number.isFinite(settingsVolumeNum) ? settingsVolumeNum : null);
+        const volumeNum = volUi
+            ? volUi.value
+            : (audioAvailable && Number.isFinite(systemVolumeNum)
+                ? systemVolumeNum
+                : (Number.isFinite(settingsVolumeNum) ? settingsVolumeNum : null));
+        const volumeIcon = isMuted ? '🔇' : (volumeNum !== null && volumeNum <= 0 ? '🔈' : '🔊');
         const volumeValue = isMuted
             ? t('value_mute', lang)
             : (volumeNum !== null ? `${Math.max(0, Math.min(100, Math.round(volumeNum)))}%` : t('value_na', lang));
@@ -595,11 +611,12 @@ const ui = {
                 <span class="metric-value">${this.escapeHtml(screenDisplay)}</span>
                 <span class="metric-label">${this.escapeHtml(t('metric_screen', lang))}</span>
             </div>
-            <div class="metric">
-                <span class="metric-icon" aria-hidden="true">🔊</span>
+            <button type="button" class="metric metric--button metric--volume" id="metric-volume-btn"
+                    data-i18n-title="volume_ctl_hint" title="${this.escapeHtml(t('volume_ctl_hint', lang))}">
+                <span class="metric-icon" aria-hidden="true">${volumeIcon}</span>
                 <span class="metric-value">${this.escapeHtml(volumeValue)}</span>
                 <span class="metric-label">${this.escapeHtml(t('metric_volume', lang))}</span>
-            </div>
+            </button>
             <div class="metric">
                 <span class="metric-icon" aria-hidden="true">💾</span>
                 <span class="metric-value">${this.escapeHtml(storagePercentText)}</span>
@@ -1352,8 +1369,85 @@ const playlistOverridesController = createPlaylistOverridesController({
 
 // Event handlers
 const handlers = {
+    _volumeCtlBound: false,
+
+    _volumeSnapshot() {
+        const ui = state.volumeUi;
+        if (ui && ui.holdUntil > Date.now()) {
+            return { vol: Math.round(ui.value), muted: Boolean(ui.muted) };
+        }
+        const sys = state.systemStatus?.audio || {};
+        const sysVol = Number(sys.volume_percent);
+        const vol = Number.isFinite(sysVol)
+            ? Math.round(sysVol)
+            : Math.max(0, Math.min(100, Math.round(Number(state.currentSettings?.volume) || 0)));
+        const muted = typeof sys.muted === 'boolean'
+            ? sys.muted
+            : Boolean(state.currentSettings?.mute);
+        return { vol, muted };
+    },
+
+    _setVolumeUi(value, muted) {
+        const v = Math.max(0, Math.min(100, Math.round(value)));
+        state.volumeUi = { value: v, muted: Boolean(muted), holdUntil: Date.now() + 5000 };
+        // Immediate feedback without waiting for the next poll.
+        const btn = document.getElementById('metric-volume-btn');
+        if (btn) {
+            const icon = state.volumeUi.muted ? '🔇' : (v <= 0 ? '🔈' : '🔊');
+            const iconEl = btn.querySelector('.metric-icon');
+            const valEl = btn.querySelector('.metric-value');
+            if (iconEl) iconEl.textContent = icon;
+            if (valEl) valEl.textContent = state.volumeUi.muted ? t('value_mute', getUiLang()) : `${v}%`;
+        }
+        clearTimeout(state.volumeUiFlushTimer);
+        state.volumeUiFlushTimer = setTimeout(() => this._flushVolumeUi(), 300);
+    },
+
+    async _flushVolumeUi() {
+        const ui = state.volumeUi;
+        if (!ui) return;
+        try {
+            const data = await api.setSystemAudio({
+                volume_percent: Math.round(ui.value),
+                muted: ui.muted,
+            });
+            if (data?.audio) {
+                state.systemStatus = state.systemStatus || {};
+                state.systemStatus.audio = data.audio;
+            }
+        } catch (e) {
+            console.warn('Volume save failed:', e);
+            showError(t('volume_save_failed', getUiLang()));
+        }
+    },
+
+    _bindVolumeControl() {
+        if (this._volumeCtlBound) return;
+        this._volumeCtlBound = true;
+        document.addEventListener('wheel', (e) => {
+            const m = e.target?.closest?.('.metric--volume');
+            if (!m) return;
+            e.preventDefault();
+            const step = e.shiftKey ? 1 : 5;
+            const { vol, muted } = this._volumeSnapshot();
+            this._setVolumeUi(muted ? vol : vol + (e.deltaY < 0 ? step : -step), false);
+        }, { passive: false });
+        document.addEventListener('click', (e) => {
+            const m = e.target?.closest?.('.metric--volume');
+            if (!m) return;
+            const { vol, muted } = this._volumeSnapshot();
+            if (muted) {
+                // Unmute: restore previous level (50% if it was all the way down).
+                this._setVolumeUi(vol > 0 ? vol : 50, false);
+            } else {
+                this._setVolumeUi(vol, true);
+            }
+        });
+    },
+
     async init() {
         try {
+            this._bindVolumeControl();
             const [settings, playlists, playbackStatusResp, systemStatusResp, networkStatusResp, overridesRows] = await Promise.all([
                 api.getSettings(),
                 api.getPlaylists(),
