@@ -538,6 +538,12 @@ def main() -> int:
                 save_device(device)
                 time.sleep(30)
                 continue
+            if device.get("last_error"):
+                # A healthy poll clears a stale error (last_error is only
+                # reset inside a content sync otherwise, so a transient
+                # failure would stick around forever).
+                device["last_error"] = ""
+                save_device(device)
 
             ds_status = local.get("/api/playback/status").get("status") or {}
             held = bool(
