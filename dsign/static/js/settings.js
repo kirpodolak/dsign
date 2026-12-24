@@ -580,13 +580,13 @@ export class SettingsManager {
                     <div class="svc-list-item__actions">
                         ${toggleBlock}
                         <button type="button"
-                                class="svc-restart-btn"
+                                class="btn secondary svc-restart-btn"
                                 data-action="restart"
                                 data-service-key="${e.key}"
                                 data-service-name="${e.name}"
                                 title="${t('svc_restart_btn', lang)}"
                                 aria-label="${t('svc_restart_btn', lang)}">
-                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
                         </button>
                     </div>
                 </div>
