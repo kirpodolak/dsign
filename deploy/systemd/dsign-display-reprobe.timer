@@ -4,6 +4,7 @@ Requires=dsign-display-reprobe.service
 
 [Timer]
 OnBootSec=150s
+OnUnitActiveSec=300s
 AccuracySec=30s
 Unit=dsign-display-reprobe.service
 

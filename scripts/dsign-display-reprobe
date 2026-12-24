@@ -1,28 +1,32 @@
 #!/usr/bin/env bash
-# One-shot boot helper: when the panel was asleep during boot, the GPU fails
-# link training and the compositor starts with zero outputs ("view has no
-# output"). Force a DRM re-probe a couple of minutes in; once a connector
-# appears, restart labwc so clients get real outputs again.
-# No-op when a display is already connected — safe on every boot.
+# Display recovery helper: when the panel was asleep at boot — or drops the
+# link later (hotplug pin up but a zero-byte EDID: no DP/HDMI handshake) —
+# the GPU can't drive the screen and the compositor runs with zero outputs.
+# Force a DRM re-probe; once a display answers with a real EDID, restart
+# labwc so clients get outputs again. No-op while the link is healthy.
 set -u
 
 log() { echo "dsign-display-reprobe: $*"; }
 
-any_connected() {
+healthy_output() {
     local f
     for f in /sys/class/drm/card*-*/status; do
         [ -e "$f" ] || continue
-        [ "$(cat "$f" 2>/dev/null)" = "connected" ] && return 0
+        [ "$(cat "$f" 2>/dev/null)" = "connected" ] || continue
+        # A zero-byte EDID means the sink never answered the handshake
+        # (panel asleep / dead adapter) — treat as absent.
+        local edid="${f%/status}/edid"
+        [ -e "$edid" ] && [ "$(stat -c %s "$edid" 2>/dev/null || echo 0)" -gt 0 ] && return 0
     done
     return 1
 }
 
-if any_connected; then
-    log "output already connected, nothing to do"
+if healthy_output; then
+    log "display link up (EDID ok), nothing to do"
     exit 0
 fi
 
-log "no connected outputs, forcing DRM re-probe"
+log "no healthy display output, forcing DRM re-probe"
 for f in /sys/class/drm/card*-*/status; do
     [ -e "$f" ] || continue
     echo detect > "$f" 2>/dev/null || true
@@ -30,13 +34,13 @@ done
 
 deadline=$((SECONDS + 45))
 while [ "$SECONDS" -lt "$deadline" ]; do
-    if any_connected; then
-        log "output appeared after re-probe, restarting compositor"
+    if healthy_output; then
+        log "display answered after re-probe, restarting compositor"
         systemctl restart dsign-compositor.service
         exit 0
     fi
     sleep 2
 done
 
-log "still no outputs after re-probe; next boot will retry"
+log "display still not answering; will retry on the next timer tick"
 exit 0
