@@ -31,11 +31,18 @@ healthy_output() {
 }
 
 if healthy_output; then
-    log "display link up (EDID ok), nothing to do"
+    log "display link up, nothing to do"
     exit 0
 fi
 
-log "no healthy display output, forcing DRM re-probe"
+if ! compositor_blind; then
+    # Video-only link or outputs present but no EDID (broken adapter):
+    # poking the link can only disturb the picture — leave it alone.
+    log "compositor has outputs but no EDID (video-only link); leaving alone"
+    exit 0
+fi
+
+log "compositor has no outputs, forcing DRM re-probe"
 for f in /sys/class/drm/card*-*/status; do
     [ -e "$f" ] || continue
     echo detect > "$f" 2>/dev/null || true
