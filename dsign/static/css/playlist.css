@@ -409,8 +409,21 @@
         font-size: 1.2rem;
     }
 
+    /* Action buttons: icon-only, one even row. */
     .playlist-actions {
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
+        gap: 8px;
+    }
+
+    .playlist-actions > * {
+        flex: 1 1 0;
+        min-width: 0;
+        justify-content: center;
+        text-align: center;
+    }
+
+    .playlist-actions .playlist-actions__label {
+        display: none;
     }
 
     /* Rows become self-contained cards — no horizontal smear. */
@@ -437,12 +450,11 @@
 
     .playlist-table tbody tr {
         display: grid;
-        grid-template-columns: auto 88px minmax(0, 1fr) minmax(0, 1fr) auto;
+        grid-template-columns: auto 88px minmax(0, 0.55fr) minmax(0, 1fr) minmax(0, 1fr) auto;
         grid-template-areas:
-            "drag preview name   name   remove"
-            "drag preview mute   pdf    remove"
-            "drag preview dur    dur    remove";
-        gap: 6px 10px;
+            "drag preview name   name   name   remove"
+            "drag preview mute   pdf    dur    remove";
+        gap: 6px 8px;
         align-items: center;
         margin-bottom: 10px;
         padding: 10px;
@@ -474,7 +486,9 @@
     .playlist-table td.playlist-col-name {
         grid-area: name;
         padding: 0;
+        max-width: none;
         word-break: break-word;
+        overflow-wrap: anywhere;
     }
 
     .playlist-table td.playlist-col-remove {
@@ -488,6 +502,7 @@
         grid-area: mute;
         width: auto;
         padding: 0;
+        text-align: left;
     }
 
     .playlist-table td.playlist-col-pdf {
@@ -506,6 +521,16 @@
     .playlist-table .playlist-thumb-wrap {
         --playlist-thumb-h: 48px;
         max-width: none;
+    }
+
+    /* The ♪ + format badge must fit the 48px wrap. */
+    .playlist-table .playlist-audio-glyph {
+        font-size: 1.05rem;
+    }
+
+    .playlist-table .playlist-audio-format {
+        font-size: 0.5rem;
+        padding: 1px 5px;
     }
 
     .playlist-table .duration-input,

@@ -39,17 +39,20 @@
         </div>
 
         <footer class="playlist-actions">
-            <button type="button" id="add-media-modal-btn" class="btn secondary playlist-actions__add-media">
+            <button type="button" id="add-media-modal-btn" class="btn secondary playlist-actions__add-media"
+                    data-i18n-title="btn_add_media" title="Добавить медиа">
                 <span class="btn-icon" aria-hidden="true">➕</span>
-                <span data-i18n="btn_add_media">Добавить медиа</span>
+                <span class="playlist-actions__label" data-i18n="btn_add_media">Добавить медиа</span>
             </button>
-            <button type="button" id="save-playlist" class="btn btn-primary playlist-actions__save">
+            <button type="button" id="save-playlist" class="btn btn-primary playlist-actions__save"
+                    data-i18n-title="btn_save_playlist" title="Save playlist">
                 <span class="btn-icon" aria-hidden="true">💾</span>
-                <span class="save-playlist__label" data-i18n="btn_save_playlist">Save playlist</span>
+                <span class="save-playlist__label playlist-actions__label" data-i18n="btn_save_playlist">Save playlist</span>
             </button>
-            <a href="{{ url_for('main.index') }}" class="playlist-actions__cancel">
+            <a href="{{ url_for('main.index') }}" class="playlist-actions__cancel"
+               data-i18n-title="btn_cancel" title="Cancel">
                 <span class="btn-icon" aria-hidden="true">✕</span>
-                <span data-i18n="btn_cancel">Cancel</span>
+                <span class="playlist-actions__label" data-i18n="btn_cancel">Cancel</span>
             </a>
         </footer>
     </div>
