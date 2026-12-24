@@ -1894,6 +1894,108 @@ def init_api_routes(api_bp, services):
                 'error': str(e)
             }), 500
 
+    # ------------------------------------------------------------------
+    # Primakov console bridge (external signage console integration)
+    # ------------------------------------------------------------------
+    _primakov_env_path = Path(os.environ.get("DSIGN_DATA_DIR", "/var/lib/dsign")) / "config" / "primakov.env"
+    _primakov_device_path = Path(os.environ.get("DSIGN_DATA_DIR", "/var/lib/dsign")) / "config" / "primakov-device.json"
+
+    def _read_primakov_env() -> dict:
+        data = {}
+        try:
+            for line in _primakov_env_path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, _, v = line.partition("=")
+                data[k.strip()] = v.strip().strip('"').strip("'")
+        except OSError:
+            pass
+        return data
+
+    def _read_primakov_device() -> dict:
+        try:
+            return json.loads(_primakov_device_path.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+
+    @api_bp.route('/primakov/status', methods=['GET'])
+    @login_required
+    def primakov_status():
+        try:
+            if not _is_admin_user():
+                return jsonify({"success": False, "error": "Unauthorized"}), 403
+            env = _read_primakov_env()
+            device = _read_primakov_device()
+            configured = bool((env.get("CONSOLE_URL") or "").strip() and (env.get("PLAYER_KEY") or "").strip())
+            return jsonify({
+                "success": True,
+                "enabled": str(env.get("ENABLED", "0")).lower() in ("1", "true", "yes", "on"),
+                "configured": configured,
+                "console_url": env.get("CONSOLE_URL") or "",
+                "has_key": bool(env.get("PLAYER_KEY")),
+                "registered": bool(device.get("guid")),
+                "guid": device.get("guid") or "",
+                "playlist_id": device.get("playlist_id"),
+                "playlist_name": device.get("playlist_name") or "",
+                "override": bool(device.get("override")),
+                "last_error": device.get("last_error") or "",
+                "applied_revision": device.get("applied_revision"),
+            })
+        except Exception as e:
+            current_app.logger.error(f"Primakov status error: {e}")
+            return jsonify({"success": False, "error": str(e)}), 500
+
+    @api_bp.route('/primakov/apply', methods=['POST'])
+    @login_required
+    def primakov_apply():
+        try:
+            if not _is_admin_user():
+                return jsonify({"success": False, "error": "Unauthorized"}), 403
+            data = request.get_json(silent=True) or {}
+            enabled = bool(data.get("enabled"))
+            console_url = str(data.get("console_url") or "").strip().rstrip("/")
+            player_key = str(data.get("player_key") or "").strip()
+            if enabled:
+                if not console_url.startswith(("http://", "https://")):
+                    return jsonify({"success": False, "error": "Invalid console URL"}), 400
+                if not player_key:
+                    return jsonify({"success": False, "error": "PlayerKey is required"}), 400
+            existing = _read_primakov_env()
+            if not player_key:
+                player_key = existing.get("PLAYER_KEY") or ""  # keep the stored key when the field is left blank
+            text = (
+                f"ENABLED={'1' if enabled else '0'}\n"
+                f"CONSOLE_URL={console_url or (existing.get('CONSOLE_URL') or '')}\n"
+                f"PLAYER_KEY={player_key}\n"
+                f"POLL_SEC={existing.get('POLL_SEC') or '10'}\n"
+            )
+            _primakov_env_path.parent.mkdir(parents=True, exist_ok=True)
+            _primakov_env_path.write_text(text, encoding="utf-8")
+            try:
+                os.chmod(_primakov_env_path, 0o600)
+            except OSError:
+                pass
+            return jsonify({"success": True, "saved": True})
+        except Exception as e:
+            current_app.logger.error(f"Primakov apply error: {e}")
+            return jsonify({"success": False, "error": str(e)}), 500
+
+    @api_bp.route('/primakov/reset', methods=['POST'])
+    @login_required
+    def primakov_reset():
+        try:
+            if not _is_admin_user():
+                return jsonify({"success": False, "error": "Unauthorized"}), 403
+            try:
+                _primakov_device_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            return jsonify({"success": True, "reset": True})
+        except Exception as e:
+            current_app.logger.error(f"Primakov reset error: {e}")
+            return jsonify({"success": False, "error": str(e)}), 500
+
     @api_bp.route('/settings/update', methods=['POST'])
     @login_required
     def update_settings():

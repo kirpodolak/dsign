@@ -110,10 +110,40 @@ def configure_api_csrf_auth(app) -> None:
 
     _register_csrf_json_errors(app)
     _patch_csrf_protect_for_bearer()
+    _register_bearer_request_loader(app)
 
     for view in app.view_functions.values():
         if getattr(view, "csrf_exempt", False):
             csrf_ext.exempt(view)
+
+
+def _register_bearer_request_loader(app) -> None:
+    """Accept Authorization: Bearer <DSIGN_API_TOKEN> on plain @login_required
+    API routes as an admin user — the token is a first-class API identity
+    (fleet agents drive media/playlist endpoints without a session)."""
+    login_manager = app.extensions.get("login_manager")
+    if login_manager is None or getattr(login_manager, "_dsign_bearer_loader", False):
+        return
+    try:
+        from flask_login import UserMixin
+    except Exception:
+        return
+
+    class _ApiTokenUser(UserMixin):
+        def __init__(self) -> None:
+            self.id = -1
+            self.username = "api-token"
+            self.is_admin = True
+
+    user = _ApiTokenUser()
+
+    @login_manager.request_loader
+    def _load_user_from_bearer(request):
+        if (request.path or "").startswith("/api/") and api_token_authorized():
+            return user
+        return None
+
+    login_manager._dsign_bearer_loader = True
 
 
 def _patch_csrf_protect_for_bearer() -> None:

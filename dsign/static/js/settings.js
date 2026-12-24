@@ -66,6 +66,12 @@ export class SettingsManager {
             scheduleNtpSyncBtn: document.getElementById('schedule-ntp-sync-btn'),
             openNetsetupBtn: document.getElementById('btn-open-netsetup'),
             rebootSystemBtn: document.getElementById('btn-reboot-system'),
+            primakovEnabled: document.getElementById('primakov-enabled'),
+            primakovUrl: document.getElementById('primakov-url'),
+            primakovKey: document.getElementById('primakov-key'),
+            primakovSaveBtn: document.getElementById('btn-primakov-save'),
+            primakovResetBtn: document.getElementById('btn-primakov-reset'),
+            primakovStatusEl: document.querySelector('#primakov-panel [data-k="primakovStatus"]'),
         };
 
         this.state = {
@@ -948,6 +954,17 @@ export class SettingsManager {
             }
         });
 
+        // External console (Primakov) bridge controls.
+        this.elements.primakovSaveBtn?.addEventListener('click', () => {
+            this._savePrimakov().catch(() => {});
+        });
+        this.elements.primakovResetBtn?.addEventListener('click', () => {
+            const lang = getUiLang();
+            if (!confirm(t('primakov_reset_confirm', lang))) return;
+            this._resetPrimakov().catch(() => {});
+        });
+        this.refreshPrimakovStatus().catch(() => {});
+
         document.addEventListener('click', (e) => {
             const segBtn = e.target?.closest?.('.segmented-btn');
             if (segBtn) {
@@ -1354,6 +1371,82 @@ export class SettingsManager {
         sync();
         setInterval(tick, 1000);
         setInterval(sync, 15000);
+    }
+
+    async refreshPrimakovStatus() {
+        try {
+            const resp = await fetch('/api/primakov/status', { credentials: 'include' });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || !data.success) return;
+            const lang = getUiLang();
+            if (this.elements.primakovEnabled) this.elements.primakovEnabled.checked = Boolean(data.enabled);
+            if (this.elements.primakovUrl && !this.elements.primakovUrl.value) {
+                this.elements.primakovUrl.value = data.console_url || '';
+            }
+            const parts = [];
+            if (data.override) parts.push(t('primakov_st_override', lang));
+            if (data.last_error) parts.push(`${t('primakov_st_error', lang)}: ${data.last_error}`);
+            if (data.registered) {
+                parts.push(
+                    data.enabled
+                        ? (data.override ? '' : t('primakov_st_controlled', lang))
+                        : t('primakov_st_disabled', lang)
+                );
+                parts.push(`GUID: ${String(data.guid).slice(0, 8)}…`);
+                if (data.playlist_name) parts.push(`${t('primakov_st_playlist', lang)}: ${data.playlist_name}`);
+            } else if (data.enabled) {
+                parts.push(t('primakov_st_pending', lang));
+            } else {
+                parts.push(t('primakov_st_off', lang));
+            }
+            if (this.elements.primakovStatusEl) {
+                this.elements.primakovStatusEl.textContent = parts.filter(Boolean).join(' · ') || '—';
+            }
+        } catch (e) { /* status is best-effort */ }
+    }
+
+    async _savePrimakov() {
+        const lang = getUiLang();
+        const btn = this.elements.primakovSaveBtn;
+        if (btn) btn.disabled = true;
+        try {
+            const resp = await fetch('/api/primakov/apply', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCSRFToken() },
+                credentials: 'include',
+                body: JSON.stringify({
+                    enabled: Boolean(this.elements.primakovEnabled?.checked),
+                    console_url: this.elements.primakovUrl?.value || '',
+                    player_key: this.elements.primakovKey?.value || '',
+                }),
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || !data.success) throw new Error(data.error || `HTTP ${resp.status}`);
+            if (this.elements.primakovKey) this.elements.primakovKey.value = '';
+            showAlert(t('primakov_saved', lang), 'success');
+            await this.refreshPrimakovStatus();
+        } catch (e) {
+            showAlert(String(e.message || e), 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    async _resetPrimakov() {
+        const lang = getUiLang();
+        try {
+            const resp = await fetch('/api/primakov/reset', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCSRFToken() },
+                credentials: 'include',
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || !data.success) throw new Error(data.error || `HTTP ${resp.status}`);
+            showAlert(t('primakov_reset_done', lang), 'success');
+            await this.refreshPrimakovStatus();
+        } catch (e) {
+            showAlert(String(e.message || e), 'error');
+        }
     }
 
     async _refreshCsrfToken() {

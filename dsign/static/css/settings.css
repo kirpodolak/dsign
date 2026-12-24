@@ -1408,3 +1408,10 @@
         justify-content: flex-end;
     }
 }
+/* Primakov console bridge */
+.primakov-status-line {
+    font-size: 0.8rem;
+    color: var(--text-secondary, #64748b);
+    margin: 0 0 0.6rem;
+    min-height: 1.2em;
+}

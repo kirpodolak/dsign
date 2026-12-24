@@ -382,6 +382,10 @@ systemctl reload NetworkManager >/dev/null 2>&1 || true
 
 systemctl daemon-reload
 systemctl stop digital-signage.service 2>/dev/null || true
+# Primakov console bridge: idle until enabled in the settings UI (the agent
+# no-ops when its config is absent/disabled).
+systemctl enable dsign-primakov-agent.service >/dev/null 2>&1 || true
+systemctl restart dsign-primakov-agent.service >/dev/null 2>&1 || true
 if [ "${DSIGN_SKIP_DISPLAY_RESTART:-0}" = "1" ]; then
   # Routine code deploys: do NOT tear down the display stack. Restarting
   # labwc retrains the DP/HDMI link, and a half-dead adapter then needs a

@@ -1,0 +1,17 @@
+[Unit]
+Description=DSign bridge agent for the Primakov signage console
+After=digital-signage.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dsign
+Group=dsign
+ExecStart=/opt/dsign/.venv/bin/python /usr/local/bin/dsign-primakov-agent
+Restart=always
+RestartSec=10
+Environment=DSIGN_DATA_DIR=/var/lib/dsign
+Environment=DSIGN_PROJECT_ROOT=/opt/dsign
+
+[Install]
+WantedBy=multi-user.target

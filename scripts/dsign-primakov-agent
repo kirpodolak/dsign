@@ -1,0 +1,610 @@
+#!/usr/bin/env python3
+"""DSign bridge for the Primakov signage console.
+
+The console (see docs/primakov-controller) drives its players over a small
+HTTP protocol: a player registers with a GUID, polls its desired state,
+downloads assigned content and uploads screenshots/status. This agent
+implements that protocol on top of the local dsign player:
+
+- one managed playlist per box (content is replaced in place, never piled up);
+- console assignments map to our content types (webpage / video / photos);
+- the console owns the screen only while it holds an assignment; a local
+  operator override is reported back as a red flag (ShowingPhoto + name
+  marker) instead of being fought over;
+- screenshots come from the existing on-air capture.
+
+Config:  /var/lib/dsign/config/primakov.env   (ENABLED, CONSOLE_URL, PLAYER_KEY)
+State:   /var/lib/dsign/config/primakov-device.json (guid, playlist id, ...)
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import uuid
+import hashlib
+import mimetypes
+import urllib.request
+import urllib.error
+from pathlib import Path
+
+DATA_DIR = Path(os.environ.get("DSIGN_DATA_DIR", "/var/lib/dsign"))
+CONFIG_DIR = DATA_DIR / "config"
+ENV_PATH = CONFIG_DIR / "primakov.env"
+DEVICE_PATH = CONFIG_DIR / "primakov-device.json"
+LOCAL_API = os.environ.get("DSIGN_LOCAL_API", "http://127.0.0.1")
+RUN_DIR = Path("/run/dsign")
+SCREEN_PATH = RUN_DIR / "preview" / "on_air_screen.jpg"
+PROJECT_ROOT = Path(os.environ.get("DSIGN_PROJECT_ROOT", "/opt/dsign"))
+
+log_prefix = "dsign-primakov-agent"
+
+
+def log(msg: str) -> None:
+    print(f"{log_prefix}: {msg}", flush=True)
+
+
+# ---------------------------------------------------------------- config ---
+def read_env_file(path: Path) -> dict:
+    data = {}
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, _, v = line.partition("=")
+            data[k.strip()] = v.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return data
+
+
+class Config:
+    def __init__(self) -> None:
+        self.enabled = False
+        self.console_url = ""
+        self.player_key = ""
+        self.poll_sec = 10.0
+        self.mtime = 0.0
+        self.reload()
+
+    def reload(self) -> bool:
+        try:
+            mtime = ENV_PATH.stat().st_mtime
+        except OSError:
+            mtime = 0.0
+        if mtime == self.mtime:
+            return False
+        self.mtime = mtime
+        raw = read_env_file(ENV_PATH)
+        self.enabled = str(raw.get("ENABLED", "0")) in ("1", "true", "yes", "on")
+        self.console_url = (raw.get("CONSOLE_URL") or "").rstrip("/")
+        self.player_key = raw.get("PLAYER_KEY") or ""
+        try:
+            self.poll_sec = max(5.0, min(120.0, float(raw.get("POLL_SEC") or "10")))
+        except ValueError:
+            self.poll_sec = 10.0
+        return True
+
+    @property
+    def ready(self) -> bool:
+        return self.enabled and bool(self.console_url) and bool(self.player_key)
+
+
+# ------------------------------------------------------------ state file ---
+DEFAULT_DEVICE = {
+    "guid": "",
+    "playlist_id": None,
+    "playlist_name": "",
+    "override": False,
+    "console_files": [],   # storage keys downloaded on behalf of the console
+    "applied_revision": None,
+    "shot_revision": None,
+    "last_error": "",
+}
+
+
+def load_device() -> dict:
+    try:
+        data = json.loads(DEVICE_PATH.read_text(encoding="utf-8"))
+        out = dict(DEFAULT_DEVICE)
+        out.update({k: data.get(k, v) for k, v in DEFAULT_DEVICE.items()})
+        return out
+    except Exception:
+        return dict(DEFAULT_DEVICE)
+
+
+def save_device(state: dict) -> None:
+    try:
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = DEVICE_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, DEVICE_PATH)
+        try:
+            os.chmod(DEVICE_PATH, 0o600)
+        except OSError:
+            pass
+    except OSError as e:
+        log(f"cannot save device state: {e}")
+
+
+# ------------------------------------------------------------ local auth ---
+_token_cache: dict = {"value": "", "ts": 0.0}
+
+
+def local_token() -> str:
+    if _token_cache["value"] and time.time() - _token_cache["ts"] < 300:
+        return _token_cache["value"]
+    try:
+        proc = subprocess.run(
+            ["sudo", "-n", "dsign-api-token", "show"],
+            capture_output=True, text=True, timeout=15,
+        )
+        for line in proc.stdout.splitlines():
+            if line.startswith("DSIGN_API_TOKEN="):
+                _token_cache["value"] = line.split("=", 1)[1].strip()
+                _token_cache["ts"] = time.time()
+                return _token_cache["value"]
+    except Exception as e:
+        log(f"token read failed: {e}")
+    return ""
+
+
+# ------------------------------------------------------------- http glue ---
+def http_json(url: str, *, method: str = "GET", headers: dict | None = None,
+              payload: dict | None = None, timeout: float = 30.0) -> tuple[int, dict]:
+    data = None
+    hdrs = dict(headers or {})
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        hdrs["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, method=method, headers=hdrs)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            body = resp.read()
+            try:
+                return resp.status, json.loads(body.decode("utf-8"))
+            except Exception:
+                return resp.status, {}
+    except urllib.error.HTTPError as e:
+        body = e.read() or b""
+        try:
+            return e.code, json.loads(body.decode("utf-8"))
+        except Exception:
+            return e.code, {}
+    except Exception as e:
+        return 0, {"_error": str(e)}
+
+
+def http_bytes(url: str, *, headers: dict | None = None, timeout: float = 120.0) -> tuple[int, bytes]:
+    req = urllib.request.Request(url, headers=dict(headers or {}))
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status, resp.read()
+    except urllib.error.HTTPError as e:
+        return e.code, b""
+    except Exception:
+        return 0, b""
+
+
+def _multipart(fields: list[tuple[str, str]], files: list[tuple[str, str, bytes, str]]) -> tuple[bytes, str]:
+    boundary = hashlib.sha1(str(time.time()).encode()).hexdigest()[:16]
+    out = bytearray()
+    for name, value in fields:
+        out += f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n".encode()
+    for name, filename, content, ctype in files:
+        out += (
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"; "
+            f"filename=\"{filename}\"\r\nContent-Type: {ctype}\r\n\r\n"
+        ).encode()
+        out += content + b"\r\n"
+    out += f"--{boundary}--\r\n".encode()
+    return bytes(out), boundary
+
+
+def http_upload(url: str, *, headers: dict, field: str, filename: str,
+                content: bytes, ctype: str, timeout: float = 120.0) -> tuple[int, dict]:
+    body, boundary = _multipart([], [(field, filename, content, ctype)])
+    hdrs = dict(headers)
+    hdrs["Content-Type"] = f"multipart/form-data; boundary={boundary}"
+    req = urllib.request.Request(url, data=body, method="POST", headers=hdrs)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read().decode("utf-8") or "{}")
+        except Exception:
+            return e.code, {}
+    except Exception as e:
+        return 0, {"_error": str(e)}
+
+
+# --------------------------------------------------------- local dsign api --
+class LocalAPI:
+    def __init__(self) -> None:
+        self._headers: dict = {}
+
+    @property
+    def headers(self) -> dict:
+        if not self._headers:
+            token = local_token()
+            if token:
+                self._headers = {"Authorization": f"Bearer {token}"}
+        return self._headers
+
+    def get(self, path: str) -> dict:
+        code, data = http_json(f"{LOCAL_API}{path}", headers=self.headers)
+        return data if code == 200 else {}
+
+    def post(self, path: str, payload: dict, timeout: float = 60.0) -> dict:
+        code, data = http_json(f"{LOCAL_API}{path}", method="POST",
+                               headers=self.headers, payload=payload, timeout=timeout)
+        return data if code in (200, 201) else {"_status": code, **data}
+
+    def upload_media(self, filename: str, content: bytes, ctype: str) -> str:
+        code, data = http_upload(
+            f"{LOCAL_API}/api/media/upload", headers=self.headers,
+            field="files", filename=filename, content=content, ctype=ctype,
+        )
+        files = data.get("files") or []
+        return str(files[0]) if files else ""
+
+
+# ------------------------------------------------------------- misc utils --
+def player_label() -> str:
+    try:
+        settings = json.loads((DATA_DIR / "settings.json").read_text(encoding="utf-8"))
+        label = str((settings.get("display") or {}).get("player_label") or "").strip()
+        if label:
+            return label[:80]
+    except Exception:
+        pass
+    try:
+        return subprocess.run(["hostname"], capture_output=True, text=True).stdout.strip()[:80] or "dsign"
+    except Exception:
+        return "dsign"
+
+
+def git_version() -> str:
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(PROJECT_ROOT), "rev-parse", "HEAD"],
+            capture_output=True, text=True, timeout=10,
+        ).stdout.strip()
+        return out or "unknown"
+    except Exception:
+        return "unknown"
+
+
+def sanitize_filename(name: str, fallback: str) -> str:
+    name = re.sub(r"[^\w.\-]+", "_", name or "").strip("._")
+    return name[:120] or fallback
+
+
+# ----------------------------------------------------------- console api --
+class Console:
+    def __init__(self, cfg: Config) -> None:
+        self.cfg = cfg
+
+    @property
+    def headers(self) -> dict:
+        return {"X-Primakov-Key": self.cfg.player_key}
+
+    def register(self, guid: str, name: str) -> dict:
+        code, data = http_json(
+            f"{self.cfg.console_url}/api/player/register", method="POST",
+            headers=self.headers, payload={"Id": guid, "Name": name},
+        )
+        if code == 410:
+            return {"_gone": True}
+        return data if code == 200 else {"_status": code, **data}
+
+    def state(self, guid: str) -> dict:
+        code, data = http_json(f"{self.cfg.console_url}/api/player/{guid}/state", headers=self.headers)
+        return data if code == 200 else {}
+
+    def report_status(self, guid: str, payload: dict) -> None:
+        http_json(f"{self.cfg.console_url}/api/player/{guid}/status", method="POST",
+                  headers=self.headers, payload=payload, timeout=15)
+
+    def upload_shot(self, guid: str, jpg: bytes, thumb: bytes) -> None:
+        http_upload(f"{self.cfg.console_url}/api/player/{guid}/screenshot",
+                    headers=self.headers, field="file", filename="screen.jpg",
+                    content=jpg, ctype="image/jpeg")
+        if thumb:
+            http_upload(f"{self.cfg.console_url}/api/player/{guid}/thumbnail",
+                        headers=self.headers, field="file", filename="thumb.jpg",
+                        content=thumb, ctype="image/jpeg")
+
+    def download(self, url_path: str) -> tuple[int, bytes, str]:
+        status, body = http_bytes(f"{self.cfg.console_url}{url_path}", headers=self.headers)
+        ctype = "application/octet-stream"
+        if status == 200:
+            ctype = mimetypes.guess_type(url_path)[0] or ctype
+        return status, body, ctype
+
+
+# ------------------------------------------------------------- screenshots --
+def capture_screen() -> bytes:
+    try:
+        if SCREEN_PATH.is_file() and time.time() - SCREEN_PATH.stat().st_mtime < 90:
+            return SCREEN_PATH.read_bytes()
+    except OSError:
+        pass
+    try:
+        subprocess.run(["/usr/local/bin/dsign-capture"], capture_output=True, timeout=60)
+        if SCREEN_PATH.is_file():
+            return SCREEN_PATH.read_bytes()
+    except Exception as e:
+        log(f"capture failed: {e}")
+    return b""
+
+
+def make_thumbnail(jpg: bytes, width: int = 480) -> bytes:
+    try:
+        from PIL import Image
+        import io
+        with Image.open(io.BytesIO(jpg)) as img:
+            ratio = width / max(1, img.width)
+            size = (width, max(1, int(img.height * ratio)))
+            img = img.convert("RGB").resize(size)
+            buf = io.BytesIO()
+            img.save(buf, format="JPEG", quality=75)
+            return buf.getvalue()
+    except Exception:
+        return b""
+
+
+# ------------------------------------------------------------ playlist sync --
+class Syncer:
+    def __init__(self, api: LocalAPI) -> None:
+        self.api = api
+
+    def ensure_playlist(self, device: dict, name: str) -> int:
+        pid = device.get("playlist_id")
+        if pid:
+            data = self.api.get(f"/api/playlists/{int(pid)}")
+            if data.get("success"):
+                return int(pid)
+        # Create a fresh managed playlist.
+        data = self.api.post("/api/playlists", {"name": name[:100]})
+        pid = int(data.get("playlist_id") or 0)
+        if not pid:
+            raise RuntimeError("playlist create failed")
+        device["playlist_id"] = pid
+        device["playlist_name"] = name[:100]
+        save_device(device)
+        return pid
+
+    def rename_playlist(self, device: dict, name: str) -> None:
+        pid = device.get("playlist_id")
+        if not pid or device.get("playlist_name") == name:
+            return
+        self.api.post(f"/api/playlists/{int(pid)}", {"name": name[:100]})
+        device["playlist_name"] = name[:100]
+        save_device(device)
+
+    def _add_web(self, url: str) -> str:
+        data = self.api.post("/api/media/external", {"url": url})
+        media = data.get("media") or {}
+        key = str(media.get("filename") or "")
+        if not key:
+            raise RuntimeError("external media create failed")
+        return key
+
+    def _download_console_file(self, console: Console, url_path: str,
+                               filename: str, old_files: list) -> str:
+        status, body, ctype = console.download(url_path)
+        if status != 200 or not body:
+            raise RuntimeError(f"download failed ({status}) for {url_path}")
+        saved = self.api.upload_media(filename, body, ctype)
+        if not saved:
+            raise RuntimeError("local upload failed")
+        old_files.append(saved)
+        return saved
+
+    def apply_assignment(self, console: Console, device: dict, state: dict) -> str:
+        """Rebuild the managed playlist in place. Returns a content descriptor."""
+        desired_url = (state.get("DesiredUrl") or "").strip()
+        video_id = state.get("DesiredVideoId") or ""
+        photos = state.get("DesiredPhotos") or []
+        interval = int(state.get("PhotoIntervalSeconds") or 15)
+        interval = max(2, min(3600, interval))
+
+        old_console_files = list(device.get("console_files") or [])
+        new_console_files: list = []
+        items: list = []
+        descriptor = ""
+
+        try:
+            if desired_url:
+                key = self._add_web(desired_url)
+                items.append({"file_name": key, "duration": 30, "muted": False})
+                descriptor = f"web:{desired_url}"
+            elif video_id:
+                vid = re.sub(r"[^A-F0-9]", "", str(video_id).upper())[:64] or str(video_id)
+                fname = sanitize_filename(str(state.get("DesiredVideoName") or ""),
+                                          f"primakov_video_{vid[:8]}.mp4")
+                if not fname.lower().endswith(".mp4"):
+                    fname += ".mp4"
+                key = self._download_console_file(console, f"/api/player/video/{vid}", fname, new_console_files)
+                items.append({"file_name": key, "duration": 0, "muted": False})
+                descriptor = f"video:{fname}"
+            elif photos:
+                for idx, photo_id in enumerate(photos):
+                    pid = re.sub(r"[^A-F0-9]", "", str(photo_id).upper())[:64] or str(photo_id)
+                    fname = f"primakov_photo_{pid[:8]}_{idx}.jpg"
+                    key = self._download_console_file(console, f"/api/player/photo/{pid}", fname, new_console_files)
+                    items.append({"file_name": key, "duration": interval, "muted": False})
+                descriptor = f"photos:{len(photos)}"
+        except Exception as e:
+            log(f"content sync failed: {e}")
+            device["last_error"] = str(e)[:200]
+            raise
+
+        pid = int(device["playlist_id"])
+        if items:
+            res = self.api.post(f"/api/playlists/{pid}/files", {"files": items}, timeout=120)
+            if not res.get("success"):
+                raise RuntimeError(f"playlist replace failed: {res}")
+
+        # Cleanup: remove previously downloaded console files not in the new set.
+        stale = [f for f in old_console_files if f not in new_console_files]
+        if stale:
+            self.api.post("/api/media/files", {"files": stale}, timeout=60)
+        device["console_files"] = new_console_files
+        device["last_error"] = ""
+        save_device(device)
+        return descriptor
+
+
+# ------------------------------------------------------------------- main --
+def main() -> int:
+    cfg = Config()
+    local = LocalAPI()
+    device = load_device()
+    label = player_label()
+    version = git_version()
+    console: Console | None = None
+    last_status_report = 0.0
+    last_shot_upload = 0.0
+
+    log("started")
+    while True:
+        try:
+            cfg.reload()
+            if not cfg.ready:
+                time.sleep(15)
+                continue
+            if console is None:
+                console = Console(cfg)
+
+            if not device.get("guid"):
+                device["guid"] = str(uuid.uuid4())
+                save_device(device)
+                log(f"new device guid {device['guid']}")
+
+            syncer = Syncer(local)
+
+            # Registration (also refreshes LastSeen and re-applies name).
+            name = label
+            if device.get("override"):
+                name = f"⚠ {label} — ЛОКАЛЬНО"
+            reg = console.register(device["guid"], name)
+            if reg.get("_gone"):
+                log("device deleted in console (410); generating a new identity")
+                device = dict(DEFAULT_DEVICE)
+                device["guid"] = str(uuid.uuid4())
+                save_device(device)
+                time.sleep(5)
+                continue
+
+            state = console.state(device["guid"])
+            if not state:
+                device["last_error"] = "console unreachable"
+                save_device(device)
+                time.sleep(30)
+                continue
+
+            ds_status = local.get("/api/playback/status").get("status") or {}
+            held = bool(
+                (state.get("DesiredUrl") or "").strip()
+                or state.get("DesiredVideoId")
+                or state.get("DesiredPhotos")
+            )
+            revision = state.get("Revision")
+            managed_pid = device.get("playlist_id")
+            managed_playing = bool(
+                managed_pid
+                and str(ds_status.get("playlist_id")) == str(managed_pid)
+                and str(ds_status.get("status")) == "playing"
+            )
+
+            if held:
+                playlist_name = (state.get("DesiredName") or label)[:100]
+                pid = syncer.ensure_playlist(device, playlist_name)
+                syncer.rename_playlist(device, playlist_name)
+
+                revision_changed = revision != device.get("applied_revision")
+                if revision_changed or not managed_playing:
+                    if revision_changed:
+                        log(f"assignment changed (rev {device.get('applied_revision')} -> {revision}); syncing")
+                        try:
+                            device["descriptor"] = syncer.apply_assignment(console, device, state)
+                            device["applied_revision"] = revision
+                        except Exception as e:
+                            log(f"sync error: {e}")
+                    # Take the screen: fresh assignment, or the operator asked
+                    # to hand control back (return-to-schedule / nothing playing).
+                    local.post("/api/playback/play", {"playlist_id": int(pid), "resume": False})
+                    device["override"] = False
+                    save_device(device)
+                    time.sleep(3)
+                    ds_status = local.get("/api/playback/status").get("status") or {}
+                    managed_playing = str(ds_status.get("playlist_id")) == str(managed_pid or pid) and str(ds_status.get("status")) == "playing"
+
+                override = not managed_playing and str(ds_status.get("status")) == "playing"
+                if override != bool(device.get("override")):
+                    device["override"] = override
+                    save_device(device)
+                    # Re-register immediately so the name marker flips in the console.
+                    name = f"⚠ {label} — ЛОКАЛЬНО" if override else label
+                    console.register(device["guid"], name)
+                    log(f"override mode: {override}")
+            else:
+                # Console holds nothing: release the screen if we held it.
+                if managed_playing:
+                    local.post("/api/playback/stop", {})
+                device["applied_revision"] = None
+                if device.get("override"):
+                    device["override"] = False
+                    console.register(device["guid"], label)
+                save_device(device)
+
+            # Screenshots.
+            shot_rev = state.get("ScreenshotRequestRevision")
+            now = time.time()
+            need_shot = (
+                shot_rev is not None and shot_rev != device.get("shot_revision")
+            ) or (now - last_shot_upload > 600)
+            if need_shot:
+                jpg = capture_screen()
+                if jpg:
+                    thumb = make_thumbnail(jpg)
+                    console.upload_shot(device["guid"], jpg, thumb)
+                    device["shot_revision"] = shot_rev
+                    save_device(device)
+                    last_shot_upload = now
+
+            # Status report (state + override signaling for the console UI).
+            if now - last_status_report >= 15:
+                current_media = str(ds_status.get("current_media") or "")
+                descriptor = str(device.get("descriptor") or "")
+                if device.get("override"):
+                    current = f"локально: {current_media or 'неизвестно'}"[:300]
+                elif managed_playing:
+                    current = descriptor or current_media or "primakov"
+                else:
+                    current = current_media[:300] if current_media else ""
+                console.report_status(device["guid"], {
+                    "CurrentUrl": current,
+                    "ShowingPhoto": bool(device.get("override")),
+                    "SupportsPhotos": True,
+                    "PlayerVersion": version,
+                    "PlayerPlatform": "dsign",
+                    "SupportsRemoteUpdate": False,
+                    "InstalledUpdateId": version,
+                })
+                last_status_report = now
+        except Exception as e:
+            log(f"loop error: {e}")
+            time.sleep(20)
+        time.sleep(cfg.poll_sec)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

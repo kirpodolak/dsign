@@ -28,6 +28,7 @@ entries:
   - { src: scripts/dsign-preview-timer, dest: /usr/local/bin/dsign-preview-timer, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-display-apply, dest: /usr/local/bin/dsign-display-apply, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-display-reprobe, dest: /usr/local/bin/dsign-display-reprobe, mode: always, perm: "0755", strip_crlf: true }
+  - { src: scripts/dsign-primakov-agent, dest: /usr/local/bin/dsign-primakov-agent, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-net-ipv4, dest: /usr/local/bin/dsign-net-ipv4, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-network-assistant, dest: /usr/local/bin/dsign-network-assistant, mode: always, perm: "0755", strip_crlf: true }
   - { src: scripts/dsign-show-startup-ip, dest: /usr/local/bin/dsign-show-startup-ip, mode: always, perm: "0755", strip_crlf: true }
@@ -59,6 +60,7 @@ entries:
   - { src: deploy/systemd/screenshot.timer, dest: /etc/systemd/system/screenshot.timer, mode: always, perm: "0644" }
   - { src: deploy/systemd/dsign-display-reprobe.service, dest: /etc/systemd/system/dsign-display-reprobe.service, mode: always, perm: "0644" }
   - { src: deploy/systemd/dsign-display-reprobe.timer, dest: /etc/systemd/system/dsign-display-reprobe.timer, mode: always, perm: "0644" }
+  - { src: deploy/systemd/dsign-primakov-agent.service, dest: /etc/systemd/system/dsign-primakov-agent.service, mode: always, perm: "0644" }
   - { src: deploy/systemd/dsign-update.service, dest: /etc/systemd/system/dsign-update.service, mode: always, perm: "0644" }
   - { src: deploy/systemd/dsign-update.timer, dest: /etc/systemd/system/dsign-update.timer, mode: always, perm: "0644" }
 
