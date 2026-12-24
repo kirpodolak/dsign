@@ -1387,9 +1387,20 @@ const handlers = {
         return { vol, muted };
     },
 
-    _setVolumeUi(value, muted) {
+    _setVolumeUi(value, muted, dirty = {}) {
         const v = Math.max(0, Math.min(100, Math.round(value)));
-        state.volumeUi = { value: v, muted: Boolean(muted), holdUntil: Date.now() + 5000 };
+        const prev = state.volumeUi && state.volumeUi.holdUntil > Date.now() - 5000
+            ? state.volumeUi
+            : null;
+        state.volumeUi = {
+            value: v,
+            muted: Boolean(muted),
+            holdUntil: Date.now() + 5000,
+            dirty: {
+                volume: Boolean(dirty.volume) || Boolean(prev?.dirty?.volume),
+                muted: Boolean(dirty.muted) || Boolean(prev?.dirty?.muted),
+            },
+        };
         // Immediate feedback without waiting for the next poll.
         const btn = document.getElementById('metric-volume-btn');
         if (btn) {
@@ -1406,11 +1417,15 @@ const handlers = {
     async _flushVolumeUi() {
         const ui = state.volumeUi;
         if (!ui) return;
+        // Send only what changed: a combined {volume, muted} POST triggers
+        // "volume raised -> clear global mute" server-side and would erase
+        // an explicit mute before it ever persisted.
+        const payload = {};
+        if (ui.dirty?.volume) payload.volume_percent = Math.round(ui.value);
+        if (ui.dirty?.muted) payload.muted = ui.muted;
+        if (!Object.keys(payload).length) return;
         try {
-            const data = await api.setSystemAudio({
-                volume_percent: Math.round(ui.value),
-                muted: ui.muted,
-            });
+            const data = await api.setSystemAudio(payload);
             if (data?.audio) {
                 state.systemStatus = state.systemStatus || {};
                 state.systemStatus.audio = data.audio;
@@ -1418,7 +1433,9 @@ const handlers = {
         } catch (e) {
             console.warn('Volume save failed:', e);
             showError(t('volume_save_failed', getUiLang()));
+            return;
         }
+        ui.dirty = { volume: false, muted: false };
     },
 
     _bindVolumeControl() {
@@ -1430,7 +1447,7 @@ const handlers = {
             e.preventDefault();
             const step = e.shiftKey ? 1 : 5;
             const { vol, muted } = this._volumeSnapshot();
-            this._setVolumeUi(muted ? vol : vol + (e.deltaY < 0 ? step : -step), false);
+            this._setVolumeUi(muted ? vol : vol + (e.deltaY < 0 ? step : -step), false, { volume: true });
         }, { passive: false });
         document.addEventListener('click', (e) => {
             const m = e.target?.closest?.('.metric--volume');
@@ -1438,9 +1455,9 @@ const handlers = {
             const { vol, muted } = this._volumeSnapshot();
             if (muted) {
                 // Unmute: restore previous level (50% if it was all the way down).
-                this._setVolumeUi(vol > 0 ? vol : 50, false);
+                this._setVolumeUi(vol > 0 ? vol : 50, false, { muted: true });
             } else {
-                this._setVolumeUi(vol, true);
+                this._setVolumeUi(vol, true, { muted: true });
             }
             // Mute is a discrete action — save right away instead of waiting
             // out the wheel debounce (user may navigate off immediately).
