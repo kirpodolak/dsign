@@ -1569,3 +1569,63 @@
 .settings-card__header--row {
     flex-direction: row;
 }
+
+/* Unify action buttons with the "Screen & sound" segmented style:
+   compact rounded pills, light borders, indigo accents; danger is soft red. */
+.submit-btn {
+    padding: 9px 18px;
+    background: #eef2ff;
+    color: #4338ca;
+    border: 1px solid #c7d2fe;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.submit-btn:hover:not(:disabled) {
+    background: #e0e7ff;
+    border-color: #a5b4fc;
+}
+
+.submit-btn--secondary {
+    background: #fff;
+    color: #334155;
+    border-color: #e2e8f0;
+}
+
+.submit-btn--secondary:hover:not(:disabled) {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+
+.submit-btn--danger {
+    background: #fef2f2;
+    color: #dc2626;
+    border: 1px solid #fecaca;
+}
+
+.submit-btn--danger:hover:not(:disabled) {
+    background: #fee2e2;
+    border-color: #fca5a5;
+}
+
+/* Service restart icon buttons — same pill language. */
+.svc-list-item .svc-restart-btn.btn.secondary {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #fff;
+    color: #64748b;
+}
+
+.svc-list-item .svc-restart-btn.btn.secondary:hover:not(:disabled) {
+    color: #4338ca;
+    border-color: #c7d2fe;
+    background: #eef2ff;
+}
