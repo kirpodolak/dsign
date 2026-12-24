@@ -1629,3 +1629,57 @@
     border-color: #c7d2fe;
     background: #eef2ff;
 }
+
+/* Brighter, clearly visible action buttons */
+.submit-btn {
+    background: #4f46e5;
+    color: #fff;
+    border-color: #4f46e5;
+}
+
+.submit-btn:hover:not(:disabled) {
+    background: #4338ca;
+    border-color: #4338ca;
+}
+
+.submit-btn--secondary {
+    background: #fff;
+    color: #334155;
+    border-color: #cbd5e1;
+}
+
+.submit-btn--secondary:hover:not(:disabled) {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+    color: #0f172a;
+}
+
+.submit-btn--danger {
+    background: #dc2626;
+    color: #fff;
+    border-color: #dc2626;
+}
+
+.submit-btn--danger:hover:not(:disabled) {
+    background: #b91c1c;
+    border-color: #b91c1c;
+}
+
+/* Services: three columns on desktop */
+@media (min-width: 900px) {
+    .system-services-list {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .system-services-list .svc-list-item {
+        border-right: 1px solid #f1f5f9;
+    }
+
+    .system-services-list .svc-list-item:nth-child(3n) {
+        border-right: none;
+    }
+
+    .system-services-list .svc-list-item:nth-last-child(-n+3) {
+        border-bottom: none;
+    }
+}
