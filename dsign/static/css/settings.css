@@ -1548,3 +1548,20 @@
     flex: 1 1 auto;
     justify-content: center;
 }
+
+/* Card headers with actions on the title line (right-aligned) */
+.settings-card__header--row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.settings-card__header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+}

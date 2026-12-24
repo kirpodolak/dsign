@@ -136,32 +136,46 @@
 
     <!-- System & maintenance -->
     <section class="settings-panel settings-card" id="system-services-panel" aria-labelledby="settings-system-heading" aria-live="polite">
-        <header class="settings-card__header">
-            <h2 id="settings-system-heading" data-i18n="settings_sec_system">System &amp; maintenance</h2>
-            <p class="settings-card__lead" data-i18n="settings_sec_system_hint">Diagnostics and service restarts for troubleshooting.</p>
+        <header class="settings-card__header settings-card__header--row">
+            <div>
+                <h2 id="settings-system-heading" data-i18n="settings_sec_system">System &amp; maintenance</h2>
+                <p class="settings-card__lead" data-i18n="settings_sec_system_hint">Diagnostics and service restarts for troubleshooting.</p>
+            </div>
+            <div class="settings-card__header-actions">
+                <button type="button" id="btn-open-netsetup" class="submit-btn submit-btn--secondary">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+                    <span data-i18n="net_open_on_display_btn">Network setup on display</span>
+                </button>
+                <button type="button" id="btn-reboot-system" class="submit-btn submit-btn--danger">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                    <span data-i18n="reboot_player_btn">Reboot player</span>
+                </button>
+            </div>
         </header>
 
         <div id="system-services-grid" class="system-services-list">
             <!-- Filled by JS -->
         </div>
-
-        <div class="settings-system-actions">
-            <button type="button" id="btn-open-netsetup" class="submit-btn submit-btn--secondary">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
-                <span data-i18n="net_open_on_display_btn">Network setup on display</span>
-            </button>
-            <button type="button" id="btn-reboot-system" class="submit-btn submit-btn--danger">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-                <span data-i18n="reboot_player_btn">Reboot player</span>
-            </button>
-        </div>
     </section>
 
     <!-- External console (Primakov) — managed by the bridge agent -->
     <section class="settings-panel settings-card settings-panel--wide" id="primakov-panel" aria-labelledby="settings-primakov-heading">
-        <header class="settings-card__header">
-            <h2 id="settings-primakov-heading" data-i18n="primakov_sec_title">External console (Primakov)</h2>
-            <p class="settings-card__lead" data-i18n="primakov_sec_hint">This player can be driven from the external signage console. One managed playlist, content is replaced in place.</p>
+        <header class="settings-card__header settings-card__header--row">
+            <div>
+                <h2 id="settings-primakov-heading" data-i18n="primakov_sec_title">External console (Primakov)</h2>
+                <p class="settings-card__lead" data-i18n="primakov_sec_hint">This player can be driven from the external signage console. One managed playlist, content is replaced in place.</p>
+            </div>
+            <div class="settings-card__header-actions">
+                <button type="button" id="btn-primakov-toggle" class="submit-btn">
+                    <span data-i18n="primakov_connect">Connect to console</span>
+                </button>
+                <button type="button" id="btn-primakov-save" class="submit-btn submit-btn--secondary" hidden>
+                    <span data-i18n="primakov_save_changes">Save changes</span>
+                </button>
+                <button type="button" id="btn-primakov-reset" class="submit-btn submit-btn--secondary">
+                    <span data-i18n="primakov_reset">Reset identity</span>
+                </button>
+            </div>
         </header>
 
         <div class="primakov-grid">
@@ -182,17 +196,6 @@
                     <span class="pkv-status" data-k="primakovStatus">—</span>
                 </div>
                 <p class="primakov-hint" data-i18n="primakov_status_hint">Статус «ЛОКАЛЬНО» в консоли — осознанный локальный перехват, а если «не в сети», то нет связи вообще.</p>
-                <div class="settings-system-actions primakov-actions">
-                    <button type="button" id="btn-primakov-toggle" class="submit-btn">
-                        <span data-i18n="primakov_connect">Connect to console</span>
-                    </button>
-                    <button type="button" id="btn-primakov-save" class="submit-btn submit-btn--secondary" hidden>
-                        <span data-i18n="primakov_save_changes">Save changes</span>
-                    </button>
-                    <button type="button" id="btn-primakov-reset" class="submit-btn submit-btn--secondary">
-                        <span data-i18n="primakov_reset">Reset identity</span>
-                    </button>
-                </div>
             </div>
         </div>
     </section>
