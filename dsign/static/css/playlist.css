@@ -487,6 +487,8 @@
     .playlist-table td.playlist-col-preview {
         grid-area: preview;
         padding: 0;
+        width: auto;
+        max-width: none;
     }
 
     .playlist-table td.playlist-col-name {
@@ -555,10 +557,6 @@
 
     .playlist-table .playlist-thumb-wrap {
         --playlist-thumb-h: 48px;
-        width: 100%;
-        height: auto;
-        aspect-ratio: 16 / 9;
-        max-height: none;
         max-width: none;
     }
 
