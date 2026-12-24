@@ -13,7 +13,11 @@ import logging
 from .mpv_management import MPVManager
 from .logo_management import LogoManager
 from .profile_management import ProfileManager
-from .playlist_management import PlaylistManager
+from .playlist_management import (
+    PlaylistManager,
+    clear_resume_playlist,
+    read_resume_playlist,
+)
 from .playback_constants import PlaybackConstants
 from .recovery_queue import RecoveryJob, RecoveryJobKind, RecoveryQueue
 from .wayland_manager import WaylandManager
@@ -1217,6 +1221,9 @@ class PlaybackService:
 
     def _resume_playback_after_boot_impl(self) -> None:
         try:
+            # Read BEFORE the schedule evaluates: the engine's claim erases
+            # the memory (source=schedule) once it takes over.
+            resume_pid = read_resume_playlist()
             if PlaybackConstants.is_wayland_backend():
                 if not self._wayland_manager.wait_for_compositor(timeout_sec=60.0):
                     self._log_warning(
@@ -1233,6 +1240,22 @@ class PlaybackService:
             if engine is not None:
                 engine.evaluate_and_apply(ignore_manual=True)
                 self._log_info("Boot schedule evaluate completed", extra={"action": "boot_resume"})
+                # A user-started playlist was live before the restart/reboot:
+                # take the screen back, the schedule backs off until
+                # "return to schedule" (same as before the restart).
+                if resume_pid:
+                    try:
+                        self.enqueue_play(playlist_id=int(resume_pid), source="manual")
+                        self._log_info(
+                            "Resumed user playlist after restart",
+                            extra={"action": "boot_resume", "playlist_id": int(resume_pid)},
+                        )
+                        return
+                    except Exception as e:
+                        self._log_warning(
+                            "Boot resume of user playlist failed",
+                            extra={"error": str(e), "type": type(e).__name__, "action": "boot_resume"},
+                        )
                 # Configure no longer paints idle logo when ScheduleEngine is attached.
                 # If the plan did not leave content on air, show the stub deliberately.
                 try:
@@ -1460,6 +1483,10 @@ class PlaybackService:
         Still issues an immediate best-effort mpv halt on the caller thread so
         schedule A2 (loop-file=inf) does not keep rolling while status flips to stopped.
         """
+        # Explicit user Stop erases the restart-resume memory (graceful
+        # service shutdown bypasses this path and keeps it).
+        if source == "manual":
+            clear_resume_playlist()
         app = self._app
         # Token for async stop: if Play bumps run_id before teardown, skip killing it.
         stop_generation = 0
@@ -1784,6 +1811,8 @@ class PlaybackService:
     def stop(self, *, source: str = "manual", stop_generation: Optional[int] = None) -> bool:
         """Stop playback and return to idle state"""
         try:
+            if source == "manual":
+                clear_resume_playlist()
             start_time = time.time()
             # Suppress desync resume while halt/logo settle after Stop.
             self._last_desync_recover_ts = time.monotonic()

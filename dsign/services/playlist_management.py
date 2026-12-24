@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import subprocess
@@ -9,6 +10,38 @@ from typing import Callable, Dict, List, Optional, Any
 from pathlib import Path
 
 from .playback_constants import PlaybackConstants
+
+RESUME_STATE_PATH = Path(os.environ.get("DSIGN_DATA_DIR", "/var/lib/dsign")) / "config" / "playback-resume.json"
+
+
+def write_resume_playlist(playlist_id: int) -> None:
+    """Remember a user-started playlist across service restarts/reboots."""
+    try:
+        RESUME_STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        tmp = RESUME_STATE_PATH.with_name(RESUME_STATE_PATH.name + ".tmp")
+        tmp.write_text(
+            json.dumps({"playlist_id": int(playlist_id), "saved_at": int(time.time())}),
+            encoding="utf-8",
+        )
+        os.replace(tmp, RESUME_STATE_PATH)
+    except Exception:
+        pass
+
+
+def clear_resume_playlist() -> None:
+    try:
+        RESUME_STATE_PATH.unlink(missing_ok=True)
+    except Exception:
+        pass
+
+
+def read_resume_playlist() -> Optional[int]:
+    try:
+        data = json.loads(RESUME_STATE_PATH.read_text(encoding="utf-8"))
+        pid = int(data.get("playlist_id") or 0)
+        return pid or None
+    except Exception:
+        return None
 from .playback_eof import PlaybackEofWaiter, is_external_stream_provider
 from .playback_network import PlaybackNetworkHelper
 from .playback_slideshow import PlaybackSlideshowLoop
@@ -2815,6 +2848,13 @@ class PlaylistManager:
                 rule_id=int(rule_id) if src == "schedule" and rule_id is not None else None,
                 clear_rule=(src != "schedule"),
             )
+        # Remember user-started playback for post-restart resume. Schedule
+        # playback needs no memory (the engine re-evaluates by itself), and
+        # taking over from a user session must erase it.
+        if src in ("manual", "override"):
+            write_resume_playlist(int(playlist_id))
+        elif src == "schedule":
+            clear_resume_playlist()
 
     def play_override(
         self,
