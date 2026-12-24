@@ -1356,18 +1356,39 @@ export class SettingsManager {
         setInterval(sync, 15000);
     }
 
+    async _refreshCsrfToken() {
+        // The page may sit open longer than the CSRF token lifetime; reload
+        // the token from a fresh page instead of failing with 403.
+        try {
+            const html = await fetch('/settings', { credentials: 'include' }).then((r) => r.text());
+            const m = html.match(/name="csrf-token" content="([^"]+)"/)
+                || html.match(/name="csrf_token"[^>]*value="([^"]+)"/);
+            if (m && m[1]) {
+                document.querySelector('meta[name="csrf-token"]')?.setAttribute('content', m[1]);
+                return m[1];
+            }
+        } catch (e) { /* fall through */ }
+        return null;
+    }
+
     async _saveDisplayOutput() {
         const preset = this.elements.displayModeSelect?.value || 'auto';
         const connector = this.elements.displayConnectorSelect?.value || '';
 
-        const response = await fetch('/api/settings/display/apply', {
+        const post = (token) => fetch('/api/settings/display/apply', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRFToken': getCSRFToken()
+                'X-CSRFToken': token
             },
             body: JSON.stringify({ preset, connector, reboot: true })
         });
+
+        let response = await post(getCSRFToken());
+        if (response.status === 403) {
+            const fresh = await this._refreshCsrfToken();
+            if (fresh) response = await post(fresh);
+        }
 
         const result = await response.json().catch(() => ({}));
         if (!response.ok || !result.success) {
