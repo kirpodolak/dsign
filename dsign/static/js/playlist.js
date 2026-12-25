@@ -225,6 +225,8 @@ export class PlaylistManager {
         this.airplaySummary = document.getElementById('airplay-summary');
         this.airplaySummaryText = document.getElementById('airplay-summary-text');
         this.airplayEditBtn = document.getElementById('airplay-edit-btn');
+        this.airplayHero = document.getElementById('airplay-hero');
+        this.airplayHeroMeta = document.getElementById('airplay-hero-meta');
         this.airplayToggleBtn?.addEventListener('click', () => this._toggleAirplay().catch(() => {}));
         this.airplayApplyBtn?.addEventListener('click', () => this._applyAirplay().catch(() => {}));
         this.airplayCancelBtn?.addEventListener('click', () => this._cancelAirplaySetup());
@@ -742,6 +744,16 @@ export class PlaylistManager {
         if (this.airplaySummary) {
             this.airplaySummary.hidden = !showSummary;
             this.airplaySummary.style.display = showSummary ? '' : 'none';
+        }
+        const showHero = active || setup;
+        if (this.airplayHero) {
+            this.airplayHero.hidden = !showHero;
+            this.airplayHero.style.display = showHero ? '' : 'none';
+        }
+        if (this.airplayHeroMeta) {
+            const heroName = (this.airplayNameInput?.value || '').trim() || this._airplayLabel || '—';
+            const heroPin = (this.airplayPinInput?.value || '').trim();
+            this.airplayHeroMeta.textContent = `${t('airplay_receiver_active', lang)} · ${heroName}${heroPin ? ` · PIN ${heroPin}` : ''}`;
         }
         if (this.airplaySummaryText) {
             const name = (this.airplayNameInput?.value || '').trim() || this._airplayLabel || '—';

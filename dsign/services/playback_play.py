@@ -15,6 +15,39 @@ if TYPE_CHECKING:
     from .playlist_management import PlaylistManager
 
 
+_AIRPLAY_STUB_HTML = """<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>AirPlay</title>
+<style>
+  html, body {{ margin:0; height:100%; background:#000; color:#fff;
+    font-family:'DejaVu Sans', system-ui, sans-serif;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:26px; text-align:center; user-select:none; cursor:none; }}
+  .glyph {{ width:230px; height:230px; }}
+  .brand {{ font-size:54px; font-weight:600; }}
+  .hint {{ font-size:30px; color:#9aa0a6; }}
+  .name {{ font-size:78px; font-weight:700; margin-top:20px; }}
+  .pin {{ font-size:50px; color:#e8eaed; }}
+  .pin b {{ color:#fff; letter-spacing:16px; font-weight:700; }}
+</style>
+</head>
+<body>
+<svg class="glyph" viewBox="0 0 200 200" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round">
+  <path d="M54 138 A 50 50 0 0 1 146 138"/>
+  <path d="M34 156 A 74 74 0 0 1 166 156"/>
+  <path d="M76 168 L124 168 L100 118 Z" fill="#fff" stroke="none"/>
+</svg>
+<div class="brand">AirPlay</div>
+<div class="hint">Приёмник активен</div>
+<div class="name">{name}</div>
+<div class="pin">PIN для подключения: <b>{pin}</b></div>
+</body>
+</html>
+"""
+
+
 class PlaybackPlayRunner:
     """Resolves playlist items, picks playback mode, starts engine thread."""
 
@@ -122,15 +155,35 @@ class PlaybackPlayRunner:
             extra={"playlist_id": pid, "airplay_name": name},
         )
 
-        # Free the screen: halt mpv content and show the idle stub underneath.
+        # Free the screen: halt mpv content, then show a dedicated AirPlay
+        # stub (black screen with receiver name + PIN) via the web viewer
+        # kiosk; fall back to the plain idle logo if the kiosk cannot start.
         try:
             pm._mpv_manager._send_command({"command": ["stop"]}, timeout=3.0, max_attempts=1)
         except Exception:
             pass
+        stub_shown = False
         try:
-            pm._logo_manager.display_idle_logo()
+            import html as _html
+
+            stub_path = Path("/run/dsign/airplay-stub.html")
+            stub_path.write_text(
+                _AIRPLAY_STUB_HTML.format(
+                    name=_html.escape(name),
+                    pin=_html.escape(pin or "----"),
+                ),
+                encoding="utf-8",
+            )
+            viewer = getattr(pm, "_web_viewer", None)
+            if viewer is not None and viewer.start(f"file://{stub_path}"):
+                stub_shown = True
         except Exception:
-            pass
+            stub_shown = False
+        if not stub_shown:
+            try:
+                pm._logo_manager.display_idle_logo()
+            except Exception:
+                pass
 
         env = dict(os.environ)
         try:
@@ -188,6 +241,10 @@ class PlaybackPlayRunner:
             rc = 1
         finally:
             pm._active_playlist_id = None
+            try:
+                pm._web_viewer.stop()
+            except Exception:
+                pass
         if rc != 0:
             # Best-effort: fall back to idle so the UI doesn't show a dead session.
             try:
