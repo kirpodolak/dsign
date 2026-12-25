@@ -6,12 +6,12 @@
     </linearGradient>
   </defs>
   <rect width="400" height="225" fill="url(#bgw)"/>
-  <g fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round">
-    <rect x="118" y="55" width="164" height="100" rx="10"/>
-    <path d="M160 170 L240 170"/>
-    <path d="M200 155 L200 170"/>
-    <path d="M168 88 A 26 26 0 0 1 216 88" stroke-width="7"/>
-    <path d="M157 76 A 41 41 0 0 1 227 76" stroke-width="7"/>
+  <!-- window: four panes with the classic perspective skew -->
+  <g fill="#ffffff">
+    <path d="M148 62 h46 v44 h-46 z"/>
+    <path d="M202 58 h46 v44 h-46 z"/>
+    <path d="M148 112 h46 v44 h-46 z"/>
+    <path d="M202 108 h46 v44 h-46 z"/>
   </g>
-  <text x="200" y="206" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="26" font-weight="600" fill="#ffffff" letter-spacing="1">WinCast</text>
+  <text x="200" y="204" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="26" font-weight="600" fill="#ffffff" letter-spacing="1">WinCast</text>
 </svg>

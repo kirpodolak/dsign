@@ -6,10 +6,19 @@
     </linearGradient>
   </defs>
   <rect width="400" height="225" fill="url(#bg)"/>
-  <g fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round">
-    <path d="M156 108 A 44 44 0 0 1 244 108"/>
-    <path d="M172 104 A 28 28 0 0 1 228 104"/>
-  </g>
-  <path d="M177 120 L223 120 L200 84 Z" fill="#ffffff"/>
-  <text x="200" y="180" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="30" font-weight="600" fill="#ffffff" letter-spacing="1">AirPlay</text>
+  <!-- apple body -->
+  <path fill="#ffffff" d="M200 84
+    c-7 -7 -18 -10 -28 -7
+    c-23 7 -35 29 -31 55
+    c4 29 21 46 31 46
+    c7 0 9 -5 15 -5
+    c6 0 8 5 15 5
+    c10 0 27 -17 31 -46
+    c4 -26 -8 -48 -31 -55
+    c-10 -3 -21 0 -28 7 z"/>
+  <!-- bite (background-coloured notch on the right edge) -->
+  <circle cx="226" cy="106" r="12" fill="url(#bg)"/>
+  <!-- leaf -->
+  <path fill="#ffffff" d="M206 76 q8 -18 28 -20 q-2 20 -24 24 z"/>
+  <text x="200" y="204" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="26" font-weight="600" fill="#ffffff" letter-spacing="1">AirPlay</text>
 </svg>
