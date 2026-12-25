@@ -263,27 +263,48 @@ class PlaybackPlayRunner:
         if pin:
             cmd += ["-pin", pin]
 
-        def _ensure_fullscreen() -> None:
+        def _ensure_fullscreen(proc_ref) -> None:
             # uxplay's own -fs request is not honored on this labwc/Wayland
-            # stack — the window opens floating and off-center. Drive it to
-            # fullscreen via wlrctl for a while after each spawn.
+            # stack — the video window opens tiny/floating over the AirPlay
+            # stub, and the scaled-down picture looks like a "blurry frame".
+            # Watch for the window to appear and fullscreen it once per
+            # appearance, for as long as this uxplay instance lives.
             wlrctl_env = {
                 "WAYLAND_DISPLAY": env.get("WAYLAND_DISPLAY", "wayland-0"),
                 "XDG_RUNTIME_DIR": env.get("XDG_RUNTIME_DIR", ""),
                 "PATH": env.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
             }
-            for _ in range(8):
-                time.sleep(2.0)
+
+            def _toplevel_list() -> str:
                 try:
-                    subprocess.run(
-                        ["wlrctl", "toplevel", "fullscreen", "app_id:uxplay"],
+                    out = subprocess.run(
+                        ["wlrctl", "toplevel", "list"],
                         env=wlrctl_env,
                         timeout=3.0,
-                        stdout=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE,
                         stderr=subprocess.DEVNULL,
+                        universal_newlines=True,
                     )
+                    return out.stdout or ""
                 except Exception:
-                    pass
+                    return ""
+
+            seen = False
+            while proc_ref.poll() is None and not pm._stop_event.is_set():
+                present = "uxplay" in _toplevel_list()
+                if present and not seen:
+                    try:
+                        subprocess.run(
+                            ["wlrctl", "toplevel", "fullscreen", "app_id:uxplay"],
+                            env=wlrctl_env,
+                            timeout=3.0,
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                        )
+                    except Exception:
+                        pass
+                seen = present
+                time.sleep(2.0)
 
         rc = 0
         try:
@@ -296,7 +317,7 @@ class PlaybackPlayRunner:
                     stderr=subprocess.DEVNULL,
                     env=env,
                 )
-                Thread(target=_ensure_fullscreen, daemon=True).start()
+                Thread(target=_ensure_fullscreen, args=(proc,), daemon=True).start()
                 pm._active_playlist_id = pid
                 while proc.poll() is None:
                     if pm._stop_event.wait(1.0) or _superseded():
