@@ -7,7 +7,7 @@ import re
 import subprocess
 import traceback
 from pathlib import Path
-from threading import Lock, Thread
+from threading import Lock, Thread, current_thread
 from typing import Any, Dict, List, Optional, TYPE_CHECKING
 
 from .playback_constants import PlaybackConstants
@@ -57,6 +57,7 @@ class PlaybackPlayRunner:
         # Serializes airplay receiver sessions: two uxplay instances with the
         # same DeviceID cause an mDNS NameConflict that kills the newcomer.
         self._airplay_session_lock = Lock()
+        self._airplay_session_thread: Optional[Thread] = None
 
     def _run_airplay_mode(
         self,
@@ -73,10 +74,20 @@ class PlaybackPlayRunner:
         except Exception:
             acquired = False
         if not acquired:
+            # A receiver session is already running (that is why the lock is
+            # held) — the requested state is already true. Report success so
+            # the caller does not roll back the status of the live session.
+            holder = self._airplay_session_thread
+            if holder is not None and holder.is_alive():
+                self._pm.logger.info(
+                    "AirPlay: receiver session already running; play is a no-op"
+                )
+                return True
             self._pm.logger.error(
                 "AirPlay: previous receiver session did not release in time"
             )
             return False
+        self._airplay_session_thread = current_thread()
         try:
             return self._run_airplay_session(
                 playlist_row,
@@ -85,6 +96,7 @@ class PlaybackPlayRunner:
                 rule_id=rule_id,
             )
         finally:
+            self._airplay_session_thread = None
             try:
                 lock.release()
             except Exception:
