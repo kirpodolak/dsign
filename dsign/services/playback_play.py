@@ -262,7 +262,10 @@ class PlaybackPlayRunner:
         # -vs waylandsink: glimagesink renders the stream as a small centered
         # island with transparency around it on this stack; waylandsink fills
         # the (fullscreen) window instead.
-        cmd = ["uxplay", "-n", name, "-nh", "-fs", "-vs", "waylandsink"]
+        # -h265: let clients send HEVC — roughly half the bitrate of h264 for
+        # the same quality; on a jittery Wi-Fi path the lighter stream keeps
+        # flowing where h264 stalls and freezes.
+        cmd = ["uxplay", "-n", name, "-nh", "-fs", "-vs", "waylandsink", "-h265"]
         if pin:
             cmd += ["-pin", pin]
         # Route AirPlay audio to the same ALSA output the player is
