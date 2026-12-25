@@ -46,6 +46,13 @@
   var err = document.getElementById('err');
   var pc = null;
   var pendingIce = [];
+  var ICE_SERVERS = [];
+  try {
+    var tu = {{ turn_user | tojson }}, tp = {{ turn_pass | tojson }}, th = {{ turn_host | tojson }};
+    if (tu && tp && th) {
+      ICE_SERVERS = [{ urls: ['turn:' + th + ':3478?transport=udp', 'turn:' + th + ':3478?transport=tcp'], username: tu, credential: tp }];
+    }
+  } catch (e) {}
 
   function showError(msg) { err.textContent = msg; err.style.display = 'block'; }
   function showVideo() { stub.style.display = 'none'; video.style.display = 'block'; }
@@ -59,7 +66,7 @@
   socket.on('cast_offer', async function (d) {
     try {
       if (pc) { pc.close(); }
-      pc = new RTCPeerConnection({ iceServers: [] });
+      pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
       pc.ontrack = function (e) {
         window.__trackCount = (window.__trackCount || 0) + 1;
         window.__trackReady = e.track ? e.track.readyState : '-';

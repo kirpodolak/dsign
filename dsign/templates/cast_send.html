@@ -51,6 +51,14 @@
   var stopBtn = document.getElementById('stop');
   var statusEl = document.getElementById('status');
   var socket = null, pc = null, stream = null, active = false, pendingIce = [];
+  var ICE_SERVERS = [];
+  try {
+    var tu = {{ turn_user | tojson }}, tp = {{ turn_pass | tojson }};
+    if (tu && tp) {
+      var host = location.hostname;
+      ICE_SERVERS = [{ urls: ['turn:' + host + ':3478?transport=udp', 'turn:' + host + ':3478?transport=tcp'], username: tu, credential: tp }];
+    }
+  } catch (e) {}
 
   // Linkable flow: /cast/send?pin=5678&autostart=1 (QR codes etc).
   try {
@@ -119,7 +127,7 @@
       } catch (e) { status('Доступ к экрану не выдан', 'bad'); cleanup(); startBtn.disabled = false; return; }
       stream.getVideoTracks()[0].addEventListener('ended', function () { status('Трансляция остановлена'); cleanup(); });
 
-      pc = new RTCPeerConnection({ iceServers: [] });
+      pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
       pc.onicecandidate = function (e) { socket.emit('cast_ice', { candidate: e.candidate }); };
       pc.onconnectionstatechange = function () {
         if (pc && (pc.connectionState === 'failed' || pc.connectionState === 'disconnected')) { status('Связь прервана', 'bad'); cleanup(); startBtn.disabled = false; }

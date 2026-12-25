@@ -54,12 +54,33 @@ apt-get install -y -qq \
   mesa-vulkan-drivers vulkan-tools \
   va-driver-all \
   uxplay avahi-daemon \
+  coturn \
   gstreamer1.0-alsa \
   gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
   gstreamer1.0-plugins-ugly gstreamer1.0-libav
 
 # AirPlay (UxPlay) advertises the receiver over mDNS — avahi must be running.
 systemctl enable --now avahi-daemon >/dev/null 2>&1 || warn "avahi-daemon enable failed (AirPlay discovery may not work)"
+
+# TURN relay for the wireless-screen feature: Chrome hides host IPs behind
+# mDNS (.local) names, which this LAN cannot resolve across segments — the
+# cast pages therefore also get relay candidates through this coturn.
+if [ ! -f /var/lib/dsign/config/turn.env ]; then
+  TURN_PASS="$(openssl rand -hex 12)"
+  printf 'DSIGN_TURN_USER=dsign\nDSIGN_TURN_PASS=%s\n' "$TURN_PASS" > /var/lib/dsign/config/turn.env
+  chmod 600 /var/lib/dsign/config/turn.env
+  cat > /etc/turnserver.conf <<EOF
+listening-port=3478
+fingerprint
+lt-cred-mech
+user=dsign:${TURN_PASS}
+realm=dsign
+log-file=/var/log/turnserver.log
+min-port=40000
+max-port=41000
+EOF
+fi
+systemctl enable --now coturn >/dev/null 2>&1 || warn "coturn enable failed (wincast may not cross network segments)"
 
 # Intel Quick Sync (VA-API) driver — package name differs across Ubuntu releases.
 if apt-cache show intel-media-va-driver >/dev/null 2>&1; then

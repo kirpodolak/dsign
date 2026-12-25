@@ -10,6 +10,21 @@ from dsign.models import Playlist, PlaybackProfile, PlaylistProfileAssignment
 
 def init_main_routes(main_bp: Blueprint, settings_service: SettingsService):
 
+    def _cast_turn() -> dict:
+        """TURN credentials for the wincast pages (coturn on the box)."""
+        cfg = {}
+        try:
+            from pathlib import Path
+            env = Path("/var/lib/dsign/config/turn.env")
+            for line in env.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, _, v = line.partition("=")
+                    cfg[k.strip()] = v.strip().strip('"').strip("'")
+        except OSError:
+            pass
+        return cfg
+
     @main_bp.after_request
     def _no_cache_html(response):
         # HTML pages must always be revalidated so UI updates (templates,
@@ -129,12 +144,21 @@ def init_main_routes(main_bp: Blueprint, settings_service: SettingsService):
             token=str(request.args.get('token') or ''),
             name=str(request.args.get('name') or '')[:120],
             hint_host=hint_host,
+            turn_host=hint_host,
+            turn_user=_cast_turn().get('DSIGN_TURN_USER', ''),
+            turn_pass=_cast_turn().get('DSIGN_TURN_PASS', ''),
             timestamp=int(time.time()),
         )
 
     @main_bp.route('/cast/send')
     def cast_send():
-        return render_template('cast_send.html', timestamp=int(time.time()))
+        turn = _cast_turn()
+        return render_template(
+            'cast_send.html',
+            turn_user=turn.get('DSIGN_TURN_USER', ''),
+            turn_pass=turn.get('DSIGN_TURN_PASS', ''),
+            timestamp=int(time.time()),
+        )
 
     @main_bp.route('/cast/debug')
     def cast_debug():
