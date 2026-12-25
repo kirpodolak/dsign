@@ -63,7 +63,11 @@
       pc.ontrack = function (e) {
         window.__trackCount = (window.__trackCount || 0) + 1;
         window.__trackReady = e.track ? e.track.readyState : '-';
-        video.srcObject = e.streams[0];
+        // e.streams[0] can be an empty reconstructed stream (msid mismatch
+        // across implementations) — always build the stream from the track.
+        var stream = (e.streams && e.streams[0] && e.streams[0].getTracks().length)
+          ? e.streams[0] : new MediaStream([e.track]);
+        video.srcObject = stream;
         showVideo();
         video.play().catch(function () {});
       };
