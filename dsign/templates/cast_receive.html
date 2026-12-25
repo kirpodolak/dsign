@@ -45,6 +45,7 @@
   var stub = document.getElementById('stub');
   var err = document.getElementById('err');
   var pc = null;
+  var pendingIce = [];
 
   function showError(msg) { err.textContent = msg; err.style.display = 'block'; }
   function showVideo() { stub.style.display = 'none'; video.style.display = 'block'; }
@@ -74,13 +75,22 @@
       await pc.setRemoteDescription({ type: 'offer', sdp: d.sdp });
       var answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
+      // Flush candidates that arrived before the remote description was set
+      // (trickling race — dropping them leaves ICE with nothing to check).
+      while (pendingIce.length) {
+        var c = pendingIce.shift();
+        if (c) { try { await pc.addIceCandidate(c); window.__iceOk = (window.__iceOk || 0) + 1; } catch (e) { window.__iceErr = String(e && e.message || e).slice(0, 120); } }
+      }
       socket.emit('cast_answer', { sdp: answer.sdp });
       window.__lastErr = '';
     } catch (e) { window.__lastErr = String(e && e.message || e).slice(0, 120); showError('Ошибка WebRTC'); }
   });
 
   socket.on('cast_ice', async function (d) {
-    try { if (pc && d.candidate) { await pc.addIceCandidate(d.candidate); window.__iceOk = (window.__iceOk || 0) + 1; } }
+    // Queue until the remote description is in place (trickling race).
+    if (!pc || !pc.remoteDescription) { pendingIce.push(d.candidate || null); return; }
+    if (!d.candidate) return;
+    try { await pc.addIceCandidate(d.candidate); window.__iceOk = (window.__iceOk || 0) + 1; }
     catch (e) { window.__iceErr = String(e && e.message || e).slice(0, 120); }
   });
   socket.on('cast_sender_left', function () { showStub(); });

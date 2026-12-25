@@ -50,12 +50,13 @@
   var startBtn = document.getElementById('start');
   var stopBtn = document.getElementById('stop');
   var statusEl = document.getElementById('status');
-  var socket = null, pc = null, stream = null, active = false;
+  var socket = null, pc = null, stream = null, active = false, pendingIce = [];
 
   function status(msg, cls) { statusEl.textContent = msg; statusEl.className = cls || ''; }
 
   function cleanup() {
     active = false;
+    pendingIce = [];
     if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
     if (pc) { pc.close(); pc = null; }
     if (socket) { socket.disconnect(); socket = null; }
@@ -82,11 +83,23 @@
     socket.on('cast_receiver_left', function () { status('Приёмник отключился', 'bad'); cleanup(); startBtn.disabled = false; });
 
     socket.on('cast_answer', async function (d) {
-      try { window.__ansCount = (window.__ansCount || 0) + 1; await pc.setRemoteDescription({ type: 'answer', sdp: d.sdp }); status('Трансляция идёт', 'ok'); }
+      try {
+        window.__ansCount = (window.__ansCount || 0) + 1;
+        await pc.setRemoteDescription({ type: 'answer', sdp: d.sdp });
+        // Flush candidates that arrived before the answer (trickling race).
+        while (pendingIce.length) {
+          var c = pendingIce.shift();
+          if (c) { try { await pc.addIceCandidate(c); window.__iceOk = (window.__iceOk || 0) + 1; } catch (e2) { window.__iceErr = String(e2 && e2.message || e2).slice(0, 120); } }
+        }
+        status('Трансляция идёт', 'ok');
+      }
       catch (e) { status('Ошибка согласования', 'bad'); }
     });
     socket.on('cast_ice', async function (d) {
-      try { if (pc && d.candidate) { await pc.addIceCandidate(d.candidate); window.__iceOk = (window.__iceOk || 0) + 1; } }
+      // Queue until the remote description is in place (trickling race).
+      if (!pc || !pc.remoteDescription) { pendingIce.push(d.candidate || null); return; }
+      if (!d.candidate) return;
+      try { await pc.addIceCandidate(d.candidate); window.__iceOk = (window.__iceOk || 0) + 1; }
       catch (e) { window.__iceErr = String(e && e.message || e).slice(0, 120); }
     });
 
