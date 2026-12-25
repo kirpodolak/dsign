@@ -205,14 +205,15 @@ class PlaybackPlayRunner:
             cmd += ["-pin", pin]
 
         rc = 0
+        dbg_log = open("/tmp/uxplay-debug.log", "a", buffering=1)
         try:
             while not _superseded():
                 if pm._stop_event.is_set():
                     break
                 proc = subprocess.Popen(
                     cmd,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
+                    stdout=dbg_log,
+                    stderr=dbg_log,
                     env=env,
                 )
                 pm._active_playlist_id = pid
