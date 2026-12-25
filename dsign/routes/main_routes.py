@@ -148,6 +148,11 @@ def init_main_routes(main_bp: Blueprint, settings_service: SettingsService):
             return jsonify({"success": True})
         return jsonify(CAST_DEBUG)
 
+    # Beacon endpoint: the cast pages are public (kiosk has no session) and
+    # the data is LAN-diagnostic only — exempt from CSRF.
+    from dsign.extensions import csrf as _csrf
+    _csrf.exempt(cast_debug)
+
     @main_bp.route('/playlist/<int:playlist_id>')
     @login_required
     def edit_playlist(playlist_id):
