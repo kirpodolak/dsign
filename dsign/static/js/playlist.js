@@ -214,12 +214,21 @@ export class PlaylistManager {
             });
         }
 
-        // AirPlay mode: toggle + settings panel.
+        // AirPlay mode: the settings panel opens only from the toggle button;
+        // the active receiver shows a compact summary line instead of fields.
         this.airplayToggleBtn = document.getElementById('airplay-toggle-btn');
         this.airplayPanel = document.getElementById('airplay-panel');
         this.airplayNameInput = document.getElementById('airplay-name');
         this.airplayPinInput = document.getElementById('airplay-pin');
+        this.airplayApplyBtn = document.getElementById('airplay-apply-btn');
+        this.airplayCancelBtn = document.getElementById('airplay-cancel-btn');
+        this.airplaySummary = document.getElementById('airplay-summary');
+        this.airplaySummaryText = document.getElementById('airplay-summary-text');
+        this.airplayEditBtn = document.getElementById('airplay-edit-btn');
         this.airplayToggleBtn?.addEventListener('click', () => this._toggleAirplay().catch(() => {}));
+        this.airplayApplyBtn?.addEventListener('click', () => this._applyAirplay().catch(() => {}));
+        this.airplayCancelBtn?.addEventListener('click', () => this._cancelAirplaySetup());
+        this.airplayEditBtn?.addEventListener('click', () => this._openAirplaySetup());
         this._loadAirplayMode().catch(() => {});
 
         if (this.exportBtn) {
@@ -703,40 +712,104 @@ export class PlaylistManager {
             });
             const data = await res.json().catch(() => ({}));
             if (!data.success) return;
-            this._airplayKind = data.kind === 'airplay' ? 'airplay' : 'media';
-            if (this.airplayNameInput && !this.airplayNameInput.value) {
-                this.airplayNameInput.value = data.airplay_name || data.player_label || '';
+            this._airplayActive = data.kind === 'airplay';
+            this._airplaySetupOpen = false;
+            this._airplayName = (data.airplay_name || '').trim();
+            this._airplayPin = (data.airplay_pin || '').trim();
+            this._airplayLabel = (data.player_label || '').trim();
+            if (this.airplayNameInput) {
+                this.airplayNameInput.value = this._airplayName || this._airplayLabel || '';
             }
-            if (this.airplayPinInput && !this.airplayPinInput.value) {
-                this.airplayPinInput.value = data.airplay_pin || '';
+            if (this.airplayPinInput) {
+                this.airplayPinInput.value = this._airplayPin;
             }
             this._applyAirplayView();
         } catch (e) { /* keep the media view */ }
     }
 
     _applyAirplayView() {
-        const isAp = this._airplayKind === 'airplay';
-        if (this.airplayPanel) this.airplayPanel.hidden = !isAp;
+        const lang = getUiLang();
+        const active = this._airplayActive === true;
+        const setup = this._airplaySetupOpen === true;
+        if (this.airplayPanel) this.airplayPanel.hidden = !setup;
+        if (this.airplaySummary) this.airplaySummary.hidden = !(active && !setup);
+        if (this.airplaySummaryText) {
+            const name = (this.airplayNameInput?.value || '').trim() || this._airplayLabel || '—';
+            const pin = (this.airplayPinInput?.value || '').trim();
+            this.airplaySummaryText.textContent = `${t('airplay_summary_prefix', lang)}: ${name}${pin ? ` · PIN ${pin}` : ''}`;
+        }
+        if (this.airplayApplyBtn) {
+            this.airplayApplyBtn.textContent = active ? t('airplay_save', lang) : t('airplay_enable', lang);
+        }
         const tableScroll = document.querySelector('.playlist-table-scroll');
-        if (tableScroll) tableScroll.style.display = isAp ? 'none' : '';
-        if (this.addMediaBtn) this.addMediaBtn.style.display = isAp ? 'none' : '';
+        const hideTable = active || setup;
+        if (tableScroll) tableScroll.style.display = hideTable ? 'none' : '';
+        if (this.addMediaBtn) this.addMediaBtn.style.display = hideTable ? 'none' : '';
         const empty = document.getElementById('empty-playlist-message');
-        if (empty) empty.style.display = 'none';
-        if (this.airplayToggleBtn) this.airplayToggleBtn.classList.toggle('is-active', isAp);
+        if (empty) empty.style.display = hideTable ? 'none' : '';
+        if (this.airplayToggleBtn) this.airplayToggleBtn.classList.toggle('is-active', active && !setup);
+    }
+
+    _openAirplaySetup() {
+        if (this.airplayNameInput && !this.airplayNameInput.value) {
+            this.airplayNameInput.value = this._airplayName || this._airplayLabel || '';
+        }
+        if (this.airplayPinInput && !this.airplayPinInput.value) {
+            this.airplayPinInput.value = this._airplayPin || '';
+        }
+        this._airplaySetupOpen = true;
+        this._applyAirplayView();
+        this.airplayNameInput?.focus();
+    }
+
+    _cancelAirplaySetup() {
+        if (this.airplayNameInput) this.airplayNameInput.value = this._airplayName || this._airplayLabel || '';
+        if (this.airplayPinInput) this.airplayPinInput.value = this._airplayPin || '';
+        this._airplaySetupOpen = false;
+        this._applyAirplayView();
     }
 
     async _toggleAirplay() {
+        if (this._airplaySetupOpen) {
+            this._cancelAirplaySetup();
+            return;
+        }
+        if (!this._airplayActive) {
+            this._openAirplaySetup();
+            return;
+        }
         const lang = getUiLang();
-        const enabling = this._airplayKind !== 'airplay';
-        const payload = { enabled: enabling };
-        if (enabling) {
-            payload.airplay_name = (this.airplayNameInput?.value || '').trim();
-            payload.airplay_pin = (this.airplayPinInput?.value || '').trim();
-            if (!/^\d{4}$/.test(payload.airplay_pin)) {
-                this.ui.showAlert(t('airplay_pin_invalid', lang), 'error');
-                this.airplayPinInput?.focus();
-                return;
-            }
+        const res = await fetch(`/api/playlists/${this.playlistId}/airplay`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCSRFToken(),
+            },
+            credentials: 'include',
+            body: JSON.stringify({ enabled: false }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+            this.ui.showAlert(data.error || 'AirPlay update failed', 'error');
+            return;
+        }
+        this._airplayActive = false;
+        this._airplaySetupOpen = false;
+        this._applyAirplayView();
+        this.ui.showAlert(t('airplay_disabled', lang), 'success');
+    }
+
+    async _applyAirplay() {
+        const lang = getUiLang();
+        const payload = {
+            enabled: true,
+            airplay_name: (this.airplayNameInput?.value || '').trim(),
+            airplay_pin: (this.airplayPinInput?.value || '').trim(),
+        };
+        if (!/^\d{4}$/.test(payload.airplay_pin)) {
+            this.ui.showAlert(t('airplay_pin_invalid', lang), 'error');
+            this.airplayPinInput?.focus();
+            return;
         }
         const res = await fetch(`/api/playlists/${this.playlistId}/airplay`, {
             method: 'POST',
@@ -752,12 +825,12 @@ export class PlaylistManager {
             this.ui.showAlert(data.error || 'AirPlay update failed', 'error');
             return;
         }
-        this._airplayKind = data.kind === 'airplay' ? 'airplay' : 'media';
+        this._airplayActive = true;
+        this._airplaySetupOpen = false;
+        this._airplayName = payload.airplay_name;
+        this._airplayPin = payload.airplay_pin;
         this._applyAirplayView();
-        this.ui.showAlert(
-            this._airplayKind === 'airplay' ? t('airplay_enabled', lang) : t('airplay_disabled', lang),
-            'success',
-        );
+        this.ui.showAlert(t('airplay_enabled', lang), 'success');
     }
 
     // Сохранение плейлиста с генерацией M3U
@@ -767,7 +840,7 @@ export class PlaylistManager {
             return;
         }
 
-        if (this._airplayKind === 'airplay') {
+        if (this._airplayActive === true) {
             const lang = getUiLang();
             const payload = {
                 enabled: true,

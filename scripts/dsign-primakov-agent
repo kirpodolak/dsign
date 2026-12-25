@@ -565,6 +565,7 @@ def main() -> int:
                 syncer.rename_playlist(device, playlist_name)
 
                 revision_changed = revision != device.get("applied_revision")
+                take_screen = False
                 if revision_changed:
                     # A fresh assignment from the console is an explicit order:
                     # sync the playlist and take the screen, ending any local
@@ -573,23 +574,30 @@ def main() -> int:
                     try:
                         device["descriptor"] = syncer.apply_assignment(console, device, state)
                         device["applied_revision"] = revision
+                        take_screen = True
                     except Exception as e:
                         log(f"sync error: {e}")
 
-                if not managed_playing and not revision_changed:
-                    ds_state = str(ds_status.get("status") or "")
-                    if ds_state != "playing":
-                        # Nothing on air (operator pressed return-to-schedule
-                        # or stop): hand the screen back to the console.
-                        local.post("/api/playback/play", {"playlist_id": int(pid), "resume": False})
-                        log("console-held but idle; resumed managed playlist")
-                        time.sleep(3)
-                        ds_status = local.get("/api/playback/status").get("status") or {}
-                        managed_playing = str(ds_status.get("playlist_id")) == str(managed_pid or pid) and str(ds_status.get("status")) == "playing"
-                    # else: something else is playing — a conscious local
-                    # override. Respect it and only report (see below).
+                if take_screen and not managed_playing:
+                    # The console changed the assignment: that is its explicit
+                    # take-back of the screen — start the managed content even
+                    # if a local stop/override was active.
+                    local.post("/api/playback/play", {"playlist_id": int(pid), "resume": False})
+                    log("assignment changed; playing managed playlist")
+                    time.sleep(3)
+                    ds_status = local.get("/api/playback/status").get("status") or {}
+                    managed_playing = (
+                        str(ds_status.get("playlist_id")) == str(managed_pid or pid)
+                        and str(ds_status.get("status")) == "playing"
+                    )
 
-                override = not managed_playing and str(ds_status.get("status")) == "playing"
+                # A local stop (idle screen) or local playback is a conscious
+                # operator override: keep the screen local and report it.
+                # Never auto-resume the managed playlist — the console takes
+                # the screen back by changing the assignment (see above) or
+                # the operator by playing the managed playlist manually.
+
+                override = not managed_playing
                 if override != bool(device.get("override")):
                     device["override"] = override
                     save_device(device)

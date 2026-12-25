@@ -1200,3 +1200,31 @@ body.pl-add-modal--open {
         max-width: 100%;
     }
 }
+
+.airplay-panel__actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 4px;
+}
+
+.airplay-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    margin-bottom: 4px;
+    background: var(--ds-accent-weak, rgba(74, 107, 255, 0.12));
+    border: 1px solid var(--ds-accent-border, rgba(74, 107, 255, 0.35));
+    border-radius: 12px;
+}
+
+.airplay-summary__text {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-primary, #0f172a);
+}
+
+.airplay-summary__edit {
+    flex-shrink: 0;
+}

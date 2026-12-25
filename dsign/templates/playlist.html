@@ -20,7 +20,7 @@
 
         <div id="airplay-panel" class="airplay-panel" hidden>
             <div class="airplay-panel__row">
-                <label class="airplay-panel__label" for="airplay-name" data-i18n="airplay_name">Имя устройства AirPlay</label>
+                <label class="airplay-panel__label" for="airplay-name" data-i18n="airplay_name">Имя устройства</label>
                 <input type="text" id="airplay-name" class="airplay-panel__input" maxlength="120" autocomplete="off">
             </div>
             <div class="airplay-panel__row">
@@ -29,6 +29,15 @@
                        inputmode="numeric" pattern="\d{4}" maxlength="4" autocomplete="off">
             </div>
             <p class="airplay-panel__hint" data-i18n="airplay_hint">При воспроизведении этого плейлиста приставка станет приёмником AirPlay: выберите её с iPhone/Mac по этому имени и введите PIN. Остановка плейлиста выключает приёмник.</p>
+            <div class="airplay-panel__actions">
+                <button type="button" id="airplay-apply-btn" class="btn btn-primary airplay-panel__apply" data-i18n="airplay_enable">Включить приёмник</button>
+                <button type="button" id="airplay-cancel-btn" class="btn secondary airplay-panel__cancel" data-i18n="airplay_cancel">Отмена</button>
+            </div>
+        </div>
+
+        <div id="airplay-summary" class="airplay-summary" hidden>
+            <span class="airplay-summary__text" id="airplay-summary-text"></span>
+            <button type="button" id="airplay-edit-btn" class="btn secondary airplay-summary__edit" data-i18n="airplay_edit">Изменить</button>
         </div>
 
         <div class="playlist-table-scroll">
