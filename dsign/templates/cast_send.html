@@ -125,6 +125,9 @@
       try {
         stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
       } catch (e) { status('Доступ к экрану не выдан', 'bad'); cleanup(); startBtn.disabled = false; return; }
+      if (!stream.getAudioTracks().length) {
+        status('Внимание: звук не передаётся — в диалоге выбора экрана включите «Совместно использовать звук» (для «Всего экрана»)', 'bad');
+      }
       stream.getVideoTracks()[0].addEventListener('ended', function () { status('Трансляция остановлена'); cleanup(); });
 
       pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
