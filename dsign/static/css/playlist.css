@@ -1228,3 +1228,9 @@ body.pl-add-modal--open {
 .airplay-summary__edit {
     flex-shrink: 0;
 }
+
+/* display:flex above would beat the [hidden] UA rule — keep hidden hidden. */
+.airplay-panel[hidden],
+.airplay-summary[hidden] {
+    display: none;
+}

@@ -499,7 +499,10 @@ export class PlaylistManager {
 
         if (!files || files.length === 0) {
             this.fileListEl.innerHTML = '';
-            if (this.emptyMessage) this.emptyMessage.style.display = 'block';
+            if (this.emptyMessage && !this._airplayActive && !this._airplaySetupOpen) {
+                this.emptyMessage.style.display = 'block';
+            }
+            this._applyAirplayView();
             return;
         }
 
@@ -731,8 +734,15 @@ export class PlaylistManager {
         const lang = getUiLang();
         const active = this._airplayActive === true;
         const setup = this._airplaySetupOpen === true;
-        if (this.airplayPanel) this.airplayPanel.hidden = !setup;
-        if (this.airplaySummary) this.airplaySummary.hidden = !(active && !setup);
+        if (this.airplayPanel) {
+            this.airplayPanel.hidden = !setup;
+            this.airplayPanel.style.display = setup ? '' : 'none';
+        }
+        const showSummary = active && !setup;
+        if (this.airplaySummary) {
+            this.airplaySummary.hidden = !showSummary;
+            this.airplaySummary.style.display = showSummary ? '' : 'none';
+        }
         if (this.airplaySummaryText) {
             const name = (this.airplayNameInput?.value || '').trim() || this._airplayLabel || '—';
             const pin = (this.airplayPinInput?.value || '').trim();
