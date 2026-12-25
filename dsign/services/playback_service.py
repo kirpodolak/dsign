@@ -591,6 +591,24 @@ class PlaybackService:
                 db_status = str(snap.get("db_status") or "").lower()
                 thread_alive = bool(snap.get("thread_alive"))
 
+                # AirPlay receiver session: mpv is idle by design while the
+                # kiosk stub / uxplay own the screen — never "clear" it as a
+                # stale ghost playing status.
+                try:
+                    ap_pid = int(snap.get("db_playlist_id") or 0)
+                except (TypeError, ValueError):
+                    ap_pid = 0
+                if ap_pid and db_status == "playing":
+                    try:
+                        from ..models import Playlist
+
+                        sess = getattr(self.db_session, "session", self.db_session)
+                        row = sess.query(Playlist).get(ap_pid) if sess is not None else None
+                        if row is not None and str(getattr(row, "kind", "") or "") == "airplay":
+                            return
+                    except Exception:
+                        pass
+
                 # Orphan: DB idle/stopped but mpv still looping (common after
                 # return-to-schedule left Idle while async play was blocked).
                 if db_status != "playing" and not thread_alive:

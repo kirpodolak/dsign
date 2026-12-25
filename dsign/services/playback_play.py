@@ -163,6 +163,7 @@ class PlaybackPlayRunner:
         except Exception:
             pass
         stub_shown = False
+        viewer_proc = None
         try:
             import html as _html
 
@@ -177,6 +178,7 @@ class PlaybackPlayRunner:
             viewer = getattr(pm, "_web_viewer", None)
             if viewer is not None and viewer.start(f"file://{stub_path}"):
                 stub_shown = True
+                viewer_proc = getattr(viewer, "_proc", None)
         except Exception:
             stub_shown = False
         if not stub_shown:
@@ -242,7 +244,16 @@ class PlaybackPlayRunner:
         finally:
             pm._active_playlist_id = None
             try:
-                pm._web_viewer.stop()
+                # Stop the kiosk only if it is still THIS session's viewer —
+                # a newer play may already have started its own stub, and a
+                # blind stop() here would kill it (race: superseded session).
+                viewer = getattr(pm, "_web_viewer", None)
+                if (
+                    viewer is not None
+                    and viewer_proc is not None
+                    and getattr(viewer, "_proc", None) is viewer_proc
+                ):
+                    viewer.stop()
             except Exception:
                 pass
         if rc != 0:
