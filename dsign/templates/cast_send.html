@@ -133,6 +133,7 @@
         });
         fetch('/cast/debug?role=tx&pin=' + encodeURIComponent(pinInput.value.trim()) + '&stats=' + encodeURIComponent(JSON.stringify({
             state: pc.connectionState, ice: pc.iceConnectionState, bytes: bytes,
+            sock: socket ? socket.connected : false,
             tracks: stream ? stream.getTracks().length : 0 }))).catch(function () {});
       } catch (e) {}
     }

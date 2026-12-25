@@ -70,7 +70,7 @@ class CastNamespace(Namespace):
         pin = self._tx_by_sid.get(request.sid)
         try:
             from flask import current_app
-            current_app.logger.info(f"cast relay: offer from {request.sid} pin={pin}")
+            current_app.logger.warning(f"cast relay: offer from {request.sid} pin={pin}")
         except Exception:
             pass
         if not pin:
@@ -85,7 +85,7 @@ class CastNamespace(Namespace):
         pin = self._rx_by_sid.get(request.sid)
         try:
             from flask import current_app
-            current_app.logger.info(f"cast relay: answer from {request.sid} pin={pin}")
+            current_app.logger.warning(f"cast relay: answer from {request.sid} pin={pin}")
         except Exception:
             pass
         if not pin:
