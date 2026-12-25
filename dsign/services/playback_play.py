@@ -488,7 +488,7 @@ class PlaybackPlayRunner:
         """
         from urllib.parse import quote
 
-        from ..cast_registry import CAST_REGISTRY
+        from .cast_registry import CAST_REGISTRY
 
         pm = self._pm
         pid = int(playlist_row.id)
