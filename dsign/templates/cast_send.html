@@ -65,6 +65,10 @@
   stopBtn.addEventListener('click', function () { cleanup(); status('Трансляция остановлена'); });
 
   startBtn.addEventListener('click', async function () {
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      status('Браузер требует HTTPS для захвата экрана — откройте страницу по адресу https://' + location.host + '/cast/send', 'bad');
+      return;
+    }
     var pin = pinInput.value.trim();
     if (!/^\d{4}$/.test(pin)) { status('Введите PIN из 4 цифр с экрана', 'bad'); return; }
     startBtn.disabled = true; status('Поиск приёмника…');
