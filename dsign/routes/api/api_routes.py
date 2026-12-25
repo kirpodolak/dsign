@@ -3241,6 +3241,53 @@ def init_api_routes(api_bp, services):
                 "error": str(e)
             }), 500
 
+    @api_bp.route('/playlists/<int:playlist_id>/airplay', methods=['GET', 'POST'])
+    @login_required
+    def playlist_airplay(playlist_id):
+        try:
+            from dsign.models import Playlist
+
+            row = db.session.get(Playlist, int(playlist_id))
+            if not row:
+                return jsonify({"success": False, "error": "Playlist not found"}), 404
+
+            if request.method == 'GET':
+                label = ''
+                try:
+                    cur = settings_service.load_settings() if settings_service else {}
+                    label = str((cur.get('display') or {}).get('player_label') or '')
+                except Exception:
+                    pass
+                return jsonify({
+                    "success": True,
+                    "kind": str(row.kind or 'media'),
+                    "airplay_name": row.airplay_name or '',
+                    "airplay_pin": row.airplay_pin or '',
+                    "player_label": label,
+                })
+
+            data = request.get_json(silent=True) or {}
+            enabled = bool(data.get('enabled'))
+            if enabled:
+                pin = str(data.get('airplay_pin') or row.airplay_pin or '').strip()
+                if not re.fullmatch(r"\d{4}", pin):
+                    return jsonify({
+                        "success": False,
+                        "error": "PIN must be exactly 4 digits",
+                    }), 400
+                row.kind = 'airplay'
+                row.airplay_pin = pin
+                name = str(data.get('airplay_name') or '').strip()
+                row.airplay_name = name[:120] or None
+            else:
+                row.kind = 'media'
+            row.last_modified = int(time.time())
+            db.session.commit()
+            return jsonify({"success": True, "kind": row.kind})
+        except Exception as e:
+            current_app.logger.error(f"Error updating playlist airplay: {str(e)}")
+            return jsonify({"success": False, "error": str(e)}), 500
+
     @api_bp.route('/playlists/<int:playlist_id>', methods=['GET'])
     @login_required
     def get_playlist(playlist_id):

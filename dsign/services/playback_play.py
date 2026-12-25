@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import traceback
+from pathlib import Path
 from threading import Thread
 from typing import Any, Dict, List, Optional, TYPE_CHECKING
 
@@ -19,6 +21,115 @@ class PlaybackPlayRunner:
     def __init__(self, pm: "PlaylistManager") -> None:
         self._pm = pm
 
+    def _run_airplay_mode(self, playlist_row, *, source: str, rule_id: Optional[int]) -> bool:
+        """AirPlay receiver session: run uxplay until stopped/switched.
+
+        The TV keeps the idle stub until a client connects; uxplay then
+        opens a fullscreen window with the stream. When the client
+        disconnects the receiver reopens and waits for the next one.
+        """
+        pm = self._pm
+        pid = int(playlist_row.id)
+        label = ""
+        try:
+            if pm._settings_service is not None:
+                st = pm._settings_service.load_settings()
+                label = str((st.get("display") or {}).get("player_label") or "")
+        except Exception:
+            pass
+        name = (str(playlist_row.airplay_name or "") or "").strip() or label or "DSign AirPlay"
+        pin = (str(playlist_row.airplay_pin or "") or "").strip()
+
+        with pm._app_context():
+            try:
+                from ..models import PlaybackStatus
+
+                row = pm.db_session.get(PlaybackStatus, 1)
+                if row is None:
+                    row = PlaybackStatus(id=1)
+                    pm.db_session.add(row)
+                row.status = "playing"
+                row.playlist_id = pid
+                row.source = source
+                row.rule_id = int(rule_id) if (source == "schedule" and rule_id is not None) else None
+                pm.db_session.commit()
+            except Exception:
+                pm.db_session.rollback()
+
+        try:
+            pm._set_current_media_label(f"AirPlay · {name}")
+        except Exception:
+            pass
+        pm.logger.info(
+            "AirPlay receiver session started",
+            extra={"playlist_id": pid, "airplay_name": name},
+        )
+
+        # Free the screen: halt mpv content and show the idle stub underneath.
+        try:
+            pm._mpv_manager._send_command({"command": ["stop"]}, timeout=3.0, max_attempts=1)
+        except Exception:
+            pass
+        try:
+            pm._logo_manager.display_idle_logo()
+        except Exception:
+            pass
+
+        env = dict(os.environ)
+        try:
+            wayland_env = Path("/var/lib/dsign/config/wayland.env")
+            if wayland_env.is_file():
+                for line in wayland_env.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    line = line.strip()
+                    if line and not line.startswith("#") and "=" in line:
+                        k, _, v = line.partition("=")
+                        env[k.strip()] = v.strip().strip('"').strip("'")
+        except Exception:
+            pass
+        env.setdefault("WAYLAND_DISPLAY", "wayland-0")
+
+        cmd = ["uxplay", "-n", name, "-fs"]
+        if pin:
+            cmd += ["-pin", pin]
+
+        rc = 0
+        try:
+            while not pm._stop_event.is_set():
+                proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    env=env,
+                )
+                pm._active_playlist_id = pid
+                while proc.poll() is None:
+                    if pm._stop_event.wait(1.0):
+                        break
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=5)
+                    except Exception:
+                        proc.kill()
+                if pm._stop_event.is_set():
+                    break
+                # Client disconnected: reopen the receiver for the next one.
+                pm.logger.info(
+                    "AirPlay client disconnected; reopening receiver",
+                    extra={"playlist_id": pid},
+                )
+                pm._stop_event.wait(timeout=3.0)
+        except FileNotFoundError:
+            pm.logger.error("uxplay binary not found — install the uxplay package")
+            rc = 1
+        except Exception as e:
+            pm.logger.error(f"AirPlay session failed: {e}")
+            rc = 1
+        finally:
+            pm._active_playlist_id = None
+        return rc == 0
+
+
     def run(
         self,
         playlist_id: int,
@@ -30,6 +141,14 @@ class PlaybackPlayRunner:
         rule_id: Optional[int] = None,
     ) -> bool:
         from ..models import PlaybackStatus, Playlist, PlaylistProfileAssignment, PlaybackProfile
+
+        # AirPlay playlists run a receiver session instead of media playback.
+        try:
+            playlist_row = self._pm.db_session.get(Playlist, int(playlist_id))
+        except Exception:
+            playlist_row = None
+        if playlist_row is not None and str(getattr(playlist_row, "kind", "") or "") == "airplay":
+            return self._run_airplay_mode(playlist_row, source=source, rule_id=rule_id)
 
         play_seq: Optional[int] = None
         play_run_id: Optional[int] = None

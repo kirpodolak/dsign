@@ -214,6 +214,14 @@ export class PlaylistManager {
             });
         }
 
+        // AirPlay mode: toggle + settings panel.
+        this.airplayToggleBtn = document.getElementById('airplay-toggle-btn');
+        this.airplayPanel = document.getElementById('airplay-panel');
+        this.airplayNameInput = document.getElementById('airplay-name');
+        this.airplayPinInput = document.getElementById('airplay-pin');
+        this.airplayToggleBtn?.addEventListener('click', () => this._toggleAirplay().catch(() => {}));
+        this._loadAirplayMode().catch(() => {});
+
         if (this.exportBtn) {
             this.exportBtn.addEventListener('click', () => this.exportM3U());
         }
@@ -686,10 +694,112 @@ export class PlaylistManager {
         });
     }
 
+    async _loadAirplayMode() {
+        if (!this.playlistId || !this.airplayPanel) return;
+        try {
+            const res = await fetch(`/api/playlists/${this.playlistId}/airplay`, {
+                headers: { Accept: 'application/json' },
+                credentials: 'include',
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!data.success) return;
+            this._airplayKind = data.kind === 'airplay' ? 'airplay' : 'media';
+            if (this.airplayNameInput && !this.airplayNameInput.value) {
+                this.airplayNameInput.value = data.airplay_name || data.player_label || '';
+            }
+            if (this.airplayPinInput && !this.airplayPinInput.value) {
+                this.airplayPinInput.value = data.airplay_pin || '';
+            }
+            this._applyAirplayView();
+        } catch (e) { /* keep the media view */ }
+    }
+
+    _applyAirplayView() {
+        const isAp = this._airplayKind === 'airplay';
+        if (this.airplayPanel) this.airplayPanel.hidden = !isAp;
+        const tableScroll = document.querySelector('.playlist-table-scroll');
+        if (tableScroll) tableScroll.style.display = isAp ? 'none' : '';
+        if (this.addMediaBtn) this.addMediaBtn.style.display = isAp ? 'none' : '';
+        const empty = document.getElementById('empty-playlist-message');
+        if (empty) empty.style.display = 'none';
+        if (this.airplayToggleBtn) this.airplayToggleBtn.classList.toggle('is-active', isAp);
+    }
+
+    async _toggleAirplay() {
+        const lang = getUiLang();
+        const enabling = this._airplayKind !== 'airplay';
+        const payload = { enabled: enabling };
+        if (enabling) {
+            payload.airplay_name = (this.airplayNameInput?.value || '').trim();
+            payload.airplay_pin = (this.airplayPinInput?.value || '').trim();
+            if (!/^\d{4}$/.test(payload.airplay_pin)) {
+                this.ui.showAlert(t('airplay_pin_invalid', lang), 'error');
+                this.airplayPinInput?.focus();
+                return;
+            }
+        }
+        const res = await fetch(`/api/playlists/${this.playlistId}/airplay`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCSRFToken(),
+            },
+            credentials: 'include',
+            body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+            this.ui.showAlert(data.error || 'AirPlay update failed', 'error');
+            return;
+        }
+        this._airplayKind = data.kind === 'airplay' ? 'airplay' : 'media';
+        this._applyAirplayView();
+        this.ui.showAlert(
+            this._airplayKind === 'airplay' ? t('airplay_enabled', lang) : t('airplay_disabled', lang),
+            'success',
+        );
+    }
+
     // Сохранение плейлиста с генерацией M3U
     async savePlaylist() {
         if (!this.playlistId) {
             this.ui.showAlert('Неверный ID плейлиста', 'error');
+            return;
+        }
+
+        if (this._airplayKind === 'airplay') {
+            const lang = getUiLang();
+            const payload = {
+                enabled: true,
+                airplay_name: (this.airplayNameInput?.value || '').trim(),
+                airplay_pin: (this.airplayPinInput?.value || '').trim(),
+            };
+            if (!/^\d{4}$/.test(payload.airplay_pin)) {
+                this.ui.showAlert(t('airplay_pin_invalid', lang), 'error');
+                this.airplayPinInput?.focus();
+                return;
+            }
+            toggleButtonState(this.saveBtn, true);
+            try {
+                const res = await fetch(`/api/playlists/${this.playlistId}/airplay`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCSRFToken(),
+                    },
+                    credentials: 'include',
+                    body: JSON.stringify(payload),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || 'AirPlay update failed');
+                }
+                this.ui.showAlert(t('airplay_enabled', lang), 'success');
+            } catch (error) {
+                this.ui.showAlert(error.message || 'Ошибка сохранения', 'error');
+            } finally {
+                toggleButtonState(this.saveBtn, false);
+            }
             return;
         }
 

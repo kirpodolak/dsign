@@ -52,7 +52,13 @@ apt-get install -y -qq \
   labwc imv seatd wayland-protocols \
   grim foot wtype wlrctl swayidle epiphany-browser \
   mesa-vulkan-drivers vulkan-tools \
-  va-driver-all
+  va-driver-all \
+  uxplay avahi-daemon \
+  gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
+  gstreamer1.0-plugins-ugly gstreamer1.0-libav
+
+# AirPlay (UxPlay) advertises the receiver over mDNS — avahi must be running.
+systemctl enable --now avahi-daemon >/dev/null 2>&1 || warn "avahi-daemon enable failed (AirPlay discovery may not work)"
 
 # Intel Quick Sync (VA-API) driver — package name differs across Ubuntu releases.
 if apt-cache show intel-media-va-driver >/dev/null 2>&1; then

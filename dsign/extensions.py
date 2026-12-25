@@ -90,6 +90,7 @@ def init_extensions(app) -> Dict[str, Any]:
             try:
                 db.create_all()
                 _ensure_playlist_sort_order_column(app)
+                _ensure_playlist_airplay_columns(app)
                 _ensure_schedule_schema(app)
             except Exception as e:
                 app.logger.error(f"db.create_all() failed: {e}", exc_info=True)
@@ -176,6 +177,28 @@ def _ensure_playlist_sort_order_column(app) -> None:
             db.session.commit()
     except Exception as e:
         app.logger.warning(f'playlist sort_order migration skipped: {e}')
+        db.session.rollback()
+
+
+def _ensure_playlist_airplay_columns(app) -> None:
+    """SQLite: add playlists.kind / airplay_name / airplay_pin if missing."""
+    from sqlalchemy import inspect, text
+
+    try:
+        insp = inspect(db.engine)
+        if 'playlists' not in insp.get_table_names():
+            return
+        cols = {c['name'] for c in insp.get_columns('playlists')}
+        with db.engine.begin() as conn:
+            if 'kind' not in cols:
+                conn.execute(text("ALTER TABLE playlists ADD COLUMN kind VARCHAR(16) NOT NULL DEFAULT 'media'"))
+                app.logger.info('Added playlists.kind column')
+            if 'airplay_name' not in cols:
+                conn.execute(text('ALTER TABLE playlists ADD COLUMN airplay_name VARCHAR(120)'))
+            if 'airplay_pin' not in cols:
+                conn.execute(text('ALTER TABLE playlists ADD COLUMN airplay_pin VARCHAR(8)'))
+    except Exception as e:
+        app.logger.warning(f'playlist airplay migration skipped: {e}')
         db.session.rollback()
 
 

@@ -18,6 +18,19 @@
             <p class="playlist-empty__text" data-i18n="playlist_editor_empty">Плейлист пуст. Нажмите «Добавить медиа», чтобы выбрать файлы со склада.</p>
         </div>
 
+        <div id="airplay-panel" class="airplay-panel" hidden>
+            <div class="airplay-panel__row">
+                <label class="airplay-panel__label" for="airplay-name" data-i18n="airplay_name">Имя устройства AirPlay</label>
+                <input type="text" id="airplay-name" class="airplay-panel__input" maxlength="120" autocomplete="off">
+            </div>
+            <div class="airplay-panel__row">
+                <label class="airplay-panel__label" for="airplay-pin" data-i18n="airplay_pin">PIN (4 цифры)</label>
+                <input type="text" id="airplay-pin" class="airplay-panel__input airplay-panel__input--pin"
+                       inputmode="numeric" pattern="\d{4}" maxlength="4" autocomplete="off">
+            </div>
+            <p class="airplay-panel__hint" data-i18n="airplay_hint">При воспроизведении этого плейлиста приставка станет приёмником AirPlay: выберите её с iPhone/Mac по этому имени и введите PIN. Остановка плейлиста выключает приёмник.</p>
+        </div>
+
         <div class="playlist-table-scroll">
             <table class="playlist-table" id="playlist-table">
                 <thead>
@@ -38,6 +51,11 @@
         </div>
 
         <footer class="playlist-actions">
+            <button type="button" id="airplay-toggle-btn" class="btn secondary playlist-actions__airplay"
+                    data-i18n-title="airplay_toggle_title" title="Переключить плейлист в режим приёмника AirPlay">
+                <span class="btn-icon" aria-hidden="true">📡</span>
+                <span data-i18n="airplay_toggle">AirPlay</span>
+            </button>
             <button type="button" id="add-media-modal-btn" class="btn secondary playlist-actions__add-media"
                     data-i18n-title="btn_add_media" title="Добавить медиа">
                 <span class="btn-icon" aria-hidden="true">➕</span>

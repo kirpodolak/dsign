@@ -1120,3 +1120,83 @@ body.pl-add-modal--open {
         aspect-ratio: 16 / 9;
     }
 }
+
+/* AirPlay receiver mode in playlist editor */
+.airplay-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px 20px;
+    margin-bottom: 4px;
+    background: var(--bg-secondary, #f8fafc);
+    border: 1px solid var(--border-color, #e2e8f0);
+    border-radius: 12px;
+}
+
+.airplay-panel__row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.airplay-panel__label {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-secondary, #64748b);
+}
+
+.airplay-panel__input {
+    width: 100%;
+    max-width: 420px;
+    height: 40px;
+    padding: 0 12px;
+    font-size: 14px;
+    color: var(--text-primary, #0f172a);
+    background: #ffffff;
+    border: 1px solid var(--border-color, #e2e8f0);
+    border-radius: 8px;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.airplay-panel__input:focus {
+    border-color: var(--ds-accent, #4a6bff);
+    box-shadow: 0 0 0 3px var(--ds-accent-weak, rgba(74, 107, 255, 0.12));
+}
+
+.airplay-panel__input--pin {
+    max-width: 140px;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.35em;
+    text-align: center;
+}
+
+.airplay-panel__hint {
+    margin: 0;
+    max-width: 640px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--text-secondary, #64748b);
+}
+
+.playlist-actions__airplay.is-active {
+    background: var(--ds-accent, #4a6bff);
+    border-color: var(--ds-accent, #4a6bff);
+    color: #ffffff;
+}
+
+.playlist-actions__airplay.is-active:hover {
+    background: #3b5bef;
+    border-color: #3b5bef;
+    color: #ffffff;
+}
+
+@media (max-width: 720px) {
+    .airplay-panel__input,
+    .airplay-panel__input--pin {
+        max-width: 100%;
+    }
+}

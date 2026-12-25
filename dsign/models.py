@@ -152,6 +152,9 @@ class Playlist(db.Model):
     created_at = db.Column(db.Integer, default=lambda: int(time.time()))
     last_modified = db.Column(db.Integer, default=lambda: int(time.time()))
     sort_order = db.Column(db.Integer, default=0, nullable=False, server_default='0')
+    kind = db.Column(db.String(16), default='media', nullable=False, server_default='media')
+    airplay_name = db.Column(db.String(120))
+    airplay_pin = db.Column(db.String(8))
     
     @property
     def files_count(self):
@@ -192,6 +195,9 @@ class Playlist(db.Model):
             'files_count': self.files_count,
             'preview_filename': self.preview_filename,
             'sort_order': int(self.sort_order or 0),
+            'kind': str(self.kind or 'media'),
+            'airplay_name': self.airplay_name or '',
+            'airplay_pin': self.airplay_pin or '',
         }
         
         if include_files:
