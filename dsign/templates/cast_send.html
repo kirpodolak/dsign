@@ -121,6 +121,23 @@
         startBtn.style.display = 'none'; stopBtn.style.display = ''; pinInput.disabled = true;
       } catch (e) { status('Не удалось начать трансляцию', 'bad'); cleanup(); startBtn.disabled = false; }
     });
+
+    // Debug beacon (WebRTC state for support).
+    async function beacon() {
+      if (!pc || !active) return;
+      try {
+        var stats = await pc.getStats();
+        var bytes = 0;
+        stats.forEach(function (r) {
+          if (r.type === 'outbound-rtp' && r.kind === 'video') { bytes += r.bytesSent || 0; }
+        });
+        fetch('/cast/debug', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: 'tx', pin: pinInput.value.trim(), stats: {
+            state: pc.connectionState, ice: pc.iceConnectionState, bytes: bytes,
+            tracks: stream ? stream.getTracks().length : 0 } }) }).catch(function () {});
+      } catch (e) {}
+    }
+    setInterval(beacon, 3000);
   });
 })();
 </script>

@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, redirect, url_for, flash, send_from_directory, current_app, session, request
+from flask import Blueprint, render_template, redirect, url_for, flash, send_from_directory, current_app, session, request, jsonify
 from flask_login import login_required
 from datetime import datetime
 import time
@@ -135,6 +135,18 @@ def init_main_routes(main_bp: Blueprint, settings_service: SettingsService):
     @main_bp.route('/cast/send')
     def cast_send():
         return render_template('cast_send.html', timestamp=int(time.time()))
+
+    @main_bp.route('/cast/debug', methods=['GET', 'POST'])
+    def cast_debug():
+        from dsign.services.cast_registry import CAST_DEBUG
+        if request.method == 'POST':
+            data = request.get_json(silent=True) or {}
+            role = str(data.get('role') or '')[:8]
+            pin = str(data.get('pin') or '')[:8]
+            if role in ('rx', 'tx') and pin.isdigit():
+                CAST_DEBUG[f"{role}:{pin}"] = {k: v for k, v in data.items() if k not in ('role', 'pin')}
+            return jsonify({"success": True})
+        return jsonify(CAST_DEBUG)
 
     @main_bp.route('/playlist/<int:playlist_id>')
     @login_required

@@ -44,3 +44,7 @@ class CastRegistry:
 
 # Module-level singleton: the socket namespace and the playback runner share it.
 CAST_REGISTRY = CastRegistry()
+
+# Latest debug beacon per role:pin (set by the cast pages, read via /cast/debug).
+CAST_DEBUG: Dict[str, dict] = {}
+
