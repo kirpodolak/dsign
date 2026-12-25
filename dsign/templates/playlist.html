@@ -21,14 +21,15 @@
         <div id="airplay-panel" class="airplay-panel" hidden>
             <div class="airplay-panel__row">
                 <label class="airplay-panel__label" for="airplay-name" data-i18n="airplay_name">Имя устройства</label>
-                <input type="text" id="airplay-name" class="airplay-panel__input" maxlength="120" autocomplete="off">
+                <input type="text" id="airplay-name" class="airplay-panel__input" maxlength="120" autocomplete="off"
+                       pattern="[A-Za-z0-9][A-Za-z0-9 _\-]*">
             </div>
             <div class="airplay-panel__row">
                 <label class="airplay-panel__label" for="airplay-pin" data-i18n="airplay_pin">PIN (4 цифры)</label>
                 <input type="text" id="airplay-pin" class="airplay-panel__input airplay-panel__input--pin"
                        inputmode="numeric" pattern="\d{4}" maxlength="4" autocomplete="off">
             </div>
-            <p class="airplay-panel__hint" data-i18n="airplay_hint">При воспроизведении этого плейлиста приставка станет приёмником AirPlay: выберите её с iPhone/Mac по этому имени и введите PIN. Остановка плейлиста выключает приёмник.</p>
+            <p class="airplay-panel__hint" data-i18n="airplay_hint">При включении плейлист становится приёмником AirPlay: экран ждёт трансляцию с iPhone/Mac. Имя — латиницей, его видят устройства Apple в сети. Оставьте пустым — будет использовано имя приставки. PIN обязателен, без него любой сможет подключиться.</p>
             <div class="airplay-panel__actions">
                 <button type="button" id="airplay-apply-btn" class="btn btn-primary airplay-panel__apply" data-i18n="airplay_enable">Включить приёмник</button>
                 <button type="button" id="airplay-cancel-btn" class="btn secondary airplay-panel__cancel" data-i18n="airplay_cancel">Отмена</button>

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import traceback
 from pathlib import Path
@@ -114,6 +115,11 @@ class PlaybackPlayRunner:
             pass
         name = (str(playlist_row.airplay_name or "") or "").strip() or label or "DSign AirPlay"
         pin = (str(playlist_row.airplay_pin or "") or "").strip()
+        # uxplay mangles non-ASCII names into "________" on the network —
+        # fall back to an ASCII-safe name if one slipped through.
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _\-]{0,119}", name):
+            ascii_name = label if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _\-]{0,119}", (label or "").strip() or "") else ""
+            name = (ascii_name.strip() or "DSign AirPlay")
 
         # Claim the run exactly like media playback: join the previous play
         # thread, begin a play seq, persist status. Stop bumps the seq and

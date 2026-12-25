@@ -3278,6 +3278,13 @@ def init_api_routes(api_bp, services):
                 row.kind = 'airplay'
                 row.airplay_pin = pin
                 name = str(data.get('airplay_name') or '').strip()
+                # uxplay 1.73 cannot advertise non-ASCII names over mDNS —
+                # non-ASCII bytes become "________" on client devices.
+                if name and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _\-]{0,119}", name):
+                    return jsonify({
+                        "success": False,
+                        "error": "AirPlay name must use Latin letters, digits, spaces, '-' or '_'",
+                    }), 400
                 row.airplay_name = name[:120] or None
             else:
                 row.kind = 'media'

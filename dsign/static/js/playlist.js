@@ -833,6 +833,11 @@ export class PlaylistManager {
             this.airplayPinInput?.focus();
             return;
         }
+        if (!/^[A-Za-z0-9][A-Za-z0-9 _\-]{0,119}$/.test(payload.airplay_name)) {
+            this.ui.showAlert(t('airplay_name_invalid', lang), 'error');
+            this.airplayNameInput?.focus();
+            return;
+        }
         const res = await fetch(`/api/playlists/${this.playlistId}/airplay`, {
             method: 'POST',
             headers: {
