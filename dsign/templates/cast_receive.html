@@ -72,7 +72,8 @@
       var answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       socket.emit('cast_answer', { sdp: answer.sdp });
-    } catch (e) { showError('Ошибка WebRTC'); }
+      window.__lastErr = '';
+    } catch (e) { window.__lastErr = String(e && e.message || e).slice(0, 120); showError('Ошибка WebRTC'); }
   });
 
   socket.on('cast_ice', async function (d) {
@@ -85,7 +86,8 @@
     try {
       var v = { state: pc ? pc.connectionState : 'no-pc', ice: pc ? pc.iceConnectionState : '-',
                 tracks: video.srcObject ? video.srcObject.getTracks().length : 0,
-                vt: video.currentTime.toFixed(1), ready: video.readyState, bytes: 0 };
+                vt: video.currentTime.toFixed(1), ready: video.readyState, bytes: 0,
+                err: window.__lastErr || '' };
       if (pc) {
         var stats = await pc.getStats();
         stats.forEach(function (r) {
