@@ -214,19 +214,23 @@ export class PlaylistManager {
             });
         }
 
-        // AirPlay mode: the settings panel opens only from the toggle button;
-        // the active receiver shows a compact summary line instead of fields.
+        // AirPlay/wincast mode: the settings panel opens from either toggle
+        // button; the active receiver shows a compact card instead of fields.
         this.airplayToggleBtn = document.getElementById('airplay-toggle-btn');
+        this.wincastToggleBtn = document.getElementById('wincast-toggle-btn');
         this.airplayPanel = document.getElementById('airplay-panel');
         this.airplayNameInput = document.getElementById('airplay-name');
         this.airplayPinInput = document.getElementById('airplay-pin');
         this.airplayApplyBtn = document.getElementById('airplay-apply-btn');
         this.airplayCancelBtn = document.getElementById('airplay-cancel-btn');
         this.airplayHero = document.getElementById('airplay-hero');
+        this.airplayHeroImg = document.getElementById('airplay-hero-img');
         this.airplayHeroName = document.getElementById('airplay-hero-name');
         this.airplayHeroPin = document.getElementById('airplay-hero-pin');
         this.airplayEditBtn = document.getElementById('airplay-edit-btn');
-        this.airplayToggleBtn?.addEventListener('click', () => this._toggleAirplay().catch(() => {}));
+        this._castMode = 'airplay';
+        this.airplayToggleBtn?.addEventListener('click', () => this._toggleCast('airplay').catch(() => {}));
+        this.wincastToggleBtn?.addEventListener('click', () => this._toggleCast('wincast').catch(() => {}));
         this.airplayApplyBtn?.addEventListener('click', () => this._applyAirplay().catch(() => {}));
         this.airplayCancelBtn?.addEventListener('click', () => this._cancelAirplaySetup());
         this.airplayEditBtn?.addEventListener('click', () => this._openAirplaySetup());
@@ -716,7 +720,8 @@ export class PlaylistManager {
             });
             const data = await res.json().catch(() => ({}));
             if (!data.success) return;
-            this._airplayActive = data.kind === 'airplay';
+            this._airplayKind = data.kind === 'wincast' ? 'wincast' : (data.kind === 'airplay' ? 'airplay' : 'media');
+            this._airplayActive = this._airplayKind !== 'media';
             this._airplaySetupOpen = false;
             this._airplayName = (data.airplay_name || '').trim();
             this._airplayPin = (data.airplay_pin || '').trim();
@@ -735,6 +740,7 @@ export class PlaylistManager {
         const lang = getUiLang();
         const active = this._airplayActive === true;
         const setup = this._airplaySetupOpen === true;
+        const kind = this._airplayKind === 'wincast' ? 'wincast' : 'airplay';
         if (this.airplayPanel) {
             this.airplayPanel.hidden = !setup;
             this.airplayPanel.style.display = setup ? '' : 'none';
@@ -743,6 +749,11 @@ export class PlaylistManager {
         if (this.airplayHero) {
             this.airplayHero.hidden = !showHero;
             this.airplayHero.style.display = showHero ? '' : 'none';
+        }
+        if (this.airplayHeroImg) {
+            this.airplayHeroImg.src = kind === 'wincast'
+                ? '/static/images/wincast-preview.svg'
+                : '/static/images/airplay-preview.svg';
         }
         if (this.airplayHeroName) {
             this.airplayHeroName.textContent = (this.airplayNameInput?.value || '').trim() || this._airplayLabel || '—';
@@ -759,10 +770,16 @@ export class PlaylistManager {
         if (this.addMediaBtn) this.addMediaBtn.style.display = hideTable ? 'none' : '';
         const empty = document.getElementById('empty-playlist-message');
         if (empty) empty.style.display = hideTable ? 'none' : '';
-        if (this.airplayToggleBtn) this.airplayToggleBtn.classList.toggle('is-active', active && !setup);
+        if (this.airplayToggleBtn) {
+            this.airplayToggleBtn.classList.toggle('is-active', kind === 'airplay' && !setup);
+        }
+        if (this.wincastToggleBtn) {
+            this.wincastToggleBtn.classList.toggle('is-active', kind === 'wincast' && !setup);
+        }
     }
 
-    _openAirplaySetup() {
+    _openAirplaySetup(mode) {
+        this._castMode = mode === 'wincast' ? 'wincast' : 'airplay';
         if (this.airplayNameInput && !this.airplayNameInput.value) {
             this.airplayNameInput.value = this._airplayName || this._airplayLabel || '';
         }
@@ -781,17 +798,18 @@ export class PlaylistManager {
         this._applyAirplayView();
     }
 
-    async _toggleAirplay() {
+    async _toggleCast(mode) {
         if (this._airplaySetupOpen) {
             this._cancelAirplaySetup();
             return;
         }
-        if (!this._airplayActive) {
-            this._openAirplaySetup();
+        const kind = this._airplayKind === 'wincast' ? 'wincast' : 'airplay';
+        if (this._airplayActive !== true || kind !== mode) {
+            this._openAirplaySetup(mode);
             return;
         }
         const lang = getUiLang();
-        const res = await fetch(`/api/playlists/${this.playlistId}/airplay`, {
+        const res = await fetch(`/api/playlists/${this.playlistId}/${mode}`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -802,17 +820,19 @@ export class PlaylistManager {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
-            this.ui.showAlert(data.error || 'AirPlay update failed', 'error');
+            this.ui.showAlert(data.error || 'Cast update failed', 'error');
             return;
         }
         this._airplayActive = false;
+        this._airplayKind = 'media';
         this._airplaySetupOpen = false;
         this._applyAirplayView();
-        this.ui.showAlert(t('airplay_disabled', lang), 'success');
+        this.ui.showAlert(t(mode === 'wincast' ? 'wincast_disabled' : 'airplay_disabled', lang), 'success');
     }
 
     async _applyAirplay() {
         const lang = getUiLang();
+        const mode = this._castMode === 'wincast' ? 'wincast' : 'airplay';
         const payload = {
             enabled: true,
             airplay_name: (this.airplayNameInput?.value || '').trim(),
@@ -823,12 +843,14 @@ export class PlaylistManager {
             this.airplayPinInput?.focus();
             return;
         }
-        if (!/^[A-Za-z0-9][A-Za-z0-9 _\-]{0,119}$/.test(payload.airplay_name)) {
+        // uxplay cannot advertise non-ASCII names; wincast renders the name
+        // on our own stub, so any text is fine there.
+        if (mode === 'airplay' && !/^[A-Za-z0-9][A-Za-z0-9 _\-]{0,119}$/.test(payload.airplay_name)) {
             this.ui.showAlert(t('airplay_name_invalid', lang), 'error');
             this.airplayNameInput?.focus();
             return;
         }
-        const res = await fetch(`/api/playlists/${this.playlistId}/airplay`, {
+        const res = await fetch(`/api/playlists/${this.playlistId}/${mode}`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -839,15 +861,16 @@ export class PlaylistManager {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
-            this.ui.showAlert(data.error || 'AirPlay update failed', 'error');
+            this.ui.showAlert(data.error || 'Cast update failed', 'error');
             return;
         }
         this._airplayActive = true;
+        this._airplayKind = mode;
         this._airplaySetupOpen = false;
         this._airplayName = payload.airplay_name;
         this._airplayPin = payload.airplay_pin;
         this._applyAirplayView();
-        this.ui.showAlert(t('airplay_enabled', lang), 'success');
+        this.ui.showAlert(t(mode === 'wincast' ? 'wincast_enabled' : 'airplay_enabled', lang), 'success');
     }
 
     // Сохранение плейлиста с генерацией M3U
@@ -859,6 +882,7 @@ export class PlaylistManager {
 
         if (this._airplayActive === true) {
             const lang = getUiLang();
+            const mode = this._airplayKind === 'wincast' ? 'wincast' : 'airplay';
             const payload = {
                 enabled: true,
                 airplay_name: (this.airplayNameInput?.value || '').trim(),
@@ -871,7 +895,7 @@ export class PlaylistManager {
             }
             toggleButtonState(this.saveBtn, true);
             try {
-                const res = await fetch(`/api/playlists/${this.playlistId}/airplay`, {
+                const res = await fetch(`/api/playlists/${this.playlistId}/${mode}`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -882,9 +906,9 @@ export class PlaylistManager {
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok || !data.success) {
-                    throw new Error(data.error || 'AirPlay update failed');
+                    throw new Error(data.error || 'Cast update failed');
                 }
-                this.ui.showAlert(t('airplay_enabled', lang), 'success');
+                this.ui.showAlert(t(mode === 'wincast' ? 'wincast_enabled' : 'airplay_enabled', lang), 'success');
             } catch (error) {
                 this.ui.showAlert(error.message || 'Ошибка сохранения', 'error');
             } finally {

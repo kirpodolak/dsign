@@ -1278,3 +1278,15 @@ body.pl-add-modal--open {
         width: 100%;
     }
 }
+
+.playlist-actions__wincast.is-active {
+    background: var(--ds-accent, #4a6bff);
+    border-color: var(--ds-accent, #4a6bff);
+    color: #ffffff;
+}
+
+.playlist-actions__wincast.is-active:hover {
+    background: #3b5bef;
+    border-color: #3b5bef;
+    color: #ffffff;
+}

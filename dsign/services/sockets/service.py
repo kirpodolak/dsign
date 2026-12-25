@@ -9,6 +9,7 @@ import traceback
 from .handlers.system import SystemHandlers, SystemNamespace
 from .handlers.playlist import PlaylistHandler
 from .handlers.playback import PlaybackHandler
+from .handlers.cast import CastNamespace
 from ..logger import ServiceLogger
 
 class SocketService:
@@ -74,6 +75,7 @@ class SocketService:
 
         # Register namespaces
         self.socketio.on_namespace(SystemNamespace('/system', self))
+        self.socketio.on_namespace(CastNamespace('/cast'))
 
     def _start_background_tasks(self):
         """Start all required background tasks"""

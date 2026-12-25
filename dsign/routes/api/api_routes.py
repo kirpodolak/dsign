@@ -3295,6 +3295,45 @@ def init_api_routes(api_bp, services):
             current_app.logger.error(f"Error updating playlist airplay: {str(e)}")
             return jsonify({"success": False, "error": str(e)}), 500
 
+    @api_bp.route('/playlists/<int:playlist_id>/wincast', methods=['POST'])
+    @login_required
+    def playlist_wincast(playlist_id):
+        """Enable/disable the wireless-screen (WebRTC) mode of a playlist.
+
+        Shares the receiver name/PIN fields with AirPlay (one cast identity
+        per playlist); only the transport kind differs.
+        """
+        try:
+            from dsign.models import Playlist
+
+            row = db.session.get(Playlist, int(playlist_id))
+            if not row:
+                return jsonify({"success": False, "error": "Playlist not found"}), 404
+
+            data = request.get_json(silent=True) or {}
+            enabled = bool(data.get('enabled'))
+            if enabled:
+                pin = str(data.get('airplay_pin') or row.airplay_pin or '').strip()
+                if not re.fullmatch(r"\d{4}", pin):
+                    return jsonify({
+                        "success": False,
+                        "error": "PIN must be exactly 4 digits",
+                    }), 400
+                row.kind = 'wincast'
+                row.airplay_pin = pin
+                # The wincast name is only rendered on the on-screen stub —
+                # any characters are fine (Jinja escapes on render).
+                name = str(data.get('airplay_name') or '').strip()
+                row.airplay_name = name[:120] or None
+            else:
+                row.kind = 'media'
+            row.last_modified = int(time.time())
+            db.session.commit()
+            return jsonify({"success": True, "kind": row.kind})
+        except Exception as e:
+            current_app.logger.error(f"Error updating playlist wincast: {str(e)}")
+            return jsonify({"success": False, "error": str(e)}), 500
+
     @api_bp.route('/playlists/<int:playlist_id>', methods=['GET'])
     @login_required
     def get_playlist(playlist_id):

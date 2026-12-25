@@ -591,9 +591,9 @@ class PlaybackService:
                 db_status = str(snap.get("db_status") or "").lower()
                 thread_alive = bool(snap.get("thread_alive"))
 
-                # AirPlay receiver session: mpv is idle by design while the
-                # kiosk stub / uxplay own the screen — never "clear" it as a
-                # stale ghost playing status.
+                # AirPlay/wincast session: mpv is idle by design while the
+                # kiosk receiver / uxplay own the screen — never "clear" it as
+                # a stale ghost playing status.
                 try:
                     ap_pid = int(snap.get("db_playlist_id") or 0)
                 except (TypeError, ValueError):
@@ -604,7 +604,7 @@ class PlaybackService:
 
                         sess = getattr(self.db_session, "session", self.db_session)
                         row = sess.query(Playlist).get(ap_pid) if sess is not None else None
-                        if row is not None and str(getattr(row, "kind", "") or "") == "airplay":
+                        if row is not None and str(getattr(row, "kind", "") or "") in ("airplay", "wincast"):
                             return
                     except Exception:
                         pass

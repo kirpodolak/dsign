@@ -98,10 +98,16 @@ PY
   ) &
   RAISE_PID=$!
 
+  # Route kiosk audio to the TV (HDMI) instead of the ALSA default analog
+  # jack; override via DSIGN_KIOSK_ALSA_DEVICE for boxes on other outputs.
+  ALSA_OUT="${DSIGN_KIOSK_ALSA_DEVICE:-hdmi:CARD=PCH,DEV=0}"
+
   "$CHROME_BIN" \
     --kiosk \
     --ozone-platform=wayland \
     --user-data-dir="$CHROME_PROFILE" \
+    --alsa-output-device="$ALSA_OUT" \
+    --autoplay-policy=no-user-gesture-required \
     --disk-cache-dir="$WEB_ROOT/chrome-cache" \
     --disk-cache-size=0 \
     --media-cache-size=0 \

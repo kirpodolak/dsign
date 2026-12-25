@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, redirect, url_for, flash, send_from_directory, current_app, session
+from flask import Blueprint, render_template, redirect, url_for, flash, send_from_directory, current_app, session, request
 from flask_login import login_required
 from datetime import datetime
 import time
@@ -100,6 +100,23 @@ def init_main_routes(main_bp: Blueprint, settings_service: SettingsService):
         """Рендеринг страницы плейлистов"""
         return render_template('playlist.html', timestamp=int(time.time()))
         
+    @main_bp.route('/cast/receive')
+    def cast_receive():
+        # Public on purpose: shown in the on-box kiosk chrome (fresh profile,
+        # no session). The /cast socket namespace still requires the
+        # per-session token + PIN pair, so the page alone grants nothing.
+        return render_template(
+            'cast_receive.html',
+            pin=str(request.args.get('pin') or ''),
+            token=str(request.args.get('token') or ''),
+            name=str(request.args.get('name') or '')[:120],
+            timestamp=int(time.time()),
+        )
+
+    @main_bp.route('/cast/send')
+    def cast_send():
+        return render_template('cast_send.html', timestamp=int(time.time()))
+
     @main_bp.route('/playlist/<int:playlist_id>')
     @login_required
     def edit_playlist(playlist_id):

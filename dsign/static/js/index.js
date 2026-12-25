@@ -737,11 +737,13 @@ const ui = {
 
         grid.innerHTML = playlistsArray.map((playlist) => {
             const previewFile = playlist.preview_filename;
-            const isAirplay = playlist.kind === 'airplay';
-            const hasPreview = isAirplay || (Number(playlist.files_count || 0) > 0 && previewFile);
-            const thumbSrc = isAirplay
-                ? '/static/images/airplay-preview.svg'
-                : (hasPreview ? this.escapeHtml(this.thumbnailUrl(previewFile)) : '');
+            const castKind = playlist.kind === 'wincast' ? 'wincast' : (playlist.kind === 'airplay' ? 'airplay' : null);
+            const hasPreview = Boolean(castKind) || (Number(playlist.files_count || 0) > 0 && previewFile);
+            const thumbSrc = castKind === 'wincast'
+                ? '/static/images/wincast-preview.svg'
+                : (castKind === 'airplay'
+                    ? '/static/images/airplay-preview.svg'
+                    : (hasPreview ? this.escapeHtml(this.thumbnailUrl(previewFile)) : ''));
             const meta = this.escapeHtml(this.formatCardMeta(playlist.customer, playlist.files_count, lang));
             const hasOv = Boolean(state.playlistOverridesById?.get(Number(playlist.id)));
 

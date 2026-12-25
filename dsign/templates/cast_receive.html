@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Беспроводной экран</title>
+<style>
+  html, body { margin:0; height:100%; background:#0a0a0f; color:#fff;
+    font-family:'DejaVu Sans', system-ui, sans-serif; overflow:hidden; }
+  #stub { position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:26px; text-align:center; }
+  #stub .glyph { width:170px; height:170px; }
+  #stub .brand { font-size:46px; font-weight:600; }
+  #stub .hint { font-size:28px; color:#9aa0a6; }
+  #stub .name { font-size:64px; font-weight:700; margin-top:14px; }
+  #stub .pin  { font-size:42px; color:#e8eaed; }
+  #stub .pin b { color:#fff; letter-spacing:14px; font-weight:700; }
+  #stub .err  { font-size:22px; color:#f87171; display:none; }
+  #video { position:absolute; inset:0; width:100%; height:100%;
+    object-fit:contain; background:#000; display:none; }
+</style>
+</head>
+<body>
+<div id="stub">
+  <svg class="glyph" viewBox="0 0 200 200" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round">
+    <rect x="30" y="45" width="140" height="90" rx="10" fill="none"/>
+    <path d="M70 150 L130 150" />
+    <path d="M100 135 L100 150" />
+    <path d="M78 78 A 32 32 0 0 1 122 78" stroke-width="8"/>
+    <path d="M65 64 A 50 50 0 0 1 135 64" stroke-width="8"/>
+  </svg>
+  <div class="brand">Беспроводной экран</div>
+  <div class="hint">Откройте на устройстве: http://{{ request.host }}/cast/send</div>
+  <div class="name">{{ name or 'DSign Screen' }}</div>
+  <div class="pin">PIN для подключения: <b>{{ pin or '----' }}</b></div>
+  <div class="err" id="err">Сессия недоступна — ожидание…</div>
+</div>
+<video id="video" autoplay playsinline></video>
+<script src="/static/js/vendor_socketio.min.js?v={{ timestamp }}"></script>
+<script>
+(function () {
+  var PIN = {{ pin | tojson }};
+  var TOKEN = {{ token | tojson }};
+  var video = document.getElementById('video');
+  var stub = document.getElementById('stub');
+  var err = document.getElementById('err');
+  var pc = null;
+
+  function showError(msg) { err.textContent = msg; err.style.display = 'block'; }
+  function showVideo() { stub.style.display = 'none'; video.style.display = 'block'; }
+  function showStub() { stub.style.display = 'flex'; video.style.display = 'none'; if (video.srcObject) { video.srcObject.getTracks().forEach(function (t) { t.stop(); }); video.srcObject = null; } }
+
+  var socket = io('/cast', { transports: ['websocket', 'polling'] });
+  socket.on('connect', function () { socket.emit('cast_join', { role: 'rx', pin: PIN, token: TOKEN }); });
+  socket.on('cast_error', function (d) { showError('Ошибка подключения приёмника: ' + (d && d.error)); });
+  socket.on('disconnect', function () { showStub(); });
+
+  socket.on('cast_offer', async function (d) {
+    try {
+      if (pc) { pc.close(); }
+      pc = new RTCPeerConnection({ iceServers: [] });
+      pc.ontrack = function (e) {
+        video.srcObject = e.streams[0];
+        showVideo();
+        video.play().catch(function () {});
+      };
+      pc.onicecandidate = function (e) { socket.emit('cast_ice', { candidate: e.candidate }); };
+      pc.onconnectionstatechange = function () {
+        if (pc && (pc.connectionState === 'disconnected' || pc.connectionState === 'failed' || pc.connectionState === 'closed')) { showStub(); }
+      };
+      await pc.setRemoteDescription({ type: 'offer', sdp: d.sdp });
+      var answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      socket.emit('cast_answer', { sdp: answer.sdp });
+    } catch (e) { showError('Ошибка WebRTC'); }
+  });
+
+  socket.on('cast_ice', async function (d) {
+    try { if (pc && d.candidate) { await pc.addIceCandidate(d.candidate); } } catch (e) {}
+  });
+  socket.on('cast_sender_left', function () { showStub(); });
+})();
+</script>
+</body>
+</html>

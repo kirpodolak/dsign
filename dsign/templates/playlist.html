@@ -37,7 +37,7 @@
         </div>
 
         <div id="airplay-hero" class="airplay-hero" hidden>
-            <img class="airplay-hero__img" src="/static/images/airplay-preview.svg" alt="AirPlay">
+            <img class="airplay-hero__img" id="airplay-hero-img" src="/static/images/airplay-preview.svg" alt="">
             <div class="airplay-hero__info">
                 <div class="airplay-hero__row">
                     <span class="airplay-hero__label" data-i18n="airplay_name">Имя устройства</span>
@@ -75,6 +75,11 @@
                     data-i18n-title="airplay_toggle_title" title="Переключить плейлист в режим приёмника AirPlay">
                 <span class="btn-icon" aria-hidden="true">📡</span>
                 <span data-i18n="airplay_toggle">AirPlay</span>
+            </button>
+            <button type="button" id="wincast-toggle-btn" class="btn secondary playlist-actions__wincast"
+                    data-i18n-title="wincast_toggle_title" title="Переключить плейлист в режим беспроводного экрана (Windows 10/11)">
+                <span class="btn-icon" aria-hidden="true">🖥️</span>
+                <span data-i18n="wincast_toggle">Экран Win</span>
             </button>
             <button type="button" id="add-media-modal-btn" class="btn secondary playlist-actions__add-media"
                     data-i18n-title="btn_add_media" title="Добавить медиа">

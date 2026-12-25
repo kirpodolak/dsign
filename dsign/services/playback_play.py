@@ -55,10 +55,11 @@ class PlaybackPlayRunner:
 
     def __init__(self, pm: "PlaylistManager") -> None:
         self._pm = pm
-        # Serializes airplay receiver sessions: two uxplay instances with the
-        # same DeviceID cause an mDNS NameConflict that kills the newcomer.
-        self._airplay_session_lock = Lock()
-        self._airplay_session_thread: Optional[Thread] = None
+        # Serializes cast sessions (airplay/wincast): two receivers on the
+        # same screen fight each other; two uxplay instances with the same
+        # DeviceID cause an mDNS NameConflict that kills the newcomer.
+        self._cast_session_lock = Lock()
+        self._cast_session_thread: Optional[Thread] = None
 
     def _run_airplay_mode(
         self,
@@ -68,28 +69,79 @@ class PlaybackPlayRunner:
         source: str,
         rule_id: Optional[int],
     ) -> bool:
-        """Serialize receiver sessions, then run one."""
-        lock = self._airplay_session_lock
+        return self._run_cast_mode(
+            playlist_row,
+            mode="airplay",
+            preserve_stall_tracking=preserve_stall_tracking,
+            source=source,
+            rule_id=rule_id,
+        )
+
+    def _run_wincast_mode(
+        self,
+        playlist_row,
+        *,
+        preserve_stall_tracking: bool,
+        source: str,
+        rule_id: Optional[int],
+    ) -> bool:
+        return self._run_cast_mode(
+            playlist_row,
+            mode="wincast",
+            preserve_stall_tracking=preserve_stall_tracking,
+            source=source,
+            rule_id=rule_id,
+        )
+
+    def _run_cast_mode(
+        self,
+        playlist_row,
+        *,
+        mode: str,
+        preserve_stall_tracking: bool,
+        source: str,
+        rule_id: Optional[int],
+    ) -> bool:
+        """Serialize cast sessions; a play of another mode takes the screen.
+
+        The previous session is signalled to end BEFORE we wait on its lock:
+        its loop notices the bumped play seq and releases within seconds.
+        """
+        pm = self._pm
+        lock = self._cast_session_lock
+        acquired = False
         try:
-            acquired = lock.acquire(timeout=20.0)
+            acquired = lock.acquire(timeout=0.1)
         except Exception:
             acquired = False
         if not acquired:
-            # A receiver session is already running (that is why the lock is
-            # held) — the requested state is already true. Report success so
-            # the caller does not roll back the status of the live session.
-            holder = self._airplay_session_thread
+            try:
+                pm._signal_play_threads_stop()
+            except Exception:
+                pass
+            try:
+                acquired = lock.acquire(timeout=15.0)
+            except Exception:
+                acquired = False
+        if not acquired:
+            # A cast session is still running (that is why the lock is held)
+            # — report success so the caller does not roll back the live
+            # session's status.
+            holder = self._cast_session_thread
             if holder is not None and holder.is_alive():
-                self._pm.logger.info(
-                    "AirPlay: receiver session already running; play is a no-op"
-                )
+                pm.logger.info("Cast: session already running; play is a no-op")
                 return True
-            self._pm.logger.error(
-                "AirPlay: previous receiver session did not release in time"
-            )
+            pm.logger.error("Cast: previous session did not release in time")
             return False
-        self._airplay_session_thread = current_thread()
+        self._cast_session_thread = current_thread()
         try:
+            if mode == "wincast":
+                return self._run_wincast_session(
+                    playlist_row,
+                    preserve_stall_tracking=preserve_stall_tracking,
+                    source=source,
+                    rule_id=rule_id,
+                )
             return self._run_airplay_session(
                 playlist_row,
                 preserve_stall_tracking=preserve_stall_tracking,
@@ -97,11 +149,83 @@ class PlaybackPlayRunner:
                 rule_id=rule_id,
             )
         finally:
-            self._airplay_session_thread = None
+            self._cast_session_thread = None
             try:
                 lock.release()
             except Exception:
                 pass
+
+    def _cast_preamble(
+        self,
+        pid: int,
+        *,
+        preserve_stall_tracking: bool,
+        source: str,
+        rule_id: Optional[int],
+    ) -> Optional[int]:
+        """Claim the run exactly like media playback; returns the play seq.
+
+        Stop bumps the seq and (unlike _stop_event) never clears it, so cast
+        loops can always tell "this session was superseded" from "client
+        disconnected".
+        """
+        pm = self._pm
+        pm.mark_play_starting()
+        pm._stop_play_thread(
+            preserve_stall_tracking=preserve_stall_tracking,
+            halt_mpv=False,
+        )
+        try:
+            pm._cancel_content_cache_prefetches()
+        except Exception:
+            pass
+        try:
+            pm._prune_media_backoff()
+        except Exception:
+            pass
+        if not pm._acquire_play_handoff(playlist_id=pid):
+            return None
+        try:
+            play_seq = pm._begin_play_seq()
+        finally:
+            pm._release_play_handoff()
+        # This Play owns the run — clear sticky stop left by a previous Stop.
+        try:
+            pm._stop_event.clear()
+        except Exception:
+            pass
+        pm._set_playback_active_marker(True)
+        pm._audio_route_applied_for_play = False
+        try:
+            pm._persist_playback_status(
+                playlist_id=pid,
+                status="playing",
+                source=source,
+                rule_id=int(rule_id) if source == "schedule" and rule_id is not None else None,
+                clear_rule=(str(source) != "schedule"),
+            )
+        except Exception:
+            try:
+                pm.db_session.rollback()
+            except Exception:
+                pass
+
+        with pm._app_context():
+            try:
+                from ..models import PlaybackStatus
+
+                row = pm.db_session.get(PlaybackStatus, 1)
+                if row is None:
+                    row = PlaybackStatus(id=1)
+                    pm.db_session.add(row)
+                row.status = "playing"
+                row.playlist_id = pid
+                row.source = source
+                row.rule_id = int(rule_id) if (source == "schedule" and rule_id is not None) else None
+                pm.db_session.commit()
+            except Exception:
+                pm.db_session.rollback()
+        return play_seq
 
     def _run_airplay_session(
         self,
@@ -134,71 +258,20 @@ class PlaybackPlayRunner:
             ascii_name = label if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _\-]{0,119}", (label or "").strip() or "") else ""
             name = (ascii_name.strip() or "DSign AirPlay")
 
-        # Claim the run exactly like media playback: join the previous play
-        # thread, begin a play seq, persist status. Stop bumps the seq and
-        # (unlike _stop_event) never clears it, so the loops below can always
-        # tell "this session was superseded" from "client disconnected".
-        pm.mark_play_starting()
-        pm._stop_play_thread(
+        play_seq = self._cast_preamble(
+            pid,
             preserve_stall_tracking=preserve_stall_tracking,
-            halt_mpv=False,
+            source=source,
+            rule_id=rule_id,
         )
-        try:
-            pm._cancel_content_cache_prefetches()
-        except Exception:
-            pass
-        try:
-            pm._prune_media_backoff()
-        except Exception:
-            pass
-        if not pm._acquire_play_handoff(playlist_id=pid):
+        if play_seq is None:
             return False
-        try:
-            play_seq = pm._begin_play_seq()
-        finally:
-            pm._release_play_handoff()
-        # This Play owns the run — clear sticky stop left by a previous Stop.
-        try:
-            pm._stop_event.clear()
-        except Exception:
-            pass
-        pm._set_playback_active_marker(True)
-        pm._audio_route_applied_for_play = False
-        try:
-            pm._persist_playback_status(
-                playlist_id=pid,
-                status="playing",
-                source=source,
-                rule_id=int(rule_id) if source == "schedule" and rule_id is not None else None,
-                clear_rule=(str(source) != "schedule"),
-            )
-        except Exception:
-            try:
-                pm.db_session.rollback()
-            except Exception:
-                pass
 
         def _superseded() -> bool:
             try:
                 return not pm._is_play_seq_current(int(play_seq))
             except Exception:
                 return True
-
-        with pm._app_context():
-            try:
-                from ..models import PlaybackStatus
-
-                row = pm.db_session.get(PlaybackStatus, 1)
-                if row is None:
-                    row = PlaybackStatus(id=1)
-                    pm.db_session.add(row)
-                row.status = "playing"
-                row.playlist_id = pid
-                row.source = source
-                row.rule_id = int(rule_id) if (source == "schedule" and rule_id is not None) else None
-                pm.db_session.commit()
-            except Exception:
-                pm.db_session.rollback()
 
         try:
             pm._set_current_media_label(f"AirPlay · {name}")
@@ -398,6 +471,132 @@ class PlaybackPlayRunner:
             pm._set_playback_active_marker(False)
         return rc == 0
 
+    def _run_wincast_session(
+        self,
+        playlist_row,
+        *,
+        preserve_stall_tracking: bool,
+        source: str,
+        rule_id: Optional[int],
+    ) -> bool:
+        """Wireless-screen session: kiosk shows the WebRTC receiver page.
+
+        The actual cast lives in the on-box browser (receive page); this
+        session only keeps the screen claimed, holds the status, and opens /
+        closes the kiosk page. The receive page itself renders the idle stub
+        (name + PIN) until a sender connects.
+        """
+        from urllib.parse import quote
+
+        from ..cast_registry import CAST_REGISTRY
+
+        pm = self._pm
+        pid = int(playlist_row.id)
+        label = ""
+        try:
+            if pm._settings_service is not None:
+                st = pm._settings_service.load_settings()
+                label = str((st.get("display") or {}).get("player_label") or "")
+        except Exception:
+            pass
+        name = (str(playlist_row.airplay_name or "") or "").strip() or label or "DSign Screen"
+        pin = (str(playlist_row.airplay_pin or "") or "").strip()
+        if not re.fullmatch(r"\d{4}", pin):
+            pin = f"{(int(time.time()) % 9000) + 1000}"
+            pm.logger.warning(
+                "Wincast: playlist had no valid PIN; using a session PIN",
+                extra={"playlist_id": pid},
+            )
+
+        play_seq = self._cast_preamble(
+            pid,
+            preserve_stall_tracking=preserve_stall_tracking,
+            source=source,
+            rule_id=rule_id,
+        )
+        if play_seq is None:
+            return False
+
+        def _superseded() -> bool:
+            try:
+                return not pm._is_play_seq_current(int(play_seq))
+            except Exception:
+                return True
+
+        try:
+            pm._set_current_media_label(f"Экран · {name}")
+        except Exception:
+            pass
+        pm.logger.info(
+            "Wireless screen session started",
+            extra={"playlist_id": pid, "name": name},
+        )
+
+        # Halt mpv content; the kiosk page covers the screen (idle stub first).
+        try:
+            pm._mpv_manager._send_command({"command": ["stop"]}, timeout=3.0, max_attempts=1)
+        except Exception:
+            pass
+
+        token = CAST_REGISTRY.open(pin, name)
+        viewer_proc = None
+        kiosk_ok = False
+        try:
+            url = (
+                "http://127.0.0.1/cast/receive"
+                f"?pin={quote(str(pin))}&token={quote(token)}&name={quote(name)}"
+            )
+            viewer = getattr(pm, "_web_viewer", None)
+            if viewer is not None and viewer.start(url):
+                kiosk_ok = True
+                viewer_proc = getattr(viewer, "_proc", None)
+        except Exception:
+            kiosk_ok = False
+        if not kiosk_ok:
+            try:
+                pm._logo_manager.display_idle_logo()
+            except Exception:
+                pass
+
+        rc = 0
+        try:
+            # The cast runs in the browser; we just hold the session.
+            while not _superseded():
+                if pm._stop_event.wait(1.0):
+                    break
+        except Exception as e:
+            pm.logger.error(f"Wincast session failed: {e}")
+            rc = 1
+        finally:
+            CAST_REGISTRY.close(pin)
+            pm._active_playlist_id = None
+            try:
+                # Stop the kiosk only if it is still THIS session's viewer.
+                viewer = getattr(pm, "_web_viewer", None)
+                if (
+                    viewer is not None
+                    and viewer_proc is not None
+                    and getattr(viewer, "_proc", None) is viewer_proc
+                ):
+                    viewer.stop()
+            except Exception:
+                pass
+        if rc != 0:
+            try:
+                pm._persist_playback_status(
+                    playlist_id=None,
+                    status="idle",
+                    source="idle",
+                    clear_rule=True,
+                )
+            except Exception:
+                try:
+                    pm.db_session.rollback()
+                except Exception:
+                    pass
+            pm._set_playback_active_marker(False)
+        return rc == 0
+
 
     def run(
         self,
@@ -418,6 +617,13 @@ class PlaybackPlayRunner:
             playlist_row = None
         if playlist_row is not None and str(getattr(playlist_row, "kind", "") or "") == "airplay":
             return self._run_airplay_mode(
+                playlist_row,
+                preserve_stall_tracking=preserve_stall_tracking,
+                source=source,
+                rule_id=rule_id,
+            )
+        if playlist_row is not None and str(getattr(playlist_row, "kind", "") or "") == "wincast":
+            return self._run_wincast_mode(
                 playlist_row,
                 preserve_stall_tracking=preserve_stall_tracking,
                 source=source,
