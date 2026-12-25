@@ -265,6 +265,20 @@ class PlaybackPlayRunner:
         cmd = ["uxplay", "-n", name, "-nh", "-fs", "-vs", "waylandsink"]
         if pin:
             cmd += ["-pin", pin]
+        # Route AirPlay audio to the same ALSA output the player is
+        # configured for. autoaudiosink picks the analog jack (default
+        # device) and the TV stays silent. The resolver returns mpv-style
+        # "alsa/<device>" strings — strip the ao prefix for alsasink.
+        try:
+            adev = pm._resolved_audio_device_for_loadfile()
+        except Exception:
+            adev = None
+        if adev:
+            adev = str(adev).strip()
+            if adev.startswith("alsa/"):
+                adev = adev[len("alsa/"):]
+            if adev and adev.lower() != "auto":
+                cmd += ["-as", f"alsasink device={adev}"]
 
         def _ensure_fullscreen(proc_ref) -> None:
             # uxplay's own -fs request is not honored on this labwc/Wayland
