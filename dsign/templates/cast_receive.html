@@ -82,16 +82,16 @@
 
   // Debug beacon: lets support read WebRTC state without touching the kiosk.
   async function beacon() {
-    if (!pc) return;
     try {
-      var stats = await pc.getStats();
-      var bytes = 0, codec = '';
-      stats.forEach(function (r) {
-        if (r.type === 'inbound-rtp' && r.kind === 'video') { bytes += r.bytesReceived || 0; codec = r.codecId || ''; }
-      });
-      var v = { state: pc.connectionState, ice: pc.iceConnectionState, bytes: bytes,
+      var v = { state: pc ? pc.connectionState : 'no-pc', ice: pc ? pc.iceConnectionState : '-',
                 tracks: video.srcObject ? video.srcObject.getTracks().length : 0,
-                vt: video.currentTime.toFixed(1), ready: video.readyState };
+                vt: video.currentTime.toFixed(1), ready: video.readyState, bytes: 0 };
+      if (pc) {
+        var stats = await pc.getStats();
+        stats.forEach(function (r) {
+          if (r.type === 'inbound-rtp' && r.kind === 'video') { v.bytes += r.bytesReceived || 0; }
+        });
+      }
       fetch('/cast/debug', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role: 'rx', pin: PIN, stats: v }) }).catch(function () {});
     } catch (e) {}
