@@ -105,11 +105,30 @@ def init_main_routes(main_bp: Blueprint, settings_service: SettingsService):
         # Public on purpose: shown in the on-box kiosk chrome (fresh profile,
         # no session). The /cast socket namespace still requires the
         # per-session token + PIN pair, so the page alone grants nothing.
+        import socket as _socket
+
+        def _primary_ip() -> str:
+            s = _socket.socket(_socket.AF_INET, _socket.SOCK_DGRAM)
+            try:
+                s.connect(("8.8.8.8", 80))  # no traffic is actually sent
+                return str(s.getsockname()[0])
+            except OSError:
+                return "127.0.0.1"
+            finally:
+                s.close()
+
+        hint_host = request.host
+        try:
+            if hint_host.startswith("127.0.0.1") or hint_host.startswith("localhost"):
+                hint_host = _primary_ip()
+        except Exception:
+            pass
         return render_template(
             'cast_receive.html',
             pin=str(request.args.get('pin') or ''),
             token=str(request.args.get('token') or ''),
             name=str(request.args.get('name') or '')[:120],
+            hint_host=hint_host,
             timestamp=int(time.time()),
         )
 
