@@ -83,6 +83,7 @@ entries:
   # --- labwc config ---
   - { src: deploy/labwc/rc.xml, dest: /var/lib/dsign/labwc/rc.xml, mode: always, perm: "0644", owner: dsign:dsign }
   - { src: deploy/labwc/autostart, dest: /var/lib/dsign/labwc/autostart, mode: always, perm: "0755", owner: dsign:dsign, strip_crlf: true }
+  - { src: deploy/labwc/environment, dest: /var/lib/dsign/labwc/environment, mode: always, perm: "0644", owner: dsign:dsign }
 
   # --- Runtime config templates (never overwrite existing device settings) ---
   - { src: deploy/config/wayland.env.example, dest: /var/lib/dsign/config/wayland.env, mode: if-missing, perm: "0644", owner: dsign:dsign, post: [patch-wayland-env] }
