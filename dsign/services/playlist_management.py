@@ -3238,16 +3238,22 @@ class PlaylistManager:
             "mpv_responsive": False,
         }
         try:
-            health = self._mpv_manager.check_health()
-            snapshot["mpv_responsive"] = bool(health.get("responsive"))
+            # UI liveness: the status endpoint feeds the web panel and must
+            # return fast even when mpv is wedged behind a hung command (the
+            # IPC lock wait otherwise blocks here for many seconds and the
+            # whole UI freezes). Probe with a tiny budget and bail out early.
+            mpv_version = self._mpv_manager.get_property_light(
+                "mpv-version", timeout=1.0, lock_wait=0.5
+            )
+            snapshot["mpv_responsive"] = mpv_version is not None
             if not snapshot["mpv_responsive"]:
                 self._status_snapshot_cache = snapshot
                 self._status_snapshot_ts = now
                 return dict(snapshot)
 
-            tp = self._mpv_manager.get_property_light("time-pos", timeout=1.5)
-            dur = self._mpv_manager.get_property_light("duration", timeout=1.5)
-            path_raw = self._mpv_manager.get_property_light("path", timeout=1.0)
+            tp = self._mpv_manager.get_property_light("time-pos", timeout=1.0, lock_wait=0.5)
+            dur = self._mpv_manager.get_property_light("duration", timeout=1.0, lock_wait=0.5)
+            path_raw = self._mpv_manager.get_property_light("path", timeout=0.8, lock_wait=0.5)
             if tp is not None:
                 try:
                     snapshot["time_pos"] = float(tp)
