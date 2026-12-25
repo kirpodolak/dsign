@@ -259,7 +259,10 @@ class PlaybackPlayRunner:
         env["LANG"] = "C.UTF-8"
 
         # -nh: advertise exactly the configured name (no "@hostname" suffix).
-        cmd = ["uxplay", "-n", name, "-nh", "-fs"]
+        # -vs waylandsink: glimagesink renders the stream as a small centered
+        # island with transparency around it on this stack; waylandsink fills
+        # the (fullscreen) window instead.
+        cmd = ["uxplay", "-n", name, "-nh", "-fs", "-vs", "waylandsink"]
         if pin:
             cmd += ["-pin", pin]
 
