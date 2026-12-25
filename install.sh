@@ -81,6 +81,12 @@ max-port=41000
 EOF
 fi
 systemctl enable --now coturn >/dev/null 2>&1 || warn "coturn enable failed (wincast may not cross network segments)"
+# Without network-online, coturn starts before the LAN has an address and
+# dies with "Cannot configure any meaningful IP listener address".
+mkdir -p /etc/systemd/system/coturn.service.d
+printf '[Unit]\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nRestart=on-failure\nRestartSec=5\n' \
+  > /etc/systemd/system/coturn.service.d/override.conf
+systemctl daemon-reload
 
 # Intel Quick Sync (VA-API) driver — package name differs across Ubuntu releases.
 if apt-cache show intel-media-va-driver >/dev/null 2>&1; then
