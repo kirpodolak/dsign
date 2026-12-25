@@ -404,6 +404,15 @@
         </div>
     </div>
 </div>
+
+<div id="timeline-modal" role="dialog" aria-modal="true" hidden>
+    <div class="timeline-modal__backdrop" data-timeline-dismiss="1"></div>
+    <div class="timeline-modal__panel">
+        <h2 class="timeline-modal__title" data-i18n="timeline_title">Video timeline</h2>
+        <input type="range" id="timeline-slider" class="timeline-modal__slider" min="0" max="0" step="1" value="0">
+        <p class="timeline-modal__time"><span id="timeline-current">0:00</span> / <span id="timeline-total">0:00</span></p>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}

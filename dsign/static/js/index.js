@@ -271,6 +271,14 @@ const api = {
         });
     },
 
+    async seekPlayback(position) {
+        return this.request(`${CONFIG.api.endpoints.playback}/seek`, {
+            method: 'POST',
+            body: JSON.stringify({ position }),
+            showLoading: false,
+        });
+    },
+
     async stopPlayback() {
         return this.request(`${CONFIG.api.endpoints.playback}/stop`, {
             method: 'POST'
@@ -389,6 +397,71 @@ const api = {
 
 // UI functions
 const ui = {
+    _timelineTimer: null,
+
+    _fmtTime(sec) {
+        const s = Math.max(0, Math.floor(Number(sec) || 0));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${m}:${String(r).padStart(2, '0')}`;
+    },
+
+    async openTimelineModal() {
+        const lang = getUiLang();
+        const modal = document.getElementById('timeline-modal');
+        const slider = document.getElementById('timeline-slider');
+        const curEl = document.getElementById('timeline-current');
+        const totEl = document.getElementById('timeline-total');
+        if (!modal || !slider) return;
+
+        const statusResp = await api.getPlaybackStatus().catch(() => null);
+        const st = statusResp?.status && typeof statusResp.status === 'object' ? statusResp.status : null;
+        const duration = Number(st?.duration);
+        if (!(duration > 0) || st?.web_viewer_active) {
+            showAlert(t('timeline_unavailable', lang), 'info');
+            return;
+        }
+
+        slider.max = String(Math.floor(duration));
+        slider.value = String(Math.floor(Number(st?.time_pos) || 0));
+        totEl.textContent = this._fmtTime(duration);
+        curEl.textContent = this._fmtTime(slider.value);
+
+        slider.oninput = () => {
+            curEl.textContent = this._fmtTime(slider.value);
+        };
+        slider.onchange = async () => {
+            try {
+                await api.seekPlayback(Number(slider.value));
+            } catch (e) {
+                console.warn('seek failed:', e);
+            }
+        };
+
+        modal.hidden = false;
+        document.addEventListener('keydown', this._timelineEscHandler ||= ((e) => {
+            if (e.key === 'Escape') this.closeTimelineModal();
+        }));
+        clearInterval(this._timelineTimer);
+        this._timelineTimer = setInterval(async () => {
+            if (document.activeElement === slider) return; // dragging
+            const resp = await api.getPlaybackStatus().catch(() => null);
+            const inner = resp?.status && typeof resp.status === 'object' ? resp.status : null;
+            const pos = Number(inner?.time_pos);
+            if (Number.isFinite(pos)) {
+                slider.value = String(Math.floor(pos));
+                curEl.textContent = this._fmtTime(pos);
+            }
+        }, 1000);
+    },
+
+    closeTimelineModal() {
+        const modal = document.getElementById('timeline-modal');
+        if (modal) modal.hidden = true;
+        clearInterval(this._timelineTimer);
+        this._timelineTimer = null;
+    },
+
     showAlert(message, type = 'info', duration = 3000) {
         showAlert(message, type, duration);
     },
@@ -798,7 +871,8 @@ const ui = {
                 ? `<span class="card-status__media">${this.escapeHtml(this._truncateText(media, 48))}</span>`
                 : '';
             badge.innerHTML = `<span class="card-status__main">▶ ${this.escapeHtml(t('status_playing', lang))}</span>${mediaHtml}`;
-            badge.className = 'card-status status-live';
+            badge.className = 'card-status status-live card-status--clickable';
+            badge.title = t('timeline_open_hint', lang);
         } else if (mode === 'stopped') {
             playBtn.disabled = false;
             if (pauseBtn) pauseBtn.disabled = true;
@@ -1469,6 +1543,9 @@ const handlers = {
     async init() {
         try {
             this._bindVolumeControl();
+            document.addEventListener('click', (e) => {
+                if (e.target?.closest?.('[data-timeline-dismiss]')) ui.closeTimelineModal();
+            });
             const [settings, playlists, playbackStatusResp, systemStatusResp, networkStatusResp, overridesRows] = await Promise.all([
                 api.getSettings(),
                 api.getPlaylists(),
@@ -1777,6 +1854,11 @@ const handlers = {
 
         // Playlist actions
         elements.playlistCards?.addEventListener('click', async (e) => {
+            // The playing status badge opens the video timeline (seek).
+            if (e.target.closest?.('.card-status--clickable')) {
+                ui.openTimelineModal().catch((err) => console.warn('timeline:', err));
+                return;
+            }
             const btn = e.target.closest('button');
             if (!btn || !btn.dataset.id) return;
 

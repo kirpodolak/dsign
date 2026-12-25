@@ -1683,3 +1683,13 @@
         border-bottom: none;
     }
 }
+
+/* Header action buttons: one identical size everywhere */
+.settings-card__header-actions .submit-btn {
+    height: 38px;
+    padding: 0 16px;
+    font-size: 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
