@@ -61,6 +61,8 @@
       if (pc) { pc.close(); }
       pc = new RTCPeerConnection({ iceServers: [] });
       pc.ontrack = function (e) {
+        window.__trackCount = (window.__trackCount || 0) + 1;
+        window.__trackReady = e.track ? e.track.readyState : '-';
         video.srcObject = e.streams[0];
         showVideo();
         video.play().catch(function () {});
@@ -103,6 +105,8 @@
                 local: pc ? Boolean(pc.localDescription) : false,
                 remote: pc ? Boolean(pc.remoteDescription) : false,
                 cands: window.__candCount || 0,
+                ontrack: window.__trackCount || 0, trackReady: window.__trackReady || '-',
+                receivers: pc ? pc.getReceivers().length : 0,
                 iceOk: window.__iceOk || 0, iceErr: window.__iceErr || '',
                 tracks: video.srcObject ? video.srcObject.getTracks().length : 0,
                 vt: video.currentTime.toFixed(1), ready: video.readyState, bytes: 0,
