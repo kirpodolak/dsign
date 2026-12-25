@@ -6,7 +6,7 @@ import os
 import subprocess
 import traceback
 from pathlib import Path
-from threading import Thread
+from threading import Lock, Thread
 from typing import Any, Dict, List, Optional, TYPE_CHECKING
 
 from .playback_constants import PlaybackConstants
@@ -53,8 +53,43 @@ class PlaybackPlayRunner:
 
     def __init__(self, pm: "PlaylistManager") -> None:
         self._pm = pm
+        # Serializes airplay receiver sessions: two uxplay instances with the
+        # same DeviceID cause an mDNS NameConflict that kills the newcomer.
+        self._airplay_session_lock = Lock()
 
     def _run_airplay_mode(
+        self,
+        playlist_row,
+        *,
+        preserve_stall_tracking: bool,
+        source: str,
+        rule_id: Optional[int],
+    ) -> bool:
+        """Serialize receiver sessions, then run one."""
+        lock = self._airplay_session_lock
+        try:
+            acquired = lock.acquire(timeout=20.0)
+        except Exception:
+            acquired = False
+        if not acquired:
+            self._pm.logger.error(
+                "AirPlay: previous receiver session did not release in time"
+            )
+            return False
+        try:
+            return self._run_airplay_session(
+                playlist_row,
+                preserve_stall_tracking=preserve_stall_tracking,
+                source=source,
+                rule_id=rule_id,
+            )
+        finally:
+            try:
+                lock.release()
+            except Exception:
+                pass
+
+    def _run_airplay_session(
         self,
         playlist_row,
         *,
@@ -199,8 +234,13 @@ class PlaybackPlayRunner:
         except Exception:
             pass
         env.setdefault("WAYLAND_DISPLAY", "wayland-0")
+        # UTF-8 locale: without it uxplay cannot encode a non-ASCII receiver
+        # name and advertises "________ ..." instead of the real name.
+        env["LC_ALL"] = "C.UTF-8"
+        env["LANG"] = "C.UTF-8"
 
-        cmd = ["uxplay", "-n", name, "-fs"]
+        # -nh: advertise exactly the configured name (no "@hostname" suffix).
+        cmd = ["uxplay", "-n", name, "-nh", "-fs"]
         if pin:
             cmd += ["-pin", pin]
 
