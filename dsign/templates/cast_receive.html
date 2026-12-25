@@ -80,7 +80,8 @@
   });
 
   socket.on('cast_ice', async function (d) {
-    try { if (pc && d.candidate) { await pc.addIceCandidate(d.candidate); } } catch (e) {}
+    try { if (pc && d.candidate) { await pc.addIceCandidate(d.candidate); window.__iceOk = (window.__iceOk || 0) + 1; } }
+    catch (e) { window.__iceErr = String(e && e.message || e).slice(0, 120); }
   });
   socket.on('cast_sender_left', function () { showStub(); });
 
@@ -92,6 +93,7 @@
                 local: pc ? Boolean(pc.localDescription) : false,
                 remote: pc ? Boolean(pc.remoteDescription) : false,
                 cands: window.__candCount || 0,
+                iceOk: window.__iceOk || 0, iceErr: window.__iceErr || '',
                 tracks: video.srcObject ? video.srcObject.getTracks().length : 0,
                 vt: video.currentTime.toFixed(1), ready: video.readyState, bytes: 0,
                 err: window.__lastErr || '' };

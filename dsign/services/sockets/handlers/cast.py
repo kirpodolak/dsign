@@ -100,8 +100,10 @@ class CastNamespace(Namespace):
         # ICE flows both ways; decide the target room by sender role.
         try:
             from flask import current_app
+            cand = (data or {}).get("candidate")
+            preview = str(cand)[:120] if cand else repr(cand)
             current_app.logger.warning(
-                f"cast relay: ice from {request.sid} role={'rx' if request.sid in self._rx_by_sid else 'tx'}"
+                f"cast relay: ice from {request.sid} role={'rx' if request.sid in self._rx_by_sid else 'tx'} cand={preview}"
             )
         except Exception:
             pass

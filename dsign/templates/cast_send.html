@@ -86,7 +86,8 @@
       catch (e) { status('Ошибка согласования', 'bad'); }
     });
     socket.on('cast_ice', async function (d) {
-      try { if (pc && d.candidate) { await pc.addIceCandidate(d.candidate); } } catch (e) {}
+      try { if (pc && d.candidate) { await pc.addIceCandidate(d.candidate); window.__iceOk = (window.__iceOk || 0) + 1; } }
+      catch (e) { window.__iceErr = String(e && e.message || e).slice(0, 120); }
     });
 
     socket.on('connect', async function () {
@@ -134,6 +135,7 @@
         fetch('/cast/debug?role=tx&pin=' + encodeURIComponent(pinInput.value.trim()) + '&stats=' + encodeURIComponent(JSON.stringify({
             state: pc.connectionState, ice: pc.iceConnectionState, bytes: bytes,
             sig: pc.signalingState, ans: window.__ansCount || 0,
+            iceOk: window.__iceOk || 0, iceErr: window.__iceErr || '',
             sock: socket ? socket.connected : false,
             tracks: stream ? stream.getTracks().length : 0 }))).catch(function () {});
       } catch (e) {}
