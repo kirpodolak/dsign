@@ -19,6 +19,12 @@ UID_NUM="$(id -u)"
 export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/${UID_NUM}}"
 
+# Chrome registers itself in a user-systemd scope (app-com.google.Chrome-*.scope)
+# over the session bus and escapes the service cgroup — service restarts then
+# cannot kill the kiosk and it stays on screen as a zombie. Launch without the
+# user bus so Chrome stays in the service cgroup and dies with it.
+unset DBUS_SESSION_BUS_ADDRESS DBUS_STARTER_ADDRESS DBUS_STARTER_BUS_TYPE
+
 WEB_ROOT="${DSIGN_WEB_TMP_ROOT:-/run/dsign/web-profile}"
 mkdir -p "$WEB_ROOT/tmp" "$WEB_ROOT/cache" "$WEB_ROOT/config" "$WEB_ROOT/data"
 chmod 700 "$WEB_ROOT"
@@ -38,6 +44,8 @@ cleanup() {
     pkill -KILL -P "$BROWSER_PID" 2>/dev/null || true
     kill -KILL "$BROWSER_PID" 2>/dev/null || true
   fi
+  # Catch-all: chromes reparented to init (launcher killed without cleanup).
+  pkill -KILL -f "user-data-dir=${WEB_ROOT}/chrome-run-" 2>/dev/null || true
   wait 2>/dev/null || true
 }
 trap cleanup TERM INT EXIT

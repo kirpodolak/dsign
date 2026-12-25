@@ -137,6 +137,62 @@ class WebViewer:
             pass
         return pids
 
+    PROFILE_MARKER = "user-data-dir=/run/dsign/web-profile"
+
+    def _sweep_stray_viewers(self) -> None:
+        """Kill kiosk browsers this instance does not track.
+
+        Chrome can escape into a user systemd scope (see dsign-web-launch),
+        surviving service restarts; after a restart this object no longer
+        knows those PIDs and stop() would leave them on screen forever.
+        """
+        tracked: set = set()
+        if self._proc is not None and self._proc.poll() is None:
+            tracked.add(int(self._proc.pid))
+        try:
+            if self.PID_FILE.is_file():
+                tracked.add(int(self.PID_FILE.read_text(encoding="utf-8").strip() or "0"))
+        except (OSError, ValueError):
+            pass
+
+        marker = self.PROFILE_MARKER.encode()
+        victims: List[int] = []
+        try:
+            entries = list(os.listdir("/proc"))
+        except OSError:
+            return
+        for name in entries:
+            if not name.isdigit():
+                continue
+            pid = int(name)
+            if pid <= 1 or pid in tracked:
+                continue
+            try:
+                with open(f"/proc/{pid}/cmdline", "rb") as fh:
+                    cmdline = fh.read()
+            except OSError:
+                continue
+            if b"chrome" not in cmdline or marker not in cmdline:
+                continue
+            victims.append(pid)
+
+        for pid in victims:
+            try:
+                os.killpg(os.getpgid(pid), signal.SIGTERM)
+            except (ProcessLookupError, PermissionError, OSError):
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                except OSError:
+                    pass
+        if victims:
+            time.sleep(0.6)
+            for pid in victims:
+                try:
+                    os.killpg(os.getpgid(pid), signal.SIGKILL)
+                except OSError:
+                    pass
+            self._log("warning", "Killed stray web viewer processes", {"pids": victims})
+
     def _kill_pids(self, pids: List[int]) -> None:
         for pid in pids:
             try:
@@ -190,6 +246,9 @@ class WebViewer:
                 os.killpg(pid, signal.SIGKILL)
             except OSError:
                 pass
+
+        # Orphaned kiosks (user-scope escape, lost pidfile) must not linger.
+        self._sweep_stray_viewers()
 
         try:
             self.PID_FILE.unlink(missing_ok=True)
