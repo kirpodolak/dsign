@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import time
 import traceback
 from pathlib import Path
 from threading import Lock, Thread, current_thread
@@ -262,6 +263,28 @@ class PlaybackPlayRunner:
         if pin:
             cmd += ["-pin", pin]
 
+        def _ensure_fullscreen() -> None:
+            # uxplay's own -fs request is not honored on this labwc/Wayland
+            # stack — the window opens floating and off-center. Drive it to
+            # fullscreen via wlrctl for a while after each spawn.
+            wlrctl_env = {
+                "WAYLAND_DISPLAY": env.get("WAYLAND_DISPLAY", "wayland-0"),
+                "XDG_RUNTIME_DIR": env.get("XDG_RUNTIME_DIR", ""),
+                "PATH": env.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+            }
+            for _ in range(8):
+                time.sleep(2.0)
+                try:
+                    subprocess.run(
+                        ["wlrctl", "toplevel", "fullscreen", "app_id:uxplay"],
+                        env=wlrctl_env,
+                        timeout=3.0,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                except Exception:
+                    pass
+
         rc = 0
         try:
             while not _superseded():
@@ -273,6 +296,7 @@ class PlaybackPlayRunner:
                     stderr=subprocess.DEVNULL,
                     env=env,
                 )
+                Thread(target=_ensure_fullscreen, daemon=True).start()
                 pm._active_playlist_id = pid
                 while proc.poll() is None:
                     if pm._stop_event.wait(1.0) or _superseded():
