@@ -52,6 +52,15 @@
   var statusEl = document.getElementById('status');
   var socket = null, pc = null, stream = null, active = false, pendingIce = [];
 
+  // Linkable flow: /cast/send?pin=5678&autostart=1 (QR codes etc).
+  try {
+    var qs = new URLSearchParams(location.search);
+    if (qs.get('pin')) { pinInput.value = qs.get('pin').slice(0, 4); }
+    if (qs.get('autostart') === '1' && pinInput.value) {
+      setTimeout(function () { startBtn.click(); }, 600);
+    }
+  } catch (e) {}
+
   function status(msg, cls) { statusEl.textContent = msg; statusEl.className = cls || ''; }
 
   function cleanup() {
