@@ -259,6 +259,28 @@ chown "$DSIGN_USER:$DSIGN_USER" "${DATA_DIR}/database.db"
 # 7. Nginx reverse proxy (1 GiB uploads + WebSocket upgrade)
 # ---------------------------------------------------------------------------
 log "Configuring Nginx..."
+
+# TLS for the wireless-screen sender page: browsers only allow screen
+# capture (getDisplayMedia) in a secure context, so the box serves HTTPS
+# with its own CA. Distribute /dsign-ca.crt to sender machines once.
+TLS_DIR="/var/lib/dsign/tls"
+if [ ! -f "$TLS_DIR/server.crt" ]; then
+  log "Generating box TLS certificate..."
+  mkdir -p "$TLS_DIR"
+  SAN="DNS:dsign.local,DNS:dsign"
+  for ip in $(ip -o -4 addr show scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1); do
+    SAN="$SAN,IP:$ip"
+  done
+  openssl req -x509 -newkey rsa:4096 -keyout "$TLS_DIR/dsign-ca.key" -out "$TLS_DIR/dsign-ca.crt" \
+    -days 3650 -nodes -subj "/CN=DSign Local CA/O=DSign" 2>/dev/null
+  openssl req -newkey rsa:2048 -keyout "$TLS_DIR/server.key" -out "$TLS_DIR/server.csr" \
+    -nodes -subj "/CN=dsign" 2>/dev/null
+  printf "[req_ext]\nsubjectAltName=%s\n" "$SAN" > "$TLS_DIR/san.cnf"
+  openssl x509 -req -in "$TLS_DIR/server.csr" -CA "$TLS_DIR/dsign-ca.crt" -CAkey "$TLS_DIR/dsign-ca.key" \
+    -CAcreateserial -out "$TLS_DIR/server.crt" -days 3650 -extensions req_ext -extfile "$TLS_DIR/san.cnf" 2>/dev/null
+  chmod 600 "$TLS_DIR/dsign-ca.key" "$TLS_DIR/server.key"
+fi
+
 cat > /etc/nginx/sites-available/dsign <<'NGINX'
 server {
     listen 80 default_server;
@@ -267,6 +289,58 @@ server {
 
     client_max_body_size 1024m;
     proxy_read_timeout 300s;
+
+    location /dsign-ca.crt {
+        alias /var/lib/dsign/tls/dsign-ca.crt;
+        add_header Content-Type application/x-x509-ca-cert;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:5000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /socket.io/ {
+        proxy_pass http://127.0.0.1:5000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    location /static/ {
+        alias /opt/dsign/dsign/static/;
+        expires 7d;
+        location ~* \.(?:js|css)$ {
+            add_header Cache-Control "no-cache";
+        }
+    }
+
+    location /media/ {
+        alias /var/lib/dsign/media/;
+        expires 1h;
+    }
+}
+
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    server_name _;
+
+    ssl_certificate     /var/lib/dsign/tls/server.crt;
+    ssl_certificate_key /var/lib/dsign/tls/server.key;
+
+    client_max_body_size 1024m;
+    proxy_read_timeout 300s;
+
+    location /dsign-ca.crt {
+        alias /var/lib/dsign/tls/dsign-ca.crt;
+        add_header Content-Type application/x-x509-ca-cert;
+    }
 
     location / {
         proxy_pass http://127.0.0.1:5000;
