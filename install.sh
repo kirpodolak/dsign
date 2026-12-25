@@ -54,6 +54,7 @@ apt-get install -y -qq \
   mesa-vulkan-drivers vulkan-tools \
   va-driver-all \
   uxplay avahi-daemon \
+  gstreamer1.0-alsa \
   gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
   gstreamer1.0-plugins-ugly gstreamer1.0-libav
 
