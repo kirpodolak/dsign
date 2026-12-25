@@ -35,9 +35,9 @@ _AIRPLAY_STUB_HTML = """<!doctype html>
 </head>
 <body>
 <svg class="glyph" viewBox="0 0 200 200" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round">
-  <path d="M54 138 A 50 50 0 0 1 146 138"/>
-  <path d="M34 156 A 74 74 0 0 1 166 156"/>
-  <path d="M76 168 L124 168 L100 118 Z" fill="#fff" stroke="none"/>
+  <path d="M55 175 A 45 45 0 0 1 145 175"/>
+  <path d="M32 175 A 68 68 0 0 1 168 175"/>
+  <path d="M72 185 L128 185 L100 138 Z" fill="#fff" stroke="none"/>
 </svg>
 <div class="brand">AirPlay</div>
 <div class="hint">Приёмник активен</div>

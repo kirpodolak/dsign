@@ -7,9 +7,9 @@
   </defs>
   <rect width="400" height="300" fill="url(#bg)"/>
   <g fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round">
-    <path d="M118 176 A 46 46 0 0 1 282 176"/>
-    <path d="M92 196 A 76 76 0 0 1 308 196"/>
+    <path d="M118 180 A 42 42 0 0 1 282 180"/>
+    <path d="M90 190 A 70 70 0 0 1 310 190"/>
   </g>
-  <path d="M160 206 L240 206 L200 148 Z" fill="#ffffff"/>
+  <path d="M162 208 L238 208 L200 152 Z" fill="#ffffff"/>
   <text x="200" y="262" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="34" font-weight="600" fill="#ffffff" letter-spacing="1">AirPlay</text>
 </svg>
