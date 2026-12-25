@@ -265,7 +265,9 @@ class PlaybackPlayRunner:
         # -h265: let clients send HEVC — roughly half the bitrate of h264 for
         # the same quality; on a jittery Wi-Fi path the lighter stream keeps
         # flowing where h264 stalls and freezes.
-        cmd = ["uxplay", "-n", name, "-nh", "-fs", "-vs", "waylandsink", "-h265"]
+        # -s: request 16:9 — otherwise macOS mirrors in the MacBook's native
+        # 16:10 (1728x1080), which letterboxes/crops on a 16:9 TV.
+        cmd = ["uxplay", "-n", name, "-nh", "-fs", "-vs", "waylandsink", "-h265", "-s", "1920x1080@60"]
         if pin:
             cmd += ["-pin", pin]
         # Route AirPlay audio to the same ALSA output the player is
