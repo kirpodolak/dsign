@@ -222,11 +222,10 @@ export class PlaylistManager {
         this.airplayPinInput = document.getElementById('airplay-pin');
         this.airplayApplyBtn = document.getElementById('airplay-apply-btn');
         this.airplayCancelBtn = document.getElementById('airplay-cancel-btn');
-        this.airplaySummary = document.getElementById('airplay-summary');
-        this.airplaySummaryText = document.getElementById('airplay-summary-text');
-        this.airplayEditBtn = document.getElementById('airplay-edit-btn');
         this.airplayHero = document.getElementById('airplay-hero');
-        this.airplayHeroMeta = document.getElementById('airplay-hero-meta');
+        this.airplayHeroName = document.getElementById('airplay-hero-name');
+        this.airplayHeroPin = document.getElementById('airplay-hero-pin');
+        this.airplayEditBtn = document.getElementById('airplay-edit-btn');
         this.airplayToggleBtn?.addEventListener('click', () => this._toggleAirplay().catch(() => {}));
         this.airplayApplyBtn?.addEventListener('click', () => this._applyAirplay().catch(() => {}));
         this.airplayCancelBtn?.addEventListener('click', () => this._cancelAirplaySetup());
@@ -740,25 +739,16 @@ export class PlaylistManager {
             this.airplayPanel.hidden = !setup;
             this.airplayPanel.style.display = setup ? '' : 'none';
         }
-        const showSummary = active && !setup;
-        if (this.airplaySummary) {
-            this.airplaySummary.hidden = !showSummary;
-            this.airplaySummary.style.display = showSummary ? '' : 'none';
-        }
         const showHero = active || setup;
         if (this.airplayHero) {
             this.airplayHero.hidden = !showHero;
             this.airplayHero.style.display = showHero ? '' : 'none';
         }
-        if (this.airplayHeroMeta) {
-            const heroName = (this.airplayNameInput?.value || '').trim() || this._airplayLabel || '—';
-            const heroPin = (this.airplayPinInput?.value || '').trim();
-            this.airplayHeroMeta.textContent = `${t('airplay_receiver_active', lang)} · ${heroName}${heroPin ? ` · PIN ${heroPin}` : ''}`;
+        if (this.airplayHeroName) {
+            this.airplayHeroName.textContent = (this.airplayNameInput?.value || '').trim() || this._airplayLabel || '—';
         }
-        if (this.airplaySummaryText) {
-            const name = (this.airplayNameInput?.value || '').trim() || this._airplayLabel || '—';
-            const pin = (this.airplayPinInput?.value || '').trim();
-            this.airplaySummaryText.textContent = `${t('airplay_summary_prefix', lang)}: ${name}${pin ? ` · PIN ${pin}` : ''}`;
+        if (this.airplayHeroPin) {
+            this.airplayHeroPin.textContent = (this.airplayPinInput?.value || '').trim() || '—';
         }
         if (this.airplayApplyBtn) {
             this.airplayApplyBtn.textContent = active ? t('airplay_save', lang) : t('airplay_enable', lang);

@@ -1207,66 +1207,74 @@ body.pl-add-modal--open {
     margin-top: 4px;
 }
 
-.airplay-summary {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 12px 16px;
-    margin-bottom: 4px;
-    background: var(--ds-accent-weak, rgba(74, 107, 255, 0.12));
-    border: 1px solid var(--ds-accent-border, rgba(74, 107, 255, 0.35));
-    border-radius: 12px;
-}
-
-.airplay-summary__text {
-    font-size: 14px;
-    font-weight: 500;
-    color: var(--text-primary, #0f172a);
-}
-
-.airplay-summary__edit {
-    flex-shrink: 0;
-}
-
 /* display:flex above would beat the [hidden] UA rule — keep hidden hidden. */
 .airplay-panel[hidden],
-.airplay-summary[hidden] {
-    display: none;
-}
-
-.airplay-hero {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    padding: 28px 20px 32px;
-    margin-bottom: 4px;
-    background: linear-gradient(180deg, #17171d 0%, #0a0a0f 100%);
-    border: 1px solid var(--border-color, #2a2a33);
-    border-radius: 12px;
-    text-align: center;
-}
-
 .airplay-hero[hidden] {
     display: none;
 }
 
+/* Compact receiver card (settings style): preview + name + PIN + edit. */
+.airplay-hero {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 14px 18px;
+    margin-bottom: 4px;
+    background: var(--bg-secondary, #f8fafc);
+    border: 1px solid var(--border-color, #e2e8f0);
+    border-radius: 12px;
+}
+
 .airplay-hero__img {
-    width: 300px;
-    max-width: 80%;
+    width: 150px;
+    max-width: 34%;
+    flex-shrink: 0;
     height: auto;
-    border-radius: 10px;
+    border-radius: 8px;
+    display: block;
 }
 
-.airplay-hero__brand {
-    font-size: 24px;
+.airplay-hero__info {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.airplay-hero__row {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+}
+
+.airplay-hero__label {
+    flex: 0 0 130px;
+    font-size: 12px;
     font-weight: 600;
-    color: #ffffff;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-secondary, #64748b);
 }
 
-.airplay-hero__meta {
-    font-size: 14px;
-    color: var(--text-secondary, #9aa0a6);
+.airplay-hero__value {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-primary, #0f172a);
+    word-break: break-word;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.06em;
+}
+
+.airplay-hero__edit {
+    flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+    .airplay-hero {
+        flex-wrap: wrap;
+    }
+    .airplay-hero__edit {
+        width: 100%;
+    }
 }

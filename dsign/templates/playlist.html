@@ -36,14 +36,19 @@
             </div>
         </div>
 
-        <div id="airplay-summary" class="airplay-summary" hidden>
-            <span class="airplay-summary__text" id="airplay-summary-text"></span>
-            <button type="button" id="airplay-edit-btn" class="btn secondary airplay-summary__edit" data-i18n="airplay_edit">Изменить</button>
-        </div>
-
         <div id="airplay-hero" class="airplay-hero" hidden>
             <img class="airplay-hero__img" src="/static/images/airplay-preview.svg" alt="AirPlay">
-            <div class="airplay-hero__meta" id="airplay-hero-meta"></div>
+            <div class="airplay-hero__info">
+                <div class="airplay-hero__row">
+                    <span class="airplay-hero__label" data-i18n="airplay_name">Имя устройства</span>
+                    <span class="airplay-hero__value" id="airplay-hero-name"></span>
+                </div>
+                <div class="airplay-hero__row">
+                    <span class="airplay-hero__label" data-i18n="airplay_pin">PIN</span>
+                    <span class="airplay-hero__value" id="airplay-hero-pin"></span>
+                </div>
+            </div>
+            <button type="button" id="airplay-edit-btn" class="btn secondary airplay-hero__edit" data-i18n="airplay_edit">Изменить</button>
         </div>
 
         <div class="playlist-table-scroll">
