@@ -64,7 +64,10 @@
         showVideo();
         video.play().catch(function () {});
       };
-      pc.onicecandidate = function (e) { socket.emit('cast_ice', { candidate: e.candidate }); };
+      pc.onicecandidate = function (e) {
+        window.__candCount = (window.__candCount || 0) + (e.candidate ? 1 : 0);
+        socket.emit('cast_ice', { candidate: e.candidate });
+      };
       pc.onconnectionstatechange = function () {
         if (pc && (pc.connectionState === 'disconnected' || pc.connectionState === 'failed' || pc.connectionState === 'closed')) { showStub(); }
       };
@@ -85,6 +88,10 @@
   async function beacon() {
     try {
       var v = { state: pc ? pc.connectionState : 'no-pc', ice: pc ? pc.iceConnectionState : '-',
+                sig: pc ? pc.signalingState : '-',
+                local: pc ? Boolean(pc.localDescription) : false,
+                remote: pc ? Boolean(pc.remoteDescription) : false,
+                cands: window.__candCount || 0,
                 tracks: video.srcObject ? video.srcObject.getTracks().length : 0,
                 vt: video.currentTime.toFixed(1), ready: video.readyState, bytes: 0,
                 err: window.__lastErr || '' };

@@ -82,7 +82,7 @@
     socket.on('cast_receiver_left', function () { status('Приёмник отключился', 'bad'); cleanup(); startBtn.disabled = false; });
 
     socket.on('cast_answer', async function (d) {
-      try { await pc.setRemoteDescription({ type: 'answer', sdp: d.sdp }); status('Трансляция идёт', 'ok'); }
+      try { window.__ansCount = (window.__ansCount || 0) + 1; await pc.setRemoteDescription({ type: 'answer', sdp: d.sdp }); status('Трансляция идёт', 'ok'); }
       catch (e) { status('Ошибка согласования', 'bad'); }
     });
     socket.on('cast_ice', async function (d) {
@@ -133,6 +133,7 @@
         });
         fetch('/cast/debug?role=tx&pin=' + encodeURIComponent(pinInput.value.trim()) + '&stats=' + encodeURIComponent(JSON.stringify({
             state: pc.connectionState, ice: pc.iceConnectionState, bytes: bytes,
+            sig: pc.signalingState, ans: window.__ansCount || 0,
             sock: socket ? socket.connected : false,
             tracks: stream ? stream.getTracks().length : 0 }))).catch(function () {});
       } catch (e) {}

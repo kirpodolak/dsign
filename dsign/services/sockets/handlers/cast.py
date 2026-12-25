@@ -98,7 +98,13 @@ class CastNamespace(Namespace):
 
     def on_cast_ice(self, data):
         # ICE flows both ways; decide the target room by sender role.
-        sdp_mid = None
+        try:
+            from flask import current_app
+            current_app.logger.warning(
+                f"cast relay: ice from {request.sid} role={'rx' if request.sid in self._rx_by_sid else 'tx'}"
+            )
+        except Exception:
+            pass
         if self._rx_by_sid.get(request.sid):
             pin = self._rx_by_sid[request.sid]
             emit(
