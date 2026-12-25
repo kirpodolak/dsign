@@ -21,7 +21,14 @@ class PlaybackPlayRunner:
     def __init__(self, pm: "PlaylistManager") -> None:
         self._pm = pm
 
-    def _run_airplay_mode(self, playlist_row, *, source: str, rule_id: Optional[int]) -> bool:
+    def _run_airplay_mode(
+        self,
+        playlist_row,
+        *,
+        preserve_stall_tracking: bool,
+        source: str,
+        rule_id: Optional[int],
+    ) -> bool:
         """AirPlay receiver session: run uxplay until stopped/switched.
 
         The TV keeps the idle stub until a client connects; uxplay then
@@ -39,6 +46,56 @@ class PlaybackPlayRunner:
             pass
         name = (str(playlist_row.airplay_name or "") or "").strip() or label or "DSign AirPlay"
         pin = (str(playlist_row.airplay_pin or "") or "").strip()
+
+        # Claim the run exactly like media playback: join the previous play
+        # thread, begin a play seq, persist status. Stop bumps the seq and
+        # (unlike _stop_event) never clears it, so the loops below can always
+        # tell "this session was superseded" from "client disconnected".
+        pm.mark_play_starting()
+        pm._stop_play_thread(
+            preserve_stall_tracking=preserve_stall_tracking,
+            halt_mpv=False,
+        )
+        try:
+            pm._cancel_content_cache_prefetches()
+        except Exception:
+            pass
+        try:
+            pm._prune_media_backoff()
+        except Exception:
+            pass
+        if not pm._acquire_play_handoff(playlist_id=pid):
+            return False
+        try:
+            play_seq = pm._begin_play_seq()
+        finally:
+            pm._release_play_handoff()
+        # This Play owns the run — clear sticky stop left by a previous Stop.
+        try:
+            pm._stop_event.clear()
+        except Exception:
+            pass
+        pm._set_playback_active_marker(True)
+        pm._audio_route_applied_for_play = False
+        try:
+            pm._persist_playback_status(
+                playlist_id=pid,
+                status="playing",
+                source=source,
+                rule_id=int(rule_id) if source == "schedule" and rule_id is not None else None,
+                clear_rule=(str(source) != "schedule"),
+            )
+        except Exception:
+            try:
+                pm.db_session.rollback()
+            except Exception:
+                pass
+
+        def _superseded() -> bool:
+            try:
+                return not pm._is_play_seq_current(int(play_seq))
+            except Exception:
+                return True
 
         with pm._app_context():
             try:
@@ -93,35 +150,36 @@ class PlaybackPlayRunner:
             cmd += ["-pin", pin]
 
         rc = 0
-        dbg_log = open("/tmp/uxplay-debug.log", "a", buffering=1)
         try:
-            while not pm._stop_event.is_set():
+            while not _superseded():
+                if pm._stop_event.is_set():
+                    break
                 proc = subprocess.Popen(
                     cmd,
-                    stdout=dbg_log,
-                    stderr=dbg_log,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
                     env=env,
                 )
-                pm.logger.error(f"uxplay spawned pid={proc.pid}")
                 pm._active_playlist_id = pid
                 while proc.poll() is None:
-                    if pm._stop_event.wait(1.0):
+                    if pm._stop_event.wait(1.0) or _superseded():
                         break
-                pm.logger.error(f"uxplay exited rc={proc.poll()} stop_set={pm._stop_event.is_set()}")
                 if proc.poll() is None:
                     proc.terminate()
                     try:
                         proc.wait(timeout=5)
                     except Exception:
                         proc.kill()
-                if pm._stop_event.is_set():
+                if _superseded() or pm._stop_event.is_set():
                     break
                 # Client disconnected: reopen the receiver for the next one.
                 pm.logger.info(
                     "AirPlay client disconnected; reopening receiver",
                     extra={"playlist_id": pid},
                 )
-                pm._stop_event.wait(timeout=3.0)
+                for _ in range(30):
+                    if pm._stop_event.wait(0.1) or _superseded():
+                        break
         except FileNotFoundError:
             pm.logger.error("uxplay binary not found — install the uxplay package")
             rc = 1
@@ -130,6 +188,21 @@ class PlaybackPlayRunner:
             rc = 1
         finally:
             pm._active_playlist_id = None
+        if rc != 0:
+            # Best-effort: fall back to idle so the UI doesn't show a dead session.
+            try:
+                pm._persist_playback_status(
+                    playlist_id=None,
+                    status="idle",
+                    source="idle",
+                    clear_rule=True,
+                )
+            except Exception:
+                try:
+                    pm.db_session.rollback()
+                except Exception:
+                    pass
+            pm._set_playback_active_marker(False)
         return rc == 0
 
 
@@ -151,7 +224,12 @@ class PlaybackPlayRunner:
         except Exception:
             playlist_row = None
         if playlist_row is not None and str(getattr(playlist_row, "kind", "") or "") == "airplay":
-            return self._run_airplay_mode(playlist_row, source=source, rule_id=rule_id)
+            return self._run_airplay_mode(
+                playlist_row,
+                preserve_stall_tracking=preserve_stall_tracking,
+                source=source,
+                rule_id=rule_id,
+            )
 
         play_seq: Optional[int] = None
         play_run_id: Optional[int] = None
