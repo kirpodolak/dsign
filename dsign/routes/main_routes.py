@@ -136,22 +136,24 @@ def init_main_routes(main_bp: Blueprint, settings_service: SettingsService):
     def cast_send():
         return render_template('cast_send.html', timestamp=int(time.time()))
 
-    @main_bp.route('/cast/debug', methods=['GET', 'POST'])
+    @main_bp.route('/cast/debug')
     def cast_debug():
+        # GET only: the beacon rides on GET because the global Flask-WTF
+        # CSRF guard rejects unauthenticated POSTs (the kiosk has no session
+        # cookie) — and GETs are not CSRF-checked at all.
         from dsign.services.cast_registry import CAST_DEBUG
-        if request.method == 'POST':
-            data = request.get_json(silent=True) or {}
-            role = str(data.get('role') or '')[:8]
-            pin = str(data.get('pin') or '')[:8]
+        if request.args.get('role') is not None:
+            role = str(request.args.get('role') or '')[:8]
+            pin = str(request.args.get('pin') or '')[:8]
             if role in ('rx', 'tx') and pin.isdigit():
-                CAST_DEBUG[f"{role}:{pin}"] = {k: v for k, v in data.items() if k not in ('role', 'pin')}
+                import json as _json
+                try:
+                    stats = _json.loads(str(request.args.get('stats') or '{}'))
+                except ValueError:
+                    stats = {}
+                CAST_DEBUG[f"{role}:{pin}"] = stats
             return jsonify({"success": True})
         return jsonify(CAST_DEBUG)
-
-    # Beacon endpoint: the cast pages are public (kiosk has no session) and
-    # the data is LAN-diagnostic only — exempt from CSRF.
-    from dsign.extensions import csrf as _csrf
-    _csrf.exempt(cast_debug)
 
     @main_bp.route('/playlist/<int:playlist_id>')
     @login_required

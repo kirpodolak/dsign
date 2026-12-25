@@ -131,10 +131,9 @@
         stats.forEach(function (r) {
           if (r.type === 'outbound-rtp' && r.kind === 'video') { bytes += r.bytesSent || 0; }
         });
-        fetch('/cast/debug', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ role: 'tx', pin: pinInput.value.trim(), stats: {
+        fetch('/cast/debug?role=tx&pin=' + encodeURIComponent(pinInput.value.trim()) + '&stats=' + encodeURIComponent(JSON.stringify({
             state: pc.connectionState, ice: pc.iceConnectionState, bytes: bytes,
-            tracks: stream ? stream.getTracks().length : 0 } }) }).catch(function () {});
+            tracks: stream ? stream.getTracks().length : 0 }))).catch(function () {});
       } catch (e) {}
     }
     setInterval(beacon, 3000);

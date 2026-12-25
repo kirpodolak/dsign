@@ -92,8 +92,7 @@
           if (r.type === 'inbound-rtp' && r.kind === 'video') { v.bytes += r.bytesReceived || 0; }
         });
       }
-      fetch('/cast/debug', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role: 'rx', pin: PIN, stats: v }) }).catch(function () {});
+      fetch('/cast/debug?role=rx&pin=' + encodeURIComponent(PIN) + '&stats=' + encodeURIComponent(JSON.stringify(v))).catch(function () {});
     } catch (e) {}
   }
   setInterval(beacon, 3000);
