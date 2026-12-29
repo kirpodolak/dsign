@@ -1,24 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 225" width="400" height="225">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#17171d"/>
-      <stop offset="100%" stop-color="#0a0a0f"/>
+      <stop offset="0%" stop-color="#1b1b22"/>
+      <stop offset="100%" stop-color="#0c0c12"/>
     </linearGradient>
   </defs>
   <rect width="400" height="225" fill="url(#bg)"/>
-  <!-- apple body -->
-  <path fill="#ffffff" d="M200 84
-    c-7 -7 -18 -10 -28 -7
-    c-23 7 -35 29 -31 55
-    c4 29 21 46 31 46
-    c7 0 9 -5 15 -5
-    c6 0 8 5 15 5
-    c10 0 27 -17 31 -46
-    c4 -26 -8 -48 -31 -55
-    c-10 -3 -21 0 -28 7 z"/>
-  <!-- bite (background-coloured notch on the right edge) -->
-  <circle cx="226" cy="106" r="12" fill="url(#bg)"/>
-  <!-- leaf -->
-  <path fill="#ffffff" d="M206 76 q8 -18 28 -20 q-2 20 -24 24 z"/>
-  <text x="200" y="204" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="26" font-weight="600" fill="#ffffff" letter-spacing="1">AirPlay</text>
+  <text x="200" y="122" text-anchor="middle" dominant-baseline="central"
+        font-family="system-ui, -apple-system, 'Segoe UI', sans-serif"
+        font-size="46" font-weight="600" fill="#f5f6f8" letter-spacing="2">AirPlay</text>
+  <rect x="176" y="152" width="48" height="3" rx="1.5" fill="#4a6bff"/>
 </svg>

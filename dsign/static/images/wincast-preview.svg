@@ -1,17 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 225" width="400" height="225">
   <defs>
     <linearGradient id="bgw" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#17171d"/>
-      <stop offset="100%" stop-color="#0a0a0f"/>
+      <stop offset="0%" stop-color="#1b1b22"/>
+      <stop offset="100%" stop-color="#0c0c12"/>
     </linearGradient>
   </defs>
   <rect width="400" height="225" fill="url(#bgw)"/>
-  <!-- window: four panes with the classic perspective skew -->
-  <g fill="#ffffff">
-    <path d="M148 62 h46 v44 h-46 z"/>
-    <path d="M202 58 h46 v44 h-46 z"/>
-    <path d="M148 112 h46 v44 h-46 z"/>
-    <path d="M202 108 h46 v44 h-46 z"/>
-  </g>
-  <text x="200" y="204" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="26" font-weight="600" fill="#ffffff" letter-spacing="1">WinCast</text>
+  <text x="200" y="122" text-anchor="middle" dominant-baseline="central"
+        font-family="system-ui, -apple-system, 'Segoe UI', sans-serif"
+        font-size="46" font-weight="600" fill="#f5f6f8" letter-spacing="2">WinCast</text>
+  <rect x="176" y="152" width="48" height="3" rx="1.5" fill="#4a6bff"/>
 </svg>
