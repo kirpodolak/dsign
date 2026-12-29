@@ -740,9 +740,9 @@ const ui = {
             const castKind = playlist.kind === 'wincast' ? 'wincast' : (playlist.kind === 'airplay' ? 'airplay' : null);
             const hasPreview = Boolean(castKind) || (Number(playlist.files_count || 0) > 0 && previewFile);
             const thumbSrc = castKind === 'wincast'
-                ? '/static/images/wincast-preview.svg?v=2'
+                ? '/static/images/wincast-preview.svg?v=3'
                 : (castKind === 'airplay'
-                    ? '/static/images/airplay-preview.svg?v=2'
+                    ? '/static/images/airplay-preview.svg?v=3'
                     : (hasPreview ? this.escapeHtml(this.thumbnailUrl(previewFile)) : ''));
             const meta = this.escapeHtml(this.formatCardMeta(playlist.customer, playlist.files_count, lang));
             const hasOv = Boolean(state.playlistOverridesById?.get(Number(playlist.id)));
