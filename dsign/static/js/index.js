@@ -1551,19 +1551,14 @@ const handlers = {
             document.addEventListener('click', (e) => {
                 if (e.target?.closest?.('[data-timeline-dismiss]')) ui.closeTimelineModal();
             });
-            const [settings, playlists, playbackStatusResp, systemStatusResp, networkStatusResp, overridesRows] = await Promise.all([
+            // Render the playlist grid as soon as the essentials arrive —
+            // system/network status can take seconds cold (sudo/nmcli) and
+            // must not gate the whole home page.
+            const [settings, playlists, playbackStatusResp, overridesRows] = await Promise.all([
                 api.getSettings(),
                 api.getPlaylists(),
                 api.getPlaybackStatus().catch((e) => {
                     console.warn('Failed to load playback status:', e);
-                    return null;
-                }),
-                api.getSystemStatus().catch((e) => {
-                    console.warn('Failed to load system status:', e);
-                    return null;
-                }),
-                api.getNetworkStatus().catch((e) => {
-                    console.warn('Failed to load network status:', e);
                     return null;
                 }),
                 fetchPlaylistOverrides().catch(() => []),
@@ -1582,29 +1577,53 @@ const handlers = {
                     ? playbackStatusResp.status
                     : null;
             state.playbackStatus = innerStatus;
-            state.systemStatus =
-                systemStatusResp &&
-                typeof systemStatusResp.status === 'object' &&
-                systemStatusResp.status !== null &&
-                !Array.isArray(systemStatusResp.status)
-                    ? systemStatusResp.status
-                    : null;
-            state.networkStatus =
-                networkStatusResp &&
-                typeof networkStatusResp.network === 'object' &&
-                networkStatusResp.network !== null &&
-                !Array.isArray(networkStatusResp.network)
-                    ? networkStatusResp.network
-                    : null;
 
             ui.renderSettings(settings, {
                 playlists: state.playlists,
                 playbackStatus: state.playbackStatus,
-                systemStatus: state.systemStatus,
-                networkStatus: state.networkStatus,
+                systemStatus: null,
+                networkStatus: null,
             });
             ui.renderPlaylists(playlists);
             ui.updateLogo(settings.display?.logo);
+
+            // Sidebar details catch up in the background.
+            (async () => {
+                const [systemStatusResp, networkStatusResp] = await Promise.all([
+                    api.getSystemStatus().catch((e) => {
+                        console.warn('Failed to load system status:', e);
+                        return null;
+                    }),
+                    api.getNetworkStatus().catch((e) => {
+                        console.warn('Failed to load network status:', e);
+                        return null;
+                    }),
+                ]);
+                state.systemStatus =
+                    systemStatusResp &&
+                    typeof systemStatusResp.status === 'object' &&
+                    systemStatusResp.status !== null &&
+                    !Array.isArray(systemStatusResp.status)
+                        ? systemStatusResp.status
+                        : null;
+                state.networkStatus =
+                    networkStatusResp &&
+                    typeof networkStatusResp.network === 'object' &&
+                    networkStatusResp.network !== null &&
+                    !Array.isArray(networkStatusResp.network)
+                        ? networkStatusResp.network
+                        : null;
+                try {
+                    ui.renderSettings(state.currentSettings || settings, {
+                        playlists: state.playlists,
+                        playbackStatus: state.playbackStatus,
+                        systemStatus: state.systemStatus,
+                        networkStatus: state.networkStatus,
+                    });
+                } catch (e) {
+                    console.warn('Sidebar refresh failed:', e);
+                }
+            })();
 
             initSchedule({ getPlaylists: () => state.playlists });
             this.setupHomeTabs();
