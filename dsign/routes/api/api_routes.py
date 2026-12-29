@@ -206,7 +206,7 @@ def init_api_routes(api_bp, services):
 
     _network_status_cache: dict = {"ts": 0.0, "payload": None}
     _network_status_cache_lock = Lock()
-    _network_status_cache_ttl_sec: float = 5.0
+    _network_status_cache_ttl_sec: float = 60.0
 
     _health_cache: dict = {"ts": 0.0, "payload": None}
     _health_cache_lock = Lock()
