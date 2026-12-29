@@ -752,8 +752,8 @@ export class PlaylistManager {
         }
         if (this.airplayHeroImg) {
             this.airplayHeroImg.src = kind === 'wincast'
-                ? '/static/images/wincast-preview.svg'
-                : '/static/images/airplay-preview.svg';
+                ? '/static/images/wincast-preview.svg?v=2'
+                : '/static/images/airplay-preview.svg?v=2';
         }
         if (this.airplayHeroName) {
             this.airplayHeroName.textContent = (this.airplayNameInput?.value || '').trim() || this._airplayLabel || '—';
