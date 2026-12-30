@@ -50,6 +50,7 @@ apt-get install -y -qq \
   sqlite3 ffmpeg mpv yt-dlp socat \
   nginx alsa-utils network-manager wpasupplicant polkitd \
   labwc imv seatd wayland-protocols \
+  wlr-randr \
   grim foot wtype wlrctl swayidle epiphany-browser \
   mesa-vulkan-drivers vulkan-tools \
   va-driver-all \

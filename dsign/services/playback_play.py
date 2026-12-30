@@ -227,6 +227,57 @@ class PlaybackPlayRunner:
                 pm.db_session.rollback()
         return play_seq
 
+    @staticmethod
+    def _output_current_mode(env: Dict[str, str]):
+        """(connector, "WxH@Hz") of the current video mode, via wlr-randr."""
+        try:
+            out = subprocess.run(
+                ["wlr-randr"],
+                env=env,
+                timeout=5.0,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                universal_newlines=True,
+            ).stdout
+        except Exception:
+            return None, None
+        connector = None
+        current = None
+        for line in out.splitlines():
+            if line and not line.startswith((" ", "\t")):
+                connector = line.split()[0]
+                continue
+            m = re.search(r"(\d+x\d+) px, ([0-9.]+) Hz.*\bcurrent\b", line)
+            if m and connector:
+                current = f"{m.group(1)}@{float(m.group(2)):.0f}"
+        return connector, current
+
+    @staticmethod
+    def _output_set_mode(env: Dict[str, str], connector: str, mode: str) -> bool:
+        try:
+            subprocess.run(
+                ["wlr-randr", "--output", connector, "--mode", mode],
+                env=env,
+                timeout=10.0,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return True
+        except Exception:
+            return False
+
+    def _airplay_switch_to_1080p(self, env: Dict[str, str], pm) -> Optional[tuple]:
+        connector, current = self._output_current_mode(env)
+        if not connector or not current or current == "1920x1080@60":
+            return None
+        pm.logger.info(
+            "AirPlay: switching output to 1920x1080@60 for the session",
+            extra={"connector": connector, "from_mode": current},
+        )
+        if self._output_set_mode(env, connector, "1920x1080@60"):
+            return (connector, current)
+        return None
+
     def _run_airplay_session(
         self,
         playlist_row,
@@ -330,6 +381,13 @@ class PlaybackPlayRunner:
         # name and advertises "________ ..." instead of the real name.
         env["LC_ALL"] = "C.UTF-8"
         env["LANG"] = "C.UTF-8"
+
+        # waylandsink (the uxplay video sink) does not render when the
+        # compositor runs the panel at 4K on this stack; it works at 1080p.
+        # Switch the output for the session and restore the previous mode
+        # when the session ends — the rest of the time the panel keeps its
+        # configured (e.g. 4K) mode.
+        prev_mode = self._airplay_switch_to_1080p(env, pm)
 
         # -nh: advertise exactly the configured name (no "@hostname" suffix).
         # -vs waylandsink: glimagesink renders the stream as a small centered
@@ -441,6 +499,15 @@ class PlaybackPlayRunner:
             rc = 1
         finally:
             pm._active_playlist_id = None
+            if prev_mode:
+                try:
+                    pm.logger.info(
+                        "AirPlay: restoring output mode",
+                        extra={"mode": prev_mode[1]},
+                    )
+                    self._output_set_mode(env, prev_mode[0], prev_mode[1])
+                except Exception:
+                    pass
             try:
                 # Stop the kiosk only if it is still THIS session's viewer —
                 # a newer play may already have started its own stub, and a
