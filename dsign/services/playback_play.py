@@ -390,15 +390,18 @@ class PlaybackPlayRunner:
         prev_mode = self._airplay_switch_to_1080p(env, pm)
 
         # -nh: advertise exactly the configured name (no "@hostname" suffix).
-        # -vs waylandsink: glimagesink renders the stream as a small centered
-        # island with transparency around it on this stack; waylandsink fills
-        # the (fullscreen) window instead.
+        # -vs: plain waylandsink dies with wl_shm "Invalid stride (1496)" on
+        # portrait iPhone streams (NV12, odd width) — wlroots rejects the
+        # shared-memory buffer and the window never appears. Forcing BGRx
+        # through videoconvert makes the stride canonical and works for both
+        # portrait and landscape; cost is ~2% CPU. glimagesink renders a
+        # small centered island and is not an option on this stack.
         # -h265: let clients send HEVC — roughly half the bitrate of h264 for
         # the same quality; on a jittery Wi-Fi path the lighter stream keeps
         # flowing where h264 stalls and freezes.
         # -s: request 16:9 — otherwise macOS mirrors in the MacBook's native
         # 16:10 (1728x1080), which letterboxes/crops on a 16:9 TV.
-        cmd = ["uxplay", "-n", name, "-nh", "-fs", "-vs", "waylandsink", "-h265", "-s", "1920x1080@60"]
+        cmd = ["uxplay", "-n", name, "-nh", "-fs", "-vs", "videoconvert ! video/x-raw,format=BGRx ! waylandsink", "-h265", "-s", "1920x1080@60"]
         if pin:
             cmd += ["-pin", pin]
         # Route AirPlay audio to the same ALSA output the player is
