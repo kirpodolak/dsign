@@ -226,6 +226,28 @@ DSIGN_DISPLAY_BACKEND=wayland \
 
 systemctl restart systemd-journald.service 2>/dev/null || true
 
+# ---------------------------------------------------------------------------
+# 5b. i915 kernel flags (black-flicker fix for some TV EDIDs)
+# ---------------------------------------------------------------------------
+# PSR / panel-replay / display-C-state transitions produce brief black
+# flashes on certain TVs (seen on a 4K "Disguise Technologies" EDID over
+# HDMI); disabling them costs a little idle power and is harmless elsewhere.
+# Applied only when an iGPU (i915) is present; active after the next reboot.
+if lsmod | grep -q '^i915' || modinfo i915 >/dev/null 2>&1; then
+  GRUB_DROPIN=/etc/default/grub.d/99-dsign-i915.cfg
+  if ! grep -qs "i915.enable_psr=0" "$GRUB_DROPIN" \
+     || ! grep -qs "i915.enable_panel_replay=0" "$GRUB_DROPIN" \
+     || ! grep -qs "i915.enable_dc=0" "$GRUB_DROPIN"; then
+    printf 'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT i915.enable_psr=0 i915.enable_panel_replay=0 i915.enable_dc=0"\n' \
+      > "$GRUB_DROPIN"
+    if update-grub >/dev/null 2>&1; then
+      log "i915 kernel flags installed (black-flicker fix); effective after reboot"
+    else
+      warn "update-grub failed; i915 flags will not apply"
+    fi
+  fi
+fi
+
 # API Bearer token (created once)
 if [ ! -s "${ETC_DIR}/api.env" ]; then
   log "Generating API Bearer token (/etc/dsign/api.env)..."
