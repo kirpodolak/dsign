@@ -12,6 +12,7 @@ from threading import Lock, Thread, current_thread
 from typing import Any, Dict, List, Optional, TYPE_CHECKING
 
 from .playback_constants import PlaybackConstants
+from . import pdf_presenter
 
 if TYPE_CHECKING:
     from .playlist_management import PlaylistManager
@@ -880,6 +881,13 @@ class PlaybackPlayRunner:
                 self._pm._preloaded_stream_ready = False
                 self._pm._preloaded_load_cmd = None
                 self._pm._preloaded_load_ipc_ok = True
+            elif pdf_presenter.is_pdf(first_path):
+                # PDF decks play in the Chrome kiosk viewer (pdf_presenter);
+                # mpv must never touch the file — its ffmpeg build has no PDF
+                # demuxer, misdetects the file as VC-1 and burns CPU in a
+                # decoder-retry loop (hangs the IPC watchdog, overheats).
+                # The slideshow loop opens the viewer for start_index itself.
+                first_load_resp = None
             else:
                 try:
                     # Show first item immediately for responsiveness
@@ -953,7 +961,7 @@ class PlaybackPlayRunner:
                             try_index = (start_index + try_offset) % len(items)
                             candidate = items[try_index]
                             cand_path = str(candidate.get("path") or "")
-                            if self._pm._is_network_stream_path(cand_path):
+                            if self._pm._is_network_stream_path(cand_path) or pdf_presenter.is_pdf(cand_path):
                                 continue
                             _, cand_mpv_opts = self._pm._apply_mpv_http_headers(
                                 candidate, stream_url=cand_path
@@ -1058,7 +1066,8 @@ class PlaybackPlayRunner:
                     target=self._pm._run_manual_slideshow_loop,
                     args=(playlist_id, items, start_index),
                     kwargs={
-                        "first_item_preloaded": not first_is_web,
+                        "first_item_preloaded": not first_is_web
+                        and not pdf_presenter.is_pdf(first_path),
                         "profile_muted": profile_muted,
                         "single_pass": single_pass,
                         "playback_run_id": run_id,
