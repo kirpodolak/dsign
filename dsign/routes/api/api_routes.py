@@ -2860,6 +2860,29 @@ def init_api_routes(api_bp, services):
             db.session.add(assignment)
             db.session.commit()
 
+            # Live-apply: when this playlist is on air, push the display
+            # overrides into mpv right away instead of waiting for a restart.
+            try:
+                psvc = playback_service
+                pm = getattr(psvc, "_playlist_manager", None) if psvc else None
+                mgr = getattr(psvc, "_mpv_manager", None) if psvc else None
+                if (
+                    pm is not None
+                    and mgr is not None
+                    and int(getattr(pm, "_active_playlist_id", -1) or -1) == playlist_id
+                ):
+                    mgr._send_command(
+                        {"command": ["set_property", "panscan", float(panscan)]}, timeout=2.0
+                    )
+                    mgr._send_command(
+                        {"command": ["set_property", "video-rotate", int(rotate)]}, timeout=2.0
+                    )
+                    mgr._send_command(
+                        {"command": ["set_property", "mute", "yes" if mute else "no"]}, timeout=2.0
+                    )
+            except Exception:
+                pass
+
             return jsonify({"success": True, "profile_id": profile.id})
 
         except Exception as e:
